@@ -405,3 +405,10 @@ Le `.env` du serveur est **réécrit à chaque déploiement** depuis le secret `
 | `scripts/prod/verif_admins.sh` | lot 10, lecture seule : ADMIN_MAX_ACTIVE, comptes admin, demandes d'aide en attente, CSP |
 | `scripts/prod/plafond_admins.sh` | lot 10, après « go » seulement : ADMIN_MAX_ACTIVE=4 sur le serveur, redémarrage, vérification |
 | `scripts/prod/verif_deploiement.sh` | lecture seule : service, Flyway, journal du lancement en cours |
+
+## 10. Lot 14 : lien vers le portfolio (sans le lot 13)
+- **Migration V66** : une colonne nullable (`students.portfolio_url varchar(300)`), aucune donnée modifiée, aucun texte. La prod est en Flyway 64 : Flyway passe de 64 à 66 (un numéro manquant est accepté). Contrôle : `verif_deploiement.sh` (Flyway 66).
+- **Le lot 13 (V65, CVthèque) n'est pas dans cette livraison.** Avant de l'envoyer en prod, renuméroter sa migration en **V67** : une fois V66 appliquée, Flyway refuse au démarrage une migration V65 encore jamais jouée.
+- **Rien ne change pour personne au déploiement** : aucun étudiant n'a de lien, les cartes de l'Espace entreprise restent identiques tant qu'un étudiant n'en a pas saisi. Aucun e-mail, aucune variable.
+- **Recette** (données fictives) : en local (profil étudiant, cartes de l'Espace entreprise, fiche de l'équipe, 1280 et 390 px) et sur la version de test (profil, lien invalide refusé, « https:// » complété, cartes avec et sans portfolio, fiche de la conseillère). Deux défauts trouvés sur la version de test et corrigés : la fiche de l'équipe refusait une adresse sans « https:// » (contrôle du navigateur), et une panne du serveur s'affichait « Lien non valide ». Captures : `docs/captures/lot14/`.
+- **Retour arrière** : retour au jar précédent ; la colonne V66 est ignorée par l'ancien jar.

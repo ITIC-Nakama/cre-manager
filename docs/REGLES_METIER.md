@@ -942,6 +942,20 @@ Spécification : `PROPOSITIONS-JULES.md`, section 1, avec les valeurs proposées
 ### Plafond d'administrateurs à 4
 - Défaut du code 4 (`ADMIN_MAX_ACTIVE`). La valeur du `.env` du serveur fait foi ; elle est réécrite à chaque déploiement depuis le secret `BACKEND_ENV_CONTENT`.
 
+## 25. Lot 14 : lien vers le portfolio (V66)
+
+Demande de Jules (« la possibilité de mettre un portfolio pour les étudiants »).
+
+- **Champ** `students.portfolio_url` (facultatif, 300 caractères) : un lien, pas de fichier déposé. L'étudiant le saisit dans son profil (bloc « Mon portfolio », tutoiement) ; l'équipe peut le corriger sur la fiche étudiant (journal d'audit, action `OTHER`, seulement si la valeur change). Compte anonymisé : 403 `account-already-anonymized`.
+- **Règles** (`PortfolioUrl`, reprises côté front pour un retour immédiat) : vide = pas de portfolio ; sans protocole, « https:// » est ajouté (« behance.net/nom ») ; seuls http et https (jamais `javascript:`, `data:`, `mailto:`…) ; un vrai nom de domaine (avec un point), sans identifiant ni mot de passe dans l'adresse, sans espace ; sinon 400 `portfolio-url-invalid`. Même plafond de 300 caractères que les liens de l'assistant de CV.
+- **Qui le voit** :
+  - l'équipe : fiche étudiant (lien ouvrable, crayon pour le corriger) et ligne de la liste (`portfolioUrl`) ;
+  - les entreprises de la CVthèque : bouton « Voir le portfolio » sur la carte, **seulement si l'étudiant en a donné un** et s'il apparaît déjà dans la CVthèque (mêmes règles qu'avant : CV validé, pas de contrat, choix « Apparaître dans l'Espace entreprise »). Le lien est revérifié à chaque affichage : une valeur hors règles écrite en base n'est jamais transmise. Ouvert dans un nouvel onglet, `rel="noopener noreferrer nofollow"`.
+  - Le profil indique à l'étudiant qui voit le lien (mention des entreprises seulement quand la CVthèque est ouverte).
+- **Assistant de CV** : inchangé. Son lien « Portfolio » reste dans le PDF du CV ; les deux ne sont pas synchronisés.
+- API : `GET/PUT /me/portfolio` (étudiant ; `{ "url": "…" }`), `PUT /dashboard/students/{id}/portfolio` (équipe, 403 pour un étudiant).
+- **RGPD** : lien dans l'export (`userProfile.portfolioUrl`), effacé à l'anonymisation.
+
 ## Notes de fiabilité de ce document
 
 - Ce document a été construit en lisant le code source directement (pas le cahier des charges initial, qui contient des écarts connus — ex: grades "Bronze→Platine" jamais implémentés, statuts CRM légèrement différents de la première spec).
