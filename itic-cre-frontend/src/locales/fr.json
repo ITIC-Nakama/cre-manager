@@ -95,7 +95,8 @@
       "saved": "Lien du portfolio enregistré.",
       "cleared": "Lien du portfolio retiré.",
       "open": "Ouvrir",
-      "save": "Enregistrer"
+      "save": "Enregistrer",
+      "error": "Le lien n’a pas pu être enregistré. Réessaie dans un instant."
     }
   },
   "pwa": {
@@ -563,7 +564,8 @@
         "save": "Enregistrer",
         "cancel": "Annuler",
         "saved": "Lien du portfolio enregistré.",
-        "invalid": "Lien non valide. Exemple : https://www.behance.net/nom"
+        "invalid": "Lien non valide. Exemple : https://www.behance.net/nom",
+        "error": "Le lien n’a pas pu être enregistré. Réessayez dans un instant."
       }
     },
     "students": {

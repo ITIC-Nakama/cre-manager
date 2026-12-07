@@ -33,7 +33,8 @@ export default function StudentPortfolioField({ studentId, portfolioUrl, readOnl
             setEditing(false);
             toast.success(t('dashboard.etudiants.portfolio.saved', 'Lien du portfolio enregistré.'));
         } catch (err) {
-            toast.error(getApiErrorMessage(err, invalid));
+            // Le serveur nomme lui-même un lien refusé ; sans réponse lisible (serveur indisponible), on ne dit pas « non valide ».
+            toast.error(getApiErrorMessage(err, t('dashboard.etudiants.portfolio.error', 'Le lien n’a pas pu être enregistré. Réessayez dans un instant.')));
         } finally {
             setSaving(false);
         }

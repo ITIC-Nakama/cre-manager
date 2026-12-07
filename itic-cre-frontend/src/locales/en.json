@@ -95,7 +95,8 @@
       "saved": "Portfolio link saved.",
       "cleared": "Portfolio link removed.",
       "open": "Open",
-      "save": "Save"
+      "save": "Save",
+      "error": "The link could not be saved. Try again in a moment."
     }
   },
   "pwa": {
@@ -563,7 +564,8 @@
         "save": "Save",
         "cancel": "Cancel",
         "saved": "Portfolio link saved.",
-        "invalid": "Invalid link. Example: https://www.behance.net/name"
+        "invalid": "Invalid link. Example: https://www.behance.net/name",
+        "error": "The link could not be saved. Try again in a moment."
       }
     },
     "students": {

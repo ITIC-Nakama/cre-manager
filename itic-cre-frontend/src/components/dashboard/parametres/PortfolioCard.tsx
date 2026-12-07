@@ -30,9 +30,15 @@ function PortfolioForm({ initial, companySpaceEnabled }: { initial: StudentPortf
                 : t('student.portfolio.cleared', 'Lien du portfolio retiré.'));
         },
         onError: (err: unknown) => {
-            const message = getApiErrorMessage(err, t('student.portfolio.invalid', 'Ce lien n’est pas valide. Exemple : https://www.behance.net/ton-nom'));
-            setError(message);
-            toast.error(message);
+            const status = (err as { response?: { status?: number } })?.response?.status;
+            if (status === 400) {
+                // Lien refusé par le serveur : message sous le champ.
+                const message = getApiErrorMessage(err, t('student.portfolio.invalid', 'Ce lien n’est pas valide. Exemple : https://www.behance.net/ton-nom'));
+                setError(message);
+                toast.error(message);
+            } else {
+                toast.error(getApiErrorMessage(err, t('student.portfolio.error', 'Le lien n’a pas pu être enregistré. Réessaie dans un instant.')));
+            }
         },
     });
 

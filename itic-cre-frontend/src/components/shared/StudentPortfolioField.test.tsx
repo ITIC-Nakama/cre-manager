@@ -4,6 +4,7 @@
  */
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
+import { toast } from 'sonner';
 import StudentPortfolioField from './StudentPortfolioField';
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn(), patch: vi.fn() }));
@@ -43,5 +44,18 @@ describe('Fiche étudiant : lien du portfolio (équipe)', () => {
         unmount();
         render(<StudentPortfolioField studentId="s1" portfolioUrl="https://nina.design" readOnly />);
         expect(screen.queryByRole('button', { name: 'Modifier le lien du portfolio' })).toBeNull();
+    });
+
+    it('serveur indisponible (503, sans message) : « n’a pas pu être enregistré », jamais « non valide »', async () => {
+        const spy = vi.spyOn(toast, 'error');
+        api.put.mockRejectedValue({ response: { status: 503, data: '' } });
+        render(<StudentPortfolioField studentId="s1" portfolioUrl={null} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Modifier le lien du portfolio' }));
+        const input = screen.getByLabelText('Lien du portfolio') as HTMLInputElement;
+        fireEvent.change(input, { target: { value: 'omar-diallo-rh.fr' } });
+        fireEvent.submit(input.form!);
+        await flush();
+        expect(spy).toHaveBeenCalledWith('Le lien n’a pas pu être enregistré. Réessayez dans un instant.');
+        spy.mockRestore();
     });
 });
