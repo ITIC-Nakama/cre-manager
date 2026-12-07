@@ -83,7 +83,21 @@
     "offers_all": "All offers",
     "offers_mine": "Offers for my programme",
     "offers_scope_label": "Offers shown",
-    "offers_mine_empty": "No offer linked to your programme yet: all offers are shown."
+    "offers_mine_empty": "No offer linked to your programme yet: all offers are shown.",
+    "portfolio": {
+      "title": "My portfolio",
+      "label": "Link to your portfolio",
+      "optional": "(optional)",
+      "hint": "Behance, Dribbble, GitHub, personal website, shared Google Drive folder… Leave empty if you don’t have one.",
+      "audience": "Your advisor and the ITIC team can see this link.",
+      "audience_company": "Your advisor, the ITIC team and, if you appear in the CV library, partner companies can see this link.",
+      "invalid": "This link is not valid. Example: https://www.behance.net/your-name",
+      "saved": "Portfolio link saved.",
+      "cleared": "Portfolio link removed.",
+      "open": "Open",
+      "save": "Save",
+      "error": "The link could not be saved. Try again in a moment."
+    }
   },
   "pwa": {
     "update_available": "A new version of the application is available!",
@@ -542,6 +556,16 @@
         "department": "dept. {{code}}",
         "none": "No postal code",
         "edit": "Edit the postal code"
+      },
+      "portfolio": {
+        "label": "Portfolio link",
+        "none": "No portfolio",
+        "edit": "Edit the portfolio link",
+        "save": "Save",
+        "cancel": "Cancel",
+        "saved": "Portfolio link saved.",
+        "invalid": "Invalid link. Example: https://www.behance.net/name",
+        "error": "The link could not be saved. Try again in a moment."
       }
     },
     "students": {
@@ -2615,7 +2639,8 @@
       "availability": "Availability",
       "view_cv": "View CV",
       "preview_disabled": "Disabled in the preview",
-      "interested": "I am interested"
+      "interested": "I am interested",
+      "portfolio": "View portfolio"
     },
     "directory": {
       "title": "Our candidates",

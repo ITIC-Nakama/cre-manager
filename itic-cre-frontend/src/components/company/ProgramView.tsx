@@ -1,16 +1,18 @@
 import { useState } from 'react';
-import { AlertTriangle, CalendarClock, Eye, GraduationCap, HeartHandshake, Repeat, Users } from 'lucide-react';
+import { AlertTriangle, CalendarClock, ExternalLink, Eye, GraduationCap, HeartHandshake, Repeat, Users } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import PdfViewerModal from '../shared/PdfViewerModal';
 import CompanyRequestModal from './CompanyRequestModal';
 import { companyCvPath } from '../../api-s/requests/CompanySpaceRequest';
+import { safePortfolioHref } from '../../api-s/requests/StudentPortfolioRequest';
 import type { CompanyCandidate, CompanyProgramPage } from '../../api-s/requests/CompanySpaceRequest';
 
 const LEVEL_LABEL: Record<string, string> = { BTS: 'BTS', BACHELOR: 'Bachelor', MASTERE: 'Mastère' };
 
 /**
  * Page d'une formation : introduction, avertissement, cartes des étudiants (prénom, nom, formation, promotion,
- * rythme, disponibilité, « Voir le CV », « Ce profil m'intéresse »). Sert aussi à l'aperçu du back-office.
+ * rythme, disponibilité, « Voir le CV », « Ce profil m'intéresse », « Voir le portfolio » si l'étudiant en a donné un).
+ * Sert aussi à l'aperçu du back-office.
  */
 export default function ProgramView({ page, preview = false }: { page: CompanyProgramPage; preview?: boolean }) {
     const { t } = useTranslation();
@@ -71,6 +73,13 @@ export default function ProgramView({ page, preview = false }: { page: CompanyPr
                                         className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-sm font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer">
                                         <HeartHandshake className="h-4 w-4" /> {t('company.card.interested', 'Ce profil m’intéresse')}
                                     </button>
+                                    {/* Lot 14 : lien vers le portfolio, ouvert dans un nouvel onglet, sans transmettre la page d'origine. */}
+                                    {safePortfolioHref(c.portfolioUrl) && (
+                                        <a href={safePortfolioHref(c.portfolioUrl) ?? undefined} target="_blank" rel="noopener noreferrer nofollow" data-testid="portfolio-link"
+                                            className="col-span-2 inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl border border-[#3f74ff]/30 text-[#2f5fe0] dark:text-[#8fb0ff] text-sm font-semibold hover:bg-[#3f74ff]/10">
+                                            <ExternalLink className="h-4 w-4" /> {t('company.card.portfolio', 'Voir le portfolio')}
+                                        </a>
+                                    )}
                                 </div>
                             </li>
                         ))}

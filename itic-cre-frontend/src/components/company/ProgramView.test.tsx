@@ -33,6 +33,22 @@ beforeEach(() => {
 });
 
 describe('Espace entreprise : page d’une formation', () => {
+    it('lot 14 : « Voir le portfolio » seulement si l’étudiant en a donné un, nouvel onglet sans transmettre la page', () => {
+        const { unmount } = renderView();
+        expect(screen.queryByTestId('portfolio-link')).toBeNull();
+        unmount();
+        renderView({ ...page, candidates: [{ ...page.candidates[0], portfolioUrl: 'https://www.behance.net/lina' }] });
+        const link = screen.getByRole('link', { name: /Voir le portfolio/ }) as HTMLAnchorElement;
+        expect(link.href).toBe('https://www.behance.net/lina');
+        expect(link.target).toBe('_blank');
+        expect(link.rel.split(' ')).toEqual(expect.arrayContaining(['noopener', 'noreferrer', 'nofollow']));
+    });
+
+    it('lot 14 : un lien hors règles (javascript:) n’est jamais mis dans la page', () => {
+        renderView({ ...page, candidates: [{ ...page.candidates[0], portfolioUrl: 'javascript:alert(1)' }] });
+        expect(screen.queryByTestId('portfolio-link')).toBeNull();
+    });
+
     it('carte : les six informations et deux boutons, avertissement affiché ; aucune formation vide sans message', () => {
         const { container, unmount } = renderView();
         expect(screen.getByText('Lina Martin')).toBeTruthy();

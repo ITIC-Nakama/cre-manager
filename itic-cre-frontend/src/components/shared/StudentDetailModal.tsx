@@ -1,4 +1,5 @@
 import StudentPostalCodeField from './StudentPostalCodeField';
+import StudentPortfolioField from './StudentPortfolioField';
 import { useState, useMemo } from 'react';
 import { X, Star, FileText, AlertCircle, Calendar, GraduationCap, ShieldAlert, Mail, Phone, UserX, UserCheck, Pencil, Check, Loader2, Handshake, Trash2, MessagesSquare, Home } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
@@ -143,6 +144,9 @@ export default function StudentDetailModal({ student, onClose, onNotify, onToggl
                             </p>
                             {/* Code postal (carte des étudiants) : modifiable par l'équipe. */}
                             <StudentPostalCodeField studentId={student.id} postalCode={student.postalCode} department={student.department} />
+                            {/* Portfolio (lot 14) : lien donné par l'étudiant, corrigeable par l'équipe (sauf compte anonymisé). */}
+                            <StudentPortfolioField studentId={student.id} portfolioUrl={student.portfolioUrl}
+                                readOnly={isAnonymizedStudent(student)} />
                             {/* Dernière note de l'équipe (1 à 5) — jamais visible côté étudiant ; détail et historique plus bas. */}
                             {student.latestRating ? (
                                 <p className="flex items-center gap-1.5 mt-1 text-xs text-slate-500 dark:text-slate-400"

@@ -83,7 +83,21 @@
     "offers_scope_label": "Offres affichées",
     "offers_mine": "Offres pour ma formation",
     "offers_all": "Toutes les offres",
-    "offers_mine_empty": "Pas encore d’offre rattachée à ta formation : toutes les offres sont affichées."
+    "offers_mine_empty": "Pas encore d’offre rattachée à ta formation : toutes les offres sont affichées.",
+    "portfolio": {
+      "title": "Mon portfolio",
+      "label": "Lien vers ton portfolio",
+      "optional": "(facultatif)",
+      "hint": "Behance, Dribbble, GitHub, site personnel, dossier Google Drive partagé… Laisse vide si tu n’en as pas.",
+      "audience": "Ton conseiller et l’équipe ITIC voient ce lien.",
+      "audience_company": "Ton conseiller, l’équipe ITIC et, si tu apparais dans la CVthèque, les entreprises partenaires voient ce lien.",
+      "invalid": "Ce lien n’est pas valide. Exemple : https://www.behance.net/ton-nom",
+      "saved": "Lien du portfolio enregistré.",
+      "cleared": "Lien du portfolio retiré.",
+      "open": "Ouvrir",
+      "save": "Enregistrer",
+      "error": "Le lien n’a pas pu être enregistré. Réessaie dans un instant."
+    }
   },
   "pwa": {
     "update_available": "Une nouvelle version de l'application est disponible !",
@@ -542,6 +556,16 @@
         "department": "dép. {{code}}",
         "none": "Code postal non renseigné",
         "edit": "Modifier le code postal"
+      },
+      "portfolio": {
+        "label": "Lien du portfolio",
+        "none": "Pas de portfolio",
+        "edit": "Modifier le lien du portfolio",
+        "save": "Enregistrer",
+        "cancel": "Annuler",
+        "saved": "Lien du portfolio enregistré.",
+        "invalid": "Lien non valide. Exemple : https://www.behance.net/nom",
+        "error": "Le lien n’a pas pu être enregistré. Réessayez dans un instant."
       }
     },
     "students": {
@@ -2615,7 +2639,8 @@
       "availability": "Disponibilité",
       "view_cv": "Voir le CV",
       "preview_disabled": "Désactivé dans l’aperçu",
-      "interested": "Ce profil m’intéresse"
+      "interested": "Ce profil m’intéresse",
+      "portfolio": "Voir le portfolio"
     },
     "directory": {
       "title": "Répertoire de nos candidats",

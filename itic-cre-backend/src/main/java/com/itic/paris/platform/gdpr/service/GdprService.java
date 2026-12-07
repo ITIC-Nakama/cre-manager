@@ -102,6 +102,7 @@ public class GdprService {
             userProfile.setAddressLine1(student.getAddressLine1());
             userProfile.setAddressLine2(student.getAddressLine2());
             userProfile.setCity(student.getCity());
+            userProfile.setPortfolioUrl(student.getPortfolioUrl());
             userProfile.setXpTotal(student.getXpTotal());
 
             // CV
@@ -313,6 +314,8 @@ public class GdprService {
             student.setAddressLine1(null);
             student.setAddressLine2(null);
             student.setCity(null);
+            // Portfolio (lot 14) : lien effacé.
+            student.setPortfolioUrl(null);
             scheduledMailingRepository.deleteByRecipientId(student.getId());
             // Espace entreprise : retiré de l'annuaire, demandes d'entreprises le concernant supprimées.
             companySpaceAdminService.deleteAllFor(student);

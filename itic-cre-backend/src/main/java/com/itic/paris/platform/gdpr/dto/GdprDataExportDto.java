@@ -51,6 +51,8 @@ public class GdprDataExportDto {
         private String addressLine1;
         private String addressLine2;
         private String city;
+        /** Lien vers le portfolio (V66, lot 14). */
+        private String portfolioUrl;
         private Integer xpTotal;
         private boolean privacyAccepted;
         private Instant privacyAcceptedAt;

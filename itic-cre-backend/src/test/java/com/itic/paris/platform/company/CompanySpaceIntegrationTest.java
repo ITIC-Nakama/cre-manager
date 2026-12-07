@@ -148,6 +148,24 @@ class CompanySpaceIntegrationTest {
     }
 
     @Test
+    @DisplayName("Lot 14 : le lien du portfolio donné par l'étudiante apparaît sur sa carte ; un lien hors règles n'est jamais transmis")
+    void portfolioOnCard() throws Exception {
+        perform(put("/me/portfolio").contentType(MediaType.APPLICATION_JSON).content("{\"url\":\"behance.net/lina-rh\"}"), lina)
+                .andExpect(status().isOk());
+        assertThat(JsonPath.<List<String>>read(publicJson(get("/public/entreprise/formations/bach-rh")),
+                "$.data.candidates[?(@.firstName == 'Lina')].portfolioUrl")).containsExactly("https://behance.net/lina-rh");
+        perform(get("/company-space/programs/" + programId("bach-rh") + "/preview"), advisor).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.candidates[?(@.firstName == 'Lina')].portfolioUrl").value("https://behance.net/lina-rh"));
+
+        // Valeur écrite hors de l'API (ancienne donnée, base modifiée à la main) : jamais envoyée aux entreprises.
+        lina.setPortfolioUrl("javascript:alert(1)");
+        studentRepository.saveAndFlush(lina);
+        String page = publicJson(get("/public/entreprise/formations/bach-rh"));
+        assertThat(page).doesNotContain("javascript");
+        assertThat(JsonPath.<List<Object>>read(page, "$.data.candidates[?(@.firstName == 'Lina')].portfolioUrl")).containsExactly((Object) null);
+    }
+
+    @Test
     @DisplayName("Page d'une formation : prénom, nom, formation, promotion, rythme, disponibilité et lien vers le CV, rien d'autre")
     void programPageShowsOnlyCardFields() throws Exception {
         String programId = programId("bach-rh");
@@ -168,7 +186,9 @@ class CompanySpaceIntegrationTest {
         assertThat(JsonPath.<String>read(page, "$.data.texts.warningText")).contains("mise en place de contrat avec notre école exclusivement");
         List<Map<String, Object>> cards = JsonPath.read(page, "$.data.candidates[?(@.firstName == 'Lina')]");
         assertThat(cards).hasSize(1);
-        assertThat(cards.get(0)).containsOnlyKeys("id", "firstName", "lastName", "formation", "promotion", "rhythm", "availability", "cvToken")
+        assertThat(cards.get(0)).containsOnlyKeys("id", "firstName", "lastName", "formation", "promotion", "rhythm", "availability", "cvToken",
+                        "portfolioUrl")
+                .containsEntry("portfolioUrl", null)
                 .containsEntry("formation", "Bachelor RH").containsEntry("promotion", "Bachelor RH Zorglub 2026-2027")
                 .containsEntry("rhythm", "2 jours école / 3 jours entreprise").containsEntry("availability", "Septembre 2026");
         assertThat(page).doesNotContain("lina.entreprise@itic.fr");
