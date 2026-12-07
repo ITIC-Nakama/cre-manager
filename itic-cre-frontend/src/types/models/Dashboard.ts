@@ -71,6 +71,8 @@ export interface StudentRow {
   /** Adresse postale (lot 10) : équipe seulement, lecture seule. */
   addressLine1?: string | null;
   city?: string | null;
+  /** Lien vers le portfolio (lot 14), donné par l'étudiant ; null s'il n'en a pas. */
+  portfolioUrl?: string | null;
 }
 
 export interface StudentPage {

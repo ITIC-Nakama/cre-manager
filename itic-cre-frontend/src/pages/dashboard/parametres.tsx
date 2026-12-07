@@ -12,6 +12,7 @@ import GdprCard from '../../components/dashboard/parametres/GdprCard';
 import EmailPreferencesCard from '../../components/dashboard/parametres/EmailPreferencesCard';
 import CompanySpaceCard from '../../components/dashboard/parametres/CompanySpaceCard';
 import AddressCard from '../../components/dashboard/parametres/AddressCard';
+import PortfolioCard from '../../components/dashboard/parametres/PortfolioCard';
 import AddressBanner from '../../components/student/AddressBanner';
 import { usePublicConfig } from '../../hooks/usePublicConfig';
 import AppConfigCard from '../../components/dashboard/parametres/AppConfigCard';
@@ -122,6 +123,8 @@ export default function ParametresPage() {
           <PreferencesCard />
           {user?.role === Role.STUDENT && <EmailPreferencesCard />}
           {user?.role === Role.STUDENT && <AddressCard />}
+          {/* Lot 14 : lien vers le portfolio (facultatif). */}
+          {user?.role === Role.STUDENT && <PortfolioCard companySpaceEnabled={companySpaceEnabled} />}
           {/* Espace entreprise masqué (lot 10) : le choix « Apparaître dans l'Espace entreprise » n'a pas lieu d'être. */}
           {user?.role === Role.STUDENT && companySpaceEnabled && <CompanySpaceCard />}
 

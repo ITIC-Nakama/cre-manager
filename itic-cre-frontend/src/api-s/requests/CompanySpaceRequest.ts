@@ -27,6 +27,8 @@ export interface CompanyCandidate {
     rhythm: string | null;
     availability: string | null;
     cvToken: string;
+    /** Lot 14 : lien vers le portfolio de l'étudiant (http ou https), null s'il n'en a pas donné. */
+    portfolioUrl?: string | null;
 }
 
 export interface CompanyProgramPage {
