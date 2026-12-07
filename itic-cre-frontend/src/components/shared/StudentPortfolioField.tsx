@@ -41,7 +41,7 @@ export default function StudentPortfolioField({ studentId, portfolioUrl, readOnl
 
     if (editing) {
         return (
-            <form className="flex items-center gap-1.5 mt-1" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+            <form noValidate className="flex items-center gap-1.5 mt-1" onSubmit={(e) => { e.preventDefault(); void save(); }}>
                 <Palette className="h-3.5 w-3.5 text-slate-400 shrink-0" />
                 <input autoFocus type="url" inputMode="url" maxLength={300} value={value} onChange={(e) => setValue(e.target.value)}
                     aria-label={t('dashboard.etudiants.portfolio.label', 'Lien du portfolio')} placeholder="https://www.behance.net/nom"
