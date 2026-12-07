@@ -105,6 +105,13 @@ public class Student extends User {
     @Column(name = "department", length = 3)
     private String department;
 
+    /**
+     * Lien vers le portfolio (V66, lot 14), facultatif : adresse web en http(s), 300 caractères au plus. Montré à
+     * l'équipe et, si l'étudiant apparaît dans la CVthèque, aux entreprises. Voir PortfolioUrl pour les règles.
+     */
+    @Column(name = "portfolio_url", length = 300)
+    private String portfolioUrl;
+
     /** Adresse complète : rue, code postal et ville renseignés (sinon bandeau « Complète ton adresse »). */
     public boolean hasCompleteAddress() {
         return addressLine1 != null && !addressLine1.isBlank() && postalCode != null && !postalCode.isBlank()

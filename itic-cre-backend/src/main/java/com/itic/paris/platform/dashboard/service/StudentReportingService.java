@@ -188,6 +188,8 @@ public class StudentReportingService {
             row.put("addressLine1", student.getAddressLine1());
             row.put("city", student.getCity());
             row.put("department", student.getDepartment());
+            // Portfolio (lot 14) : lien donné par l'étudiant, null sinon.
+            row.put("portfolioUrl", student.getPortfolioUrl());
             return row;
         }).toList();
     }
@@ -272,6 +274,7 @@ public class StudentReportingService {
         detail.put("addressLine1", student.getAddressLine1());
         detail.put("city", student.getCity());
         detail.put("department", student.getDepartment());
+        detail.put("portfolioUrl", student.getPortfolioUrl());
         detail.put("phoneNumber", student.getPhoneNumber());
         detail.put("emailVerified", student.isEmailVerified());
         detail.put("promotion", student.getPromotion() != null

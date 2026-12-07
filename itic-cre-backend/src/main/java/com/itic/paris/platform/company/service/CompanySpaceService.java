@@ -76,8 +76,9 @@ public class CompanySpaceService {
     public record Directory(Texts texts, List<LevelGroup> levels) {
     }
 
+    /** portfolioUrl (lot 14) : lien vers le portfolio de l'étudiant, null s'il n'en a pas donné. */
     public record Candidate(UUID id, String firstName, String lastName, String formation, String promotion,
-                            String rhythm, String availability, String cvToken) {
+                            String rhythm, String availability, String cvToken, String portfolioUrl) {
     }
 
     public record ProgramPage(Texts texts, String slug, String level, String domain, String label, String displayName,
@@ -164,7 +165,7 @@ public class CompanySpaceService {
             return new Candidate(s.getId(), s.getFirstName(), s.getLastName(), program.displayName(),
                     s.getPromotion() != null ? s.getPromotion().getName() : null,
                     program.getRhythm(), program.getAvailability(),
-                    cvToken(s.getId(), cv.getId(), program.getId(), expiresAt));
+                    cvToken(s.getId(), cv.getId(), program.getId(), expiresAt), safePortfolio(s.getPortfolioUrl()));
         }).toList();
         String intro = settings.getPromotionIntro().replace("{formation}", program.displayName());
         return new ProgramPage(texts(settings), program.getSlug(), program.getLevel().name(), program.getDomain(),
@@ -399,5 +400,14 @@ public class CompanySpaceService {
 
     static Comparator<CompanySpaceProgram> order() {
         return Comparator.comparing(CompanySpaceProgram::getLevel).thenComparingInt(CompanySpaceProgram::getSortOrder);
+    }
+
+    /** Lot 14 : le lien n'est transmis aux entreprises que s'il respecte encore les règles (http ou https, vrai domaine). */
+    static String safePortfolio(String url) {
+        try {
+            return com.itic.paris.platform.portfolio.PortfolioUrl.normalize(url).orElse(null);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
     }
 }

@@ -288,6 +288,9 @@ public enum MessageKey {
     ALUMNI_CONTINUITY_FORMATION_REQUIRED("alumni-continuity-formation-required",
             "Merci de préciser la formation ITIC Paris concernée.",
             "Please specify which ITIC Paris program it relates to."),
+    PORTFOLIO_URL_INVALID("portfolio-url-invalid",
+            "Lien de portfolio non valide : une adresse web, par exemple https://www.behance.net/ton-nom (300 caractères au plus).",
+            "Invalid portfolio link: a web address, e.g. https://www.behance.net/your-name (300 characters at most)."),
     TOO_MANY_REQUESTS("too-many-requests",
             "Trop de tentatives, merci de réessayer plus tard.",
             "Too many attempts, please try again later.");
