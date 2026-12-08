@@ -10,7 +10,8 @@ import { MemoryRouter } from 'react-router-dom';
 import CompanyDirectoryPage from './CompanyDirectoryPage';
 import CompanyHomePage from './CompanyHomePage';
 import SettingsTab from '../../advisor/espace-entreprise/SettingsTab';
-import type { CompanyDirectory, CompanySpaceSettings } from '../../../api-s/requests/CompanySpaceRequest';
+import ProgramsTab from '../../advisor/espace-entreprise/ProgramsTab';
+import type { AdminProgram, CompanyDirectory, CompanySpaceSettings } from '../../../api-s/requests/CompanySpaceRequest';
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn(), patch: vi.fn() }));
 vi.mock('../../../api-s/AxiosApiClient', () => ({ apiClient: api, registerForceLogoutHandler: () => {}, resetSessionState: () => {} }));
@@ -104,5 +105,39 @@ describe('Back-office : réglages « Annuaire »', () => {
         const section = await screen.findByTestId('directory-settings');
         expect((within(section).getByRole('checkbox') as HTMLInputElement).disabled).toBe(true);
         expect(within(section).queryByTestId('save-directory')).toBeNull();
+    });
+});
+
+const program = (slug: string, visible: boolean): AdminProgram => ({
+    id: slug, level: 'MASTERE', domain: 'Finance', label: slug, displayName: slug, slug, slugConfirmed: true, legacyUrl: null,
+    matchKeywords: null, studyYear: null, romeCodes: null, offerKeywords: null, pedagogyUrl: null, rhythm: null, availability: null,
+    visible, sortOrder: 0, manualPromotions: [], linkedPromotions: [{ id: 'p', name: 'Promotion fictive' }],
+    cvCount: 0, pageViews30d: 0, cvViews30d: 0, requests30d: 0,
+});
+
+function mockBackOffice(hideEmptyPrograms: boolean) {
+    api.get.mockImplementation((url: string) => Promise.resolve({ data: { data:
+        url === '/company-space/programs' ? [program('mast-vide', true), program('mast-masquee', false)]
+            : url === '/company-space/settings' ? { ...settings, hideEmptyPrograms }
+                : [] } }));
+}
+
+describe('Back-office : repère « 0 » de l’onglet Formations', () => {
+    // Relecture du lot 15.1 : masquée à l'œil, la page est introuvable (404) ; le message ne doit pas promettre le lien.
+    it('masquage automatique actif : « retirée de l’annuaire, lien valable », sauf formation masquée à l’œil', async () => {
+        mockBackOffice(true);
+        wrap(<ProgramsTab isAdmin />);
+        await waitFor(() => expect(screen.getAllByTestId('zero-visible')).toHaveLength(2));
+        await waitFor(() => expect(screen.getAllByTestId('zero-visible')[0].getAttribute('title')).toContain('retirée de l’annuaire'));
+        const [shown, masked] = screen.getAllByTestId('zero-visible').map((e) => e.getAttribute('title') ?? '');
+        expect(shown).toContain('son lien direct reste valable');
+        expect(masked).toContain('sa page est introuvable');
+        expect(masked).not.toContain('lien direct');
+    });
+
+    it('masquage automatique coupé : « la page publique est vide »', async () => {
+        mockBackOffice(false);
+        wrap(<ProgramsTab isAdmin />);
+        await waitFor(() => expect(screen.getAllByTestId('zero-visible')[0].getAttribute('title')).toContain('la page publique est vide'));
     });
 });

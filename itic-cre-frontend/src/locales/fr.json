@@ -2699,7 +2699,8 @@
       "col_visible_hint": "Étudiants qui apparaissent réellement : compte actif, CV validé, sans contrat, d’accord pour apparaître.",
       "col_visible": "Étudiants visibles",
       "zero_hint": "Aucun étudiant n’apparaît : la page publique est vide.",
-      "zero_hidden_hint": "Aucun étudiant n’apparaît : la formation est retirée de l’annuaire jusqu’au premier CV (son lien direct reste valable)."
+      "zero_hidden_hint": "Aucun étudiant n’apparaît : la formation est retirée de l’annuaire jusqu’au premier CV (son lien direct reste valable).",
+      "zero_masked_hint": "Aucun étudiant n’apparaît. Formation masquée (œil) : sa page est introuvable."
     },
     "close": "Fermer",
     "form": {

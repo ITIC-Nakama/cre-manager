@@ -511,11 +511,11 @@ public class CompanySpaceAdminService {
                 s.getLevelColorMastere());
     }
 
-    /** Couleur #rrggbb, en minuscules ; autre chose : 400. */
+    /** Couleur #rrggbb, en minuscules ; autre chose : 400 company-space-color-invalid. */
     private static String color(String value) {
         String v = value.trim();
         if (!COLOR.matcher(v).matches()) {
-            throw invalidProgram();
+            throw new AppException(HttpStatus.BAD_REQUEST, MessageKey.COMPANY_SPACE_COLOR_INVALID);
         }
         return v.toLowerCase(java.util.Locale.ROOT);
     }

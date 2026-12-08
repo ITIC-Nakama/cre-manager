@@ -2699,7 +2699,8 @@
       "col_visible_hint": "Students who actually appear: active account, approved CV, no contract, agreed to appear.",
       "col_visible": "Visible students",
       "zero_hint": "No student appears: the public page is empty.",
-      "zero_hidden_hint": "No student appears: the programme is left out of the directory until its first CV (its direct link still works)."
+      "zero_hidden_hint": "No student appears: the programme is left out of the directory until its first CV (its direct link still works).",
+      "zero_masked_hint": "No student appears. Programme hidden (eye): its page cannot be found."
     },
     "close": "Close",
     "form": {

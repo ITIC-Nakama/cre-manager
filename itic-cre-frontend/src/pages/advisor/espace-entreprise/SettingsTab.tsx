@@ -99,7 +99,7 @@ function SettingsForm({ initial, isAdmin, t }: { initial: CompanySpaceSettings; 
                     <legend className="text-sm font-medium text-slate-700 dark:text-slate-300">{t('company_admin.settings.level_colors', 'Couleur de chaque niveau')}</legend>
                     <div className="grid gap-3 sm:grid-cols-3">
                         {COLOR_FIELDS.map((c) => (
-                            <label key={c.key} className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
+                            <div key={c.key} className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
                                 <input type="color" aria-label={LEVEL_LABEL[c.level]} className="h-9 w-12 rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent cursor-pointer disabled:cursor-default"
                                     value={isHexColor(form[c.key]) ? form[c.key] : '#000000'} disabled={!isAdmin}
                                     onChange={(e) => setForm({ ...form, [c.key]: e.target.value })} />
@@ -109,7 +109,7 @@ function SettingsForm({ initial, isAdmin, t }: { initial: CompanySpaceSettings; 
                                         aria-label={t('company_admin.settings.level_color_code', 'Code de la couleur {{level}}', { level: LEVEL_LABEL[c.level] })}
                                         onChange={(e) => setForm({ ...form, [c.key]: e.target.value.trim() })} />
                                 </span>
-                            </label>
+                            </div>
                         ))}
                     </div>
                     <span className="block text-xs text-slate-400">{t('company_admin.settings.level_colors_hint', 'Format #rrggbb. Par défaut : BTS cyan, Bachelor bleu, Mastère violet.')}</span>

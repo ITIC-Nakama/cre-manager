@@ -223,7 +223,8 @@ class CompanySpaceIntegrationTest {
 
         for (String bad : List.of("rouge", "#12345", "#12345g", "url(x)", "")) {
             perform(put("/company-space/settings").contentType(MediaType.APPLICATION_JSON)
-                    .content("{\"levelColorMastere\":\"" + bad + "\"}"), admin).andExpect(status().isBadRequest());
+                    .content("{\"levelColorMastere\":\"" + bad + "\"}"), admin).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.messageKey").value("company-space-color-invalid"));
         }
         perform(put("/company-space/settings").contentType(MediaType.APPLICATION_JSON).content("{\"levelColorBts\":\"#000000\"}"), advisor)
                 .andExpect(status().isForbidden());
@@ -559,9 +560,11 @@ class CompanySpaceIntegrationTest {
                 .doesNotContain(programId("bach-rh"));
     }
 
+    /** Nombre de CV d'une formation de l'annuaire ; échoue si elle n'y figure pas (lot 15.1 : l'absence se teste à part). */
     private long cvCount(String directory, String slug) {
         List<Number> counts = JsonPath.read(directory, "$.data.levels[*].domains[*].programs[?(@.slug == '" + slug + "')].cvCount");
-        return counts.isEmpty() ? 0 : counts.get(0).longValue(); // lot 15.1 : absente de l'annuaire = 0 CV
+        assertThat(counts).as(slug + " doit figurer dans l'annuaire").hasSize(1);
+        return counts.get(0).longValue();
     }
 
     private List<String> slugs(String directory) {
