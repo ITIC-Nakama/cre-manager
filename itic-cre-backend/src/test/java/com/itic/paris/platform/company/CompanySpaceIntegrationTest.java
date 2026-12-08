@@ -8,6 +8,8 @@ import com.itic.paris.platform.auth.model.Student;
 import com.itic.paris.platform.auth.model.User;
 import com.itic.paris.platform.auth.model.dtos.CustomUserDetails;
 import com.itic.paris.platform.auth.model.enums.RoleEnum;
+import com.itic.paris.platform.audit.repository.AuditLogRepository;
+import com.itic.paris.platform.company.model.CompanySpaceProgram;
 import com.itic.paris.platform.auth.repository.PromotionRepository;
 import com.itic.paris.platform.auth.repository.RoleRepository;
 import com.itic.paris.platform.auth.repository.StudentRepository;
@@ -103,6 +105,7 @@ class CompanySpaceIntegrationTest {
     @Autowired private PasswordEncoder passwordEncoder;
     @Autowired private JWTAuthProvider jwtAuthProvider;
     @Autowired private EntityManager entityManager;
+    @Autowired private AuditLogRepository auditLogRepository;
 
     @MockitoBean private NotificationEmailService emailService;
     @MockitoBean private JavaMailSender javaMailSender;
@@ -129,10 +132,11 @@ class CompanySpaceIntegrationTest {
     @DisplayName("Annuaire prérempli (39 formations, slugs des liens courts) ; un CV validé compte dans sa formation, rattachée par mots-clés")
     void directoryIsPrefilledAndCounts() throws Exception {
         assertThat(programRepository.count()).isEqualTo(39);
+        assertThat(programRepository.findAll()).extracting(CompanySpaceProgram::getSlug)
+                .contains("bts-sio1a", "bts-ci2a", "bach-rh", "mast-cyber2a", "mast-msfo2a");
         String before = publicJson(get("/public/entreprise/annuaire"));
-        assertThat(JsonPath.<List<String>>read(before, "$.data.levels[*].level")).containsExactly("BTS", "BACHELOR", "MASTERE");
-        assertThat(JsonPath.<List<String>>read(before, "$.data.levels[*].domains[*].programs[*].slug"))
-                .contains("bts-sio1a", "bts-ci2a", "bach-rh", "mast-cyber2a", "mast-msfo2a").hasSize(39);
+        // Lot 15.1 : l'annuaire ne montre que les formations qui ont au moins un CV (Lina : Bachelor RH).
+        assertThat(JsonPath.<List<String>>read(before, "$.data.levels[*].domains[*].programs[*].slug")).contains("bach-rh");
         assertThat(JsonPath.<String>read(before, "$.data.texts.contactTitle")).isEqualTo("Un profil vous intéresse ?");
         assertThat(JsonPath.<String>read(before, "$.data.texts.phone")).isEqualTo("01 43 73 20 40");
 
@@ -145,6 +149,84 @@ class CompanySpaceIntegrationTest {
         entityManager.flush();
         assertThat(cvCount(publicJson(get("/public/entreprise/annuaire")), "bach-rh")).isEqualTo(baseline + 1);
         assertThat(other.isCompanySpaceVisible()).isTrue();
+    }
+
+    @Test
+    @DisplayName("Lot 15.1 : formation à 0 CV absente de l'annuaire, en continu (revient avec un CV) ; domaine vide absent ; l'œil masque même avec des CV")
+    void directoryHidesEmptyPrograms() throws Exception {
+        program("mast-zorglub", "Domaine Zorglub", "zorglub quantique");
+        entityManager.flush();
+        String before = publicJson(get("/public/entreprise/annuaire"));
+        assertThat(slugs(before)).doesNotContain("mast-zorglub");
+        assertThat(JsonPath.<List<String>>read(before, "$.data.levels[*].domains[*].domain")).doesNotContain("Domaine Zorglub");
+        // Aucun niveau ni domaine vide, aucune formation à 0 CV.
+        assertThat(JsonPath.<List<Object>>read(before, "$.data.levels[?(@.domains.length() == 0)]")).isEmpty();
+        assertThat(JsonPath.<List<Object>>read(before, "$.data.levels[*].domains[?(@.programs.length() == 0)]")).isEmpty();
+        assertThat(JsonPath.<List<Number>>read(before, "$.data.levels[*].domains[*].programs[*].cvCount"))
+                .allMatch(n -> n.longValue() > 0);
+        // La page reste joignable par son lien direct (liens courts déjà distribués), sans aucun candidat.
+        assertThat(names("mast-zorglub")).isEmpty();
+
+        Promotion promo = promotion("Mastere Zorglub Quantique 2026-2027");
+        student("zoe.zorglub@itic.fr", "Zoé", promo, null, false); // CV pas encore validé : toujours absente
+        entityManager.flush();
+        assertThat(slugs(publicJson(get("/public/entreprise/annuaire")))).doesNotContain("mast-zorglub");
+
+        student("yann.zorglub@itic.fr", "Yann", promo, null, true); // un CV visible : la formation revient
+        entityManager.flush();
+        String after = publicJson(get("/public/entreprise/annuaire"));
+        assertThat(slugs(after)).contains("mast-zorglub");
+        assertThat(cvCount(after, "mast-zorglub")).isEqualTo(1);
+        assertThat(JsonPath.<List<String>>read(after, "$.data.levels[*].domains[*].domain")).contains("Domaine Zorglub");
+
+        // L'œil du back-office masque la formation même avec un CV.
+        CompanySpaceProgram p = programRepository.findBySlug("mast-zorglub").orElseThrow();
+        p.setVisible(false);
+        programRepository.save(p);
+        entityManager.flush();
+        assertThat(slugs(publicJson(get("/public/entreprise/annuaire")))).doesNotContain("mast-zorglub");
+        publicCall(get("/public/entreprise/formations/mast-zorglub")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("Lot 15.1 : réglage « masquer les formations sans CV » coupé (admin) : toutes les formations reviennent ; journal d'audit")
+    void hideEmptyProgramsSetting() throws Exception {
+        program("mast-vide", "Domaine Vide", "zorglub vide");
+        entityManager.flush();
+        assertThat(slugs(publicJson(get("/public/entreprise/annuaire")))).doesNotContain("mast-vide");
+        assertThat(JsonPath.<Boolean>read(json(get("/company-space/settings"), advisor), "$.data.hideEmptyPrograms")).isTrue();
+
+        perform(put("/company-space/settings").contentType(MediaType.APPLICATION_JSON).content("{\"hideEmptyPrograms\":false}"), advisor)
+                .andExpect(status().isForbidden());
+        perform(put("/company-space/settings").contentType(MediaType.APPLICATION_JSON).content("{\"hideEmptyPrograms\":false}"), admin)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.hideEmptyPrograms").value(false));
+        entityManager.flush();
+        String all = publicJson(get("/public/entreprise/annuaire"));
+        assertThat(slugs(all)).contains("mast-vide", "bts-sio1a").hasSize(40);
+        assertThat(cvCount(all, "mast-vide")).isZero();
+        assertThat(audited("masquage automatique des formations sans CV désactivé")).isTrue();
+    }
+
+    @Test
+    @DisplayName("Lot 15.1 : couleurs des niveaux (BTS cyan, Bachelor bleu, Mastère violet) dans l'annuaire, modifiables par l'admin, format #rrggbb vérifié")
+    void levelColors() throws Exception {
+        String directory = publicJson(get("/public/entreprise/annuaire"));
+        assertThat(JsonPath.<java.util.Map<String, String>>read(directory, "$.data.levelColors"))
+                .containsEntry("BTS", "#06b6d4").containsEntry("BACHELOR", "#3b82f6").containsEntry("MASTERE", "#8b5cf6");
+
+        perform(put("/company-space/settings").contentType(MediaType.APPLICATION_JSON).content("{\"levelColorBts\":\"#FF8800\"}"), admin)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.levelColorBts").value("#ff8800"))
+                .andExpect(jsonPath("$.data.levelColorMastere").value("#8b5cf6"));
+        entityManager.flush();
+        assertThat(JsonPath.<String>read(publicJson(get("/public/entreprise/annuaire")), "$.data.levelColors.BTS")).isEqualTo("#ff8800");
+        assertThat(audited("couleurs des niveaux modifiées (BTS #ff8800)")).isTrue();
+
+        for (String bad : List.of("rouge", "#12345", "#12345g", "url(x)", "")) {
+            perform(put("/company-space/settings").contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"levelColorMastere\":\"" + bad + "\"}"), admin).andExpect(status().isBadRequest());
+        }
+        perform(put("/company-space/settings").contentType(MediaType.APPLICATION_JSON).content("{\"levelColorBts\":\"#000000\"}"), advisor)
+                .andExpect(status().isForbidden());
     }
 
     @Test
@@ -479,7 +561,31 @@ class CompanySpaceIntegrationTest {
 
     private long cvCount(String directory, String slug) {
         List<Number> counts = JsonPath.read(directory, "$.data.levels[*].domains[*].programs[?(@.slug == '" + slug + "')].cvCount");
-        return counts.get(0).longValue();
+        return counts.isEmpty() ? 0 : counts.get(0).longValue(); // lot 15.1 : absente de l'annuaire = 0 CV
+    }
+
+    private List<String> slugs(String directory) {
+        return JsonPath.read(directory, "$.data.levels[*].domains[*].programs[*].slug");
+    }
+
+    /** Formation de test dans son propre domaine (niveau Mastère), rattachée aux promotions dont le nom contient keywords. */
+    private CompanySpaceProgram program(String slug, String domain, String keywords) {
+        CompanySpaceProgram p = new CompanySpaceProgram();
+        p.setId(java.util.UUID.randomUUID());
+        p.setLevel(CompanySpaceProgram.Level.MASTERE);
+        p.setDomain(domain);
+        p.setLabel("Formation " + slug);
+        p.setSlug(slug);
+        p.setSlugConfirmed(true);
+        p.setMatchKeywords(keywords);
+        p.setSortOrder(999);
+        p.setCreatedAt(java.time.Instant.now());
+        p.setUpdatedAt(java.time.Instant.now());
+        return programRepository.save(p);
+    }
+
+    private boolean audited(String text) {
+        return auditLogRepository.findAll().stream().anyMatch(l -> l.getDescription() != null && l.getDescription().contains(text));
     }
 
     private List<String> names(String slug) throws Exception {
