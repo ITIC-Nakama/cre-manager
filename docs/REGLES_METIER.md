@@ -959,9 +959,10 @@ Demande de Jules (« la possibilité de mettre un portfolio pour les étudiants 
 ## Bandeau « Installer votre espace alternance » (demande de Jules, 08/12/2026)
 
 - **Espace étudiant seulement** : le bandeau ne s'affiche que sur les pages `/student/…`. Jamais dans l'Espace entreprise (`/entreprise/…`), le back-office et l'administration (`/supervisor/…`, `/admin/…`), ni sur les pages communes (connexion, inscription, mot de passe). Avant, il n'était exclu que de l'Espace entreprise : il recouvrait le CV pendant sa consultation au back-office.
-- **Jamais sur une visionneuse de CV** : pas de bandeau sur `/student/cv`, `/student/cv/depot` et `/student/cv/assistant` (l'aperçu de l'assistant reste collé à l'écran et le bandeau en masquait le bas). La visionneuse de PDF, ouverte en fenêtre, le fait toujours disparaître (règle du 13/11 : il s'efface devant toute fenêtre ouverte).
-- **Ne masque jamais le contenu** là où il reste : sa hauteur est réservée en bas des pages de l'espace étudiant (`--pwa-banner-space`, `StudentLayout`), la messagerie la retire de sa hauteur. Choix de l'étudiant inchangés : « Fermer » le cache 7 jours, il disparaît une fois l'application installée.
-- Code : `src/components/common/PwaBannerScope.tsx` ; tests `PwaBannerScope.test.tsx`.
+- **Jamais sur une visionneuse de CV** : pas de bandeau sur `/student/cv`, `/student/cv/depot` et `/student/cv/assistant` (l'aperçu de l'assistant reste collé à l'écran et le bandeau en masquait le bas).
+- **Ne masque jamais le contenu** là où il reste : sa hauteur est réservée en bas des pages de l'espace étudiant (`--pwa-banner-space`, `StudentLayout`), la messagerie la retire de sa hauteur ; il s'efface devant toute fenêtre ouverte et tout bandeau du bas (cookies, suivi de candidature). Choix de l'étudiant inchangés : « Fermer » le cache 7 jours, il disparaît une fois l'application installée.
+- **Installation native conservée** : le composant reste monté sur toutes les pages, caché hors de l'espace étudiant. Chrome et Edge n'envoient l'autorisation d'installer qu'une fois par chargement (souvent sur la page de connexion) : « Installer » ouvre ainsi toujours la fenêtre du navigateur, et non les instructions manuelles.
+- Code : `src/components/common/PwaBannerScope.tsx`, `PwaInstallBanner.tsx` (`allowed`) ; tests `PwaBannerScope.test.tsx`.
 
 ## Notes de fiabilité de ce document
 

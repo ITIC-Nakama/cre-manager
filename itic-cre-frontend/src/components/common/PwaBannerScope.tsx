@@ -6,7 +6,7 @@ import PwaInstallBanner from './PwaInstallBanner';
  * s'affiche donc que dans l'espace étudiant : jamais dans l'Espace entreprise, le back-office ou les pages de
  * connexion, ni sur une visionneuse de CV (/student/cv : fiche CV, dépôt et assistant, dont l'aperçu reste collé à
  * l'écran et serait recouvert). Ailleurs dans l'espace étudiant, il réserve sa hauteur en bas de page
- * (StudentLayout) et s'efface devant toute fenêtre ouverte, dont la visionneuse de PDF.
+ * (StudentLayout) et s'efface devant toute fenêtre ouverte.
  */
 function pwaBannerAllowed(pathname: string): boolean {
   const path = pathname.toLowerCase();
@@ -17,5 +17,6 @@ function pwaBannerAllowed(pathname: string): boolean {
 
 export default function PwaBannerScope() {
   const { pathname } = useLocation();
-  return pwaBannerAllowed(pathname) ? <PwaInstallBanner /> : null;
+  // Toujours monté : l'événement d'installation du navigateur, reçu sur une autre page, sert sur le tableau de bord.
+  return <PwaInstallBanner allowed={pwaBannerAllowed(pathname)} />;
 }
