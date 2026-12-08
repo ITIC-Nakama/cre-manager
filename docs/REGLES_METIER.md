@@ -956,6 +956,20 @@ Demande de Jules (« la possibilité de mettre un portfolio pour les étudiants 
 - API : `GET/PUT /me/portfolio` (étudiant ; `{ "url": "…" }`), `PUT /dashboard/students/{id}/portfolio` (équipe, 403 pour un étudiant).
 - **RGPD** : lien dans l'export (`userProfile.portfolioUrl`), effacé à l'anonymisation.
 
+## 26. Lot 15.1 : annuaire de la CVthèque (V67)
+
+Proposition « Espace entreprise v2 » validée par Jules le 8 décembre ; chaque choix est réglable dans le back-office (onglet Espace entreprise → Réglages → « Annuaire », modification réservée aux admins).
+
+- **Formations sans CV masquées automatiquement** (`company_space_settings.hide_empty_programs`, activé par défaut) : une formation qui n'a **aucun CV visible** (même calcul que le nombre de CV affiché : CV validé, choix « Apparaître dans l'Espace entreprise », compte actif, pas de contrat en cours) sort de l'annuaire et de l'accueil. Le calcul est refait à chaque lecture : la formation **revient dès qu'un CV apparaît**. Un domaine ou un niveau sans formation disparaît aussi.
+- **Lien direct** d'une formation sans CV : la page reste joignable et affiche « aucun CV » (les liens courts déjà distribués ne cassent pas). Seul l'œil de l'onglet « Formations » (`visible`) la rend introuvable (404), et il masque une formation **même avec des CV**.
+- **Ce masquage remplace la liste fixe du lot 13** (jamais livré) : plus aucune page masquée « à la main » au déploiement.
+- **Réglage coupé** : toutes les formations affichées reviennent, avec leur nombre de CV (0 compris).
+- **Couleur par niveau** (`level_color_bts`, `level_color_bachelor`, `level_color_mastere`, format `#rrggbb`, sinon 400) : BTS cyan `#06b6d4`, Bachelor bleu `#3b82f6`, Mastère violet `#8b5cf6` par défaut. L'annuaire public les reçoit (`levelColors`) ; une valeur absente ou mal formée reprend la couleur par défaut côté front. La couleur reste décorative (pastille, barre de couleur, fond léger du nombre de CV) : les textes gardent leur contraste. Jamais en couleur de bordure : le thème sombre, forcé pour tous, impose la couleur des bordures des cartes (`index.css`, `!important`).
+- **Annuaire** : légende des niveaux présents en tête (liens vers chaque niveau), barre de couleur devant le titre du niveau et en haut de chaque domaine, titres de domaines plus grands (vrais titres, plus en petites capitales grises). Accueil : cartes des niveaux bordées de leur couleur. Aucun CV nulle part : message « Aucun CV n'est disponible pour le moment ».
+- **Back-office** : dans l'onglet « Formations », le repère « 0 » précise que la formation est retirée de l'annuaire jusqu'au premier CV (si le réglage est actif).
+- **Onglet renommé** : « Textes et accès » devient « Réglages » (il porte désormais aussi l'annuaire ; les lots suivants y ajouteront leurs réglages).
+- **Journal d'audit** : activation ou désactivation du masquage automatique, couleurs modifiées (niveau et nouvelle valeur), en plus de « Réglages de l'Espace entreprise modifiés ».
+
 ## Notes de fiabilité de ce document
 
 - Ce document a été construit en lisant le code source directement (pas le cahier des charges initial, qui contient des écarts connus — ex: grades "Bronze→Platine" jamais implémentés, statuts CRM légèrement différents de la première spec).

@@ -406,6 +406,14 @@ Le `.env` du serveur est **réécrit à chaque déploiement** depuis le secret `
 | `scripts/prod/plafond_admins.sh` | lot 10, après « go » seulement : ADMIN_MAX_ACTIVE=4 sur le serveur, redémarrage, vérification |
 | `scripts/prod/verif_deploiement.sh` | lecture seule : service, Flyway, journal du lancement en cours |
 
+## 11. Lot 15.1 : annuaire de la CVthèque (V67)
+- **Migration V67** : 4 colonnes avec valeur par défaut sur `company_space_settings` (`hide_empty_programs` vrai, 3 couleurs de niveau), aucun texte accentué, aucune donnée modifiée. La prod est en Flyway 66 : elle passe à 67. Contrôle : `verif_deploiement.sh` (Flyway 67).
+- **Le lot 13 n'est pas livré et ne le sera pas sous cette forme** : son masquage par liste fixe est remplacé par le masquage automatique des formations sans CV. Sa migration V65 n'existe pas dans `main` (la version de test, elle, l'a déjà jouée : voir ci-dessous).
+- **Ce qui change au déploiement** : seulement si l'Espace entreprise est allumé. Les formations sans CV disparaissent de l'annuaire et de l'accueil (15 formations à 0 CV lors de la vérification en lecture seule du 24/11, dont SIO 2A SISR et SLAM, la promotion de prod ne portant pas l’option) ; leurs liens directs restent valables. Couleurs des niveaux. Aucun e-mail, aucune variable.
+- **Réglages** : onglet Espace entreprise → Réglages → « Annuaire » (admins). Pour revenir à l'ancien affichage : décocher « Masquer les formations sans CV ».
+- **Version de test** : la base Neon a déjà une V65 (lot 13) que `main` ne connaît pas ; Flyway refusera de démarrer (« applied migration not resolved »). Avant d'y déployer ce lot : remettre la base de test à l'état de `main` (supprimer la ligne V65 de `flyway_schema_history` et les colonnes du lot 13) ou repartir d'une base neuve. Rien à faire en prod.
+- **Retour arrière** : retour au jar précédent ; les colonnes V67 sont ignorées par l'ancien jar.
+
 ## 10. Lot 14 : lien vers le portfolio (sans le lot 13)
 - **Migration V66** : une colonne nullable (`students.portfolio_url varchar(300)`), aucune donnée modifiée, aucun texte. La prod est en Flyway 64 : Flyway passe de 64 à 66 (un numéro manquant est accepté). Contrôle : `verif_deploiement.sh` (Flyway 66).
 - **Le lot 13 (V65, CVthèque) n'est pas dans cette livraison.** Avant de l'envoyer en prod, renuméroter sa migration en **V67** : une fois V66 appliquée, Flyway refuse au démarrage une migration V65 encore jamais jouée.
