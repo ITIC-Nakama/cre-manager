@@ -2644,7 +2644,9 @@
     },
     "directory": {
       "title": "Répertoire de nos candidats",
-      "subtitle": "Choisissez une formation pour consulter les CV de nos étudiants."
+      "subtitle": "Choisissez une formation pour consulter les CV de nos étudiants.",
+      "legend": "Légende des niveaux",
+      "empty": "Aucun CV n’est disponible pour le moment. Revenez bientôt ou contactez-nous."
     },
     "cv_count": "{{count}} CV",
     "home": {
@@ -2668,7 +2670,7 @@
       "programs": "Formations de la CVthèque",
       "requests": "Demandes",
       "stats": "Statistiques",
-      "settings": "Textes et accès"
+      "settings": "Réglages"
     },
     "title": "Espace entreprise",
     "subtitle": "L’annuaire public des CV pour les entreprises. Un étudiant y apparaît automatiquement quand son CV est validé, tant qu’il n’a pas de contrat, que son compte est actif et qu’il ne s’y est pas opposé.",
@@ -2696,7 +2698,8 @@
       "edit": "Modifier",
       "col_visible_hint": "Étudiants qui apparaissent réellement : compte actif, CV validé, sans contrat, d’accord pour apparaître.",
       "col_visible": "Étudiants visibles",
-      "zero_hint": "Aucun étudiant n’apparaît : la page publique est vide."
+      "zero_hint": "Aucun étudiant n’apparaît : la page publique est vide.",
+      "zero_hidden_hint": "Aucun étudiant n’apparaît : la formation est retirée de l’annuaire jusqu’au premier CV (son lien direct reste valable)."
     },
     "close": "Fermer",
     "form": {
@@ -2820,7 +2823,13 @@
       "private_off": "Désactivé",
       "regenerate": "Générer une nouvelle clé",
       "regenerate_title": "Générer une nouvelle clé ?",
-      "regenerate_message": "Les liens déjà envoyés aux entreprises cesseront de fonctionner."
+      "regenerate_message": "Les liens déjà envoyés aux entreprises cesseront de fonctionner.",
+      "directory_title": "Annuaire",
+      "hide_empty": "Masquer les formations sans CV",
+      "hide_empty_hint": "Une formation sans aucun CV visible sort de l’annuaire et revient dès qu’un CV apparaît. Un domaine ou un niveau vide disparaît aussi. Son lien direct reste valable. L’œil de l’onglet « Formations » masque une formation même avec des CV.",
+      "level_colors": "Couleur de chaque niveau",
+      "level_color_code": "Code de la couleur {{level}}",
+      "level_colors_hint": "Format #rrggbb. Par défaut : BTS cyan, Bachelor bleu, Mastère violet."
     },
     "stats": {
       "cv": "CV en ligne",

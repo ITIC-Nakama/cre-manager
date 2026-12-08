@@ -46,6 +46,10 @@ export default function ProgramsTab({ isAdmin }: { isAdmin: boolean }) {
     }
     const levels = ['BTS', 'BACHELOR', 'MASTERE'] as const;
     const unlinked = programs.filter((p) => p.visible && p.linkedPromotions.length === 0).length;
+    // Lot 15.1 : avec le réglage « Masquer les formations sans CV », une formation à 0 CV n'est pas dans l'annuaire.
+    const zeroHint = settings?.hideEmptyPrograms === false
+        ? t('company_admin.programs.zero_hint', 'Aucun étudiant n’apparaît : la page publique est vide.')
+        : t('company_admin.programs.zero_hidden_hint', 'Aucun étudiant n’apparaît : la formation est retirée de l’annuaire jusqu’au premier CV (son lien direct reste valable).');
 
     return (
         <div className="space-y-6">
@@ -112,9 +116,9 @@ export default function ProgramsTab({ isAdmin }: { isAdmin: boolean }) {
                                             <td className="px-3 py-3 text-right font-semibold whitespace-nowrap">
                                                 {p.cvCount === 0 ? (
                                                     <span className="relative inline-flex items-center gap-1 text-amber-700 dark:text-amber-300" data-testid="zero-visible"
-                                                        title={t('company_admin.programs.zero_hint', 'Aucun étudiant n’apparaît : la page publique est vide.')}>
+                                                        title={zeroHint}>
                                                         <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />0
-                                                        <span className="sr-only">{t('company_admin.programs.zero_hint', 'Aucun étudiant n’apparaît : la page publique est vide.')}</span>
+                                                        <span className="sr-only">{zeroHint}</span>
                                                     </span>
                                                 ) : <span className="text-slate-900 dark:text-white">{p.cvCount}</span>}
                                             </td>
