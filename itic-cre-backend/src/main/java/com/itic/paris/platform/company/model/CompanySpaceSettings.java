@@ -17,6 +17,9 @@ import java.time.Instant;
 public class CompanySpaceSettings {
 
     public static final int SINGLETON_ID = 1;
+    public static final String DEFAULT_COLOR_BTS = "#06b6d4";
+    public static final String DEFAULT_COLOR_BACHELOR = "#3b82f6";
+    public static final String DEFAULT_COLOR_MASTERE = "#8b5cf6";
 
     @Id
     private Integer id = SINGLETON_ID;
@@ -72,6 +75,20 @@ public class CompanySpaceSettings {
     /** Offres existantes rattachées une fois à leurs formations (V61, lot 9), sans alerte. */
     @Column(name = "offers_linked_initialized", nullable = false)
     private boolean offersLinkedInitialized;
+
+    /** Lot 15.1 : formation sans aucun CV visible retirée de l'annuaire, en continu (elle revient dès qu'un CV apparaît). */
+    @Column(name = "hide_empty_programs", nullable = false)
+    private boolean hideEmptyPrograms = true;
+
+    /** Lot 15.1 : couleur de chaque niveau dans l'annuaire (#rrggbb). */
+    @Column(name = "level_color_bts", nullable = false, length = 7)
+    private String levelColorBts = DEFAULT_COLOR_BTS;
+
+    @Column(name = "level_color_bachelor", nullable = false, length = 7)
+    private String levelColorBachelor = DEFAULT_COLOR_BACHELOR;
+
+    @Column(name = "level_color_mastere", nullable = false, length = 7)
+    private String levelColorMastere = DEFAULT_COLOR_MASTERE;
 
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;

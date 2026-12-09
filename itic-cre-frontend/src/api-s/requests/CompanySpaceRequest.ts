@@ -16,7 +16,8 @@ export interface CompanySpaceTexts {
 export interface DirectoryProgram { slug: string; label: string; displayName: string; cvCount: number }
 export interface DirectoryDomain { domain: string; programs: DirectoryProgram[] }
 export interface DirectoryLevel { level: 'BTS' | 'BACHELOR' | 'MASTERE'; domains: DirectoryDomain[] }
-export interface CompanyDirectory { texts: CompanySpaceTexts; levels: DirectoryLevel[] }
+/** levelColors (lot 15.1) : couleur de chaque niveau (#rrggbb), réglable dans le back-office. */
+export interface CompanyDirectory { texts: CompanySpaceTexts; levels: DirectoryLevel[]; levelColors?: Record<string, string> }
 
 export interface CompanyCandidate {
     id: string;
@@ -198,6 +199,11 @@ export interface CompanySpaceSettings {
     notificationEmail: string | null;
     privateAccess: boolean;
     accessKey: string;
+    /** Lot 15.1 : formation sans CV retirée de l'annuaire (en continu). */
+    hideEmptyPrograms: boolean;
+    levelColorBts: string;
+    levelColorBachelor: string;
+    levelColorMastere: string;
 }
 
 export const fetchAdminPrograms = () => apiClient.get('/company-space/programs').then((r) => unwrap<AdminProgram[]>(r));

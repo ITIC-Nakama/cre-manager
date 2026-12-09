@@ -59,6 +59,7 @@ public class CompanySpaceAdminService {
     private static final java.util.regex.Pattern SLUG = java.util.regex.Pattern.compile("^[a-z0-9]+(-[a-z0-9]+)*$");
     private static final java.util.regex.Pattern EMAIL = java.util.regex.Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
     private static final String AUDIT_TARGET = "COMPANY_SPACE";
+    private static final java.util.regex.Pattern COLOR = java.util.regex.Pattern.compile("^#[0-9a-fA-F]{6}$");
 
     public record PromotionRef(UUID id, String name) {
     }
@@ -114,12 +115,16 @@ public class CompanySpaceAdminService {
 
     public record AdminSettings(String homeTitle, String homeIntro, String contactTitle, String contactText,
                                 String address, String phone, String promotionIntro, String warningText,
-                                String notificationEmail, boolean privateAccess, String accessKey) {
+                                String notificationEmail, boolean privateAccess, String accessKey,
+                                boolean hideEmptyPrograms, String levelColorBts, String levelColorBachelor,
+                                String levelColorMastere) {
     }
 
     public record SettingsForm(String homeTitle, String homeIntro, String contactTitle, String contactText,
                                String address, String phone, String promotionIntro, String warningText,
-                               String notificationEmail, Boolean privateAccess) {
+                               String notificationEmail, Boolean privateAccess,
+                               Boolean hideEmptyPrograms, String levelColorBts, String levelColorBachelor,
+                               String levelColorMastere) {
     }
 
     public record StudentPreference(boolean visible) {
@@ -461,6 +466,27 @@ public class CompanySpaceAdminService {
             s.setPrivateAccess(f.privateAccess());
             audit("Espace entreprise : accès par lien privé " + (f.privateAccess() ? "activé" : "désactivé"), null);
         }
+        // Lot 15.1 : annuaire (masquage automatique des formations sans CV, couleurs des niveaux).
+        if (f.hideEmptyPrograms() != null && f.hideEmptyPrograms() != s.isHideEmptyPrograms()) {
+            s.setHideEmptyPrograms(f.hideEmptyPrograms());
+            audit("Espace entreprise : masquage automatique des formations sans CV " + (f.hideEmptyPrograms() ? "activé" : "désactivé"), null);
+        }
+        java.util.List<String> colors = new java.util.ArrayList<>();
+        if (f.levelColorBts() != null && !color(f.levelColorBts()).equals(s.getLevelColorBts())) {
+            s.setLevelColorBts(color(f.levelColorBts()));
+            colors.add("BTS " + s.getLevelColorBts());
+        }
+        if (f.levelColorBachelor() != null && !color(f.levelColorBachelor()).equals(s.getLevelColorBachelor())) {
+            s.setLevelColorBachelor(color(f.levelColorBachelor()));
+            colors.add("Bachelor " + s.getLevelColorBachelor());
+        }
+        if (f.levelColorMastere() != null && !color(f.levelColorMastere()).equals(s.getLevelColorMastere())) {
+            s.setLevelColorMastere(color(f.levelColorMastere()));
+            colors.add("Mastère " + s.getLevelColorMastere());
+        }
+        if (!colors.isEmpty()) {
+            audit("Espace entreprise : couleurs des niveaux modifiées (" + String.join(", ", colors) + ")", null);
+        }
         s.setUpdatedAt(Instant.now());
         settingsRepository.save(s);
         audit("Réglages de l'Espace entreprise modifiés", null);
@@ -481,7 +507,17 @@ public class CompanySpaceAdminService {
     private static AdminSettings toDto(CompanySpaceSettings s) {
         return new AdminSettings(s.getHomeTitle(), s.getHomeIntro(), s.getContactTitle(), s.getContactText(), s.getAddress(),
                 s.getPhone(), s.getPromotionIntro(), s.getWarningText(), s.getNotificationEmail(), s.isPrivateAccess(),
-                s.getAccessKey());
+                s.getAccessKey(), s.isHideEmptyPrograms(), s.getLevelColorBts(), s.getLevelColorBachelor(),
+                s.getLevelColorMastere());
+    }
+
+    /** Couleur #rrggbb, en minuscules ; autre chose : 400 company-space-color-invalid. */
+    private static String color(String value) {
+        String v = value.trim();
+        if (!COLOR.matcher(v).matches()) {
+            throw new AppException(HttpStatus.BAD_REQUEST, MessageKey.COMPANY_SPACE_COLOR_INVALID);
+        }
+        return v.toLowerCase(java.util.Locale.ROOT);
     }
 
     // ─── Choix de l'étudiant et RGPD ──────────────────────────────────────────────────

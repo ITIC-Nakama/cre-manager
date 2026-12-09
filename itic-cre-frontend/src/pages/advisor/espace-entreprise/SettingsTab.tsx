@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Copy, KeyRound, Loader2 } from 'lucide-react';
+import { Copy, KeyRound, LayoutGrid, Loader2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { fieldClass } from '../../../components/basics/fieldStyles';
@@ -11,6 +11,12 @@ import {
 import type { CompanySpaceSettings } from '../../../api-s/requests/CompanySpaceRequest';
 import { getApiErrorMessage } from '../../../utils/errorHelper';
 import { SETTINGS_KEY } from './queryKeys';
+import { LEVEL_LABEL, isHexColor } from '../../../components/company/levelColors';
+
+type ColorKey = 'levelColorBts' | 'levelColorBachelor' | 'levelColorMastere';
+const COLOR_FIELDS: { key: ColorKey; level: string }[] = [
+    { key: 'levelColorBts', level: 'BTS' }, { key: 'levelColorBachelor', level: 'BACHELOR' }, { key: 'levelColorMastere', level: 'MASTERE' },
+];
 
 type TextKey = 'homeTitle' | 'homeIntro' | 'contactTitle' | 'contactText' | 'address' | 'phone' | 'promotionIntro' | 'warningText' | 'notificationEmail';
 
@@ -71,6 +77,49 @@ function SettingsForm({ initial, isAdmin, t }: { initial: CompanySpaceSettings; 
                 {isAdmin ? (
                     <button type="button" disabled={save.isPending}
                         onClick={() => save.mutate(Object.fromEntries(fields.map((f) => [f.key, form[f.key] ?? ''])) as Partial<CompanySpaceSettings>)}
+                        className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#3f74ff] text-white text-sm font-semibold hover:bg-[#2f63ee] disabled:opacity-50 cursor-pointer">
+                        {save.isPending && <Loader2 className="h-4 w-4 animate-spin" />}{t('company_admin.form.save', 'Enregistrer')}
+                    </button>
+                ) : <p className="text-xs text-slate-400">{t('company_admin.settings.admin_only', 'Modification réservée aux administrateurs.')}</p>}
+            </section>
+
+            <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm p-5 space-y-4" data-testid="directory-settings">
+                <h2 className="flex items-center gap-2 font-bold text-slate-900 dark:text-white"><LayoutGrid className="h-4 w-4" />{t('company_admin.settings.directory_title', 'Annuaire')}</h2>
+                <label className="flex items-start gap-3 text-sm text-slate-800 dark:text-slate-100">
+                    <input type="checkbox" className="mt-0.5 h-5 w-5 accent-[#3f74ff]" checked={form.hideEmptyPrograms} disabled={!isAdmin}
+                        onChange={(e) => setForm({ ...form, hideEmptyPrograms: e.target.checked })} />
+                    <span>
+                        <span className="block font-semibold">{t('company_admin.settings.hide_empty', 'Masquer les formations sans CV')}</span>
+                        <span className="block text-xs text-slate-500 dark:text-[#9aa0a6]">
+                            {t('company_admin.settings.hide_empty_hint', 'Une formation sans aucun CV visible sort de l’annuaire et revient dès qu’un CV apparaît. Un domaine ou un niveau vide disparaît aussi. Son lien direct reste valable. L’œil de l’onglet « Formations » masque une formation même avec des CV.')}
+                        </span>
+                    </span>
+                </label>
+                <fieldset className="space-y-2">
+                    <legend className="text-sm font-medium text-slate-700 dark:text-slate-300">{t('company_admin.settings.level_colors', 'Couleur de chaque niveau')}</legend>
+                    <div className="grid gap-3 sm:grid-cols-3">
+                        {COLOR_FIELDS.map((c) => (
+                            <div key={c.key} className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
+                                <input type="color" aria-label={LEVEL_LABEL[c.level]} className="h-9 w-12 rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent cursor-pointer disabled:cursor-default"
+                                    value={isHexColor(form[c.key]) ? form[c.key] : '#000000'} disabled={!isAdmin}
+                                    onChange={(e) => setForm({ ...form, [c.key]: e.target.value })} />
+                                <span className="font-semibold">{LEVEL_LABEL[c.level]}</span>
+                                <span className="w-28 shrink-0">
+                                    <input className={`${fieldClass(!isHexColor(form[c.key]), false)} font-mono text-xs`} value={form[c.key] ?? ''} disabled={!isAdmin}
+                                        aria-label={t('company_admin.settings.level_color_code', 'Code de la couleur {{level}}', { level: LEVEL_LABEL[c.level] })}
+                                        onChange={(e) => setForm({ ...form, [c.key]: e.target.value.trim() })} />
+                                </span>
+                            </div>
+                        ))}
+                    </div>
+                    <span className="block text-xs text-slate-400">{t('company_admin.settings.level_colors_hint', 'Format #rrggbb. Par défaut : BTS cyan, Bachelor bleu, Mastère violet.')}</span>
+                </fieldset>
+                {isAdmin ? (
+                    <button type="button" disabled={save.isPending || COLOR_FIELDS.some((c) => !isHexColor(form[c.key]))} data-testid="save-directory"
+                        onClick={() => save.mutate({
+                            hideEmptyPrograms: form.hideEmptyPrograms, levelColorBts: form.levelColorBts,
+                            levelColorBachelor: form.levelColorBachelor, levelColorMastere: form.levelColorMastere,
+                        })}
                         className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#3f74ff] text-white text-sm font-semibold hover:bg-[#2f63ee] disabled:opacity-50 cursor-pointer">
                         {save.isPending && <Loader2 className="h-4 w-4 animate-spin" />}{t('company_admin.form.save', 'Enregistrer')}
                     </button>

@@ -1,0 +1,19 @@
+/**
+ * Lot 15.1 : une couleur par niveau dans l'annuaire de la CVthèque (BTS cyan, Bachelor bleu, Mastère violet).
+ * Les couleurs viennent du serveur (réglage du back-office) ; une valeur absente ou mal formée reprend la couleur par défaut.
+ */
+export const LEVEL_LABEL: Record<string, string> = { BTS: 'BTS', BACHELOR: 'Bachelor', MASTERE: 'Mastère' };
+
+export const DEFAULT_LEVEL_COLORS: Record<string, string> = { BTS: '#06b6d4', BACHELOR: '#3b82f6', MASTERE: '#8b5cf6' };
+
+const HEX = /^#[0-9a-fA-F]{6}$/;
+
+export const isHexColor = (value: string | null | undefined): value is string => !!value && HEX.test(value);
+
+export function levelColor(colors: Record<string, string> | null | undefined, level: string): string {
+    const color = colors?.[level];
+    return isHexColor(color) ? color : (DEFAULT_LEVEL_COLORS[level] ?? '#3f74ff');
+}
+
+/** Fond léger de la couleur (alpha en hexadécimal, 1a ≈ 10 %). */
+export const tint = (hex: string, alpha = '1a') => `${hex}${alpha}`;

@@ -73,7 +73,8 @@ public class CompanySpaceService {
                         String address, String phone, String warningText) {
     }
 
-    public record Directory(Texts texts, List<LevelGroup> levels) {
+    /** levelColors (lot 15.1) : couleur de chaque niveau (BTS, BACHELOR, MASTERE), réglable dans le back-office. */
+    public record Directory(Texts texts, List<LevelGroup> levels, Map<String, String> levelColors) {
     }
 
     /** portfolioUrl (lot 14) : lien vers le portfolio de l'étudiant, null s'il n'en a pas donné. */
@@ -123,6 +124,11 @@ public class CompanySpaceService {
         List<CompanySpaceProgram> programs = programRepository.findAllByOrderBySortOrderAscLabelAsc().stream()
                 .filter(CompanySpaceProgram::isVisible).toList();
         Map<UUID, Long> counts = countByProgram(programs);
+        // Lot 15.1 : une formation sans CV visible sort de l'annuaire, recalculé à chaque lecture (elle revient dès qu'un CV
+        // apparaît) ; un domaine ou un niveau vide disparaît avec elle. L'œil du back-office (visible) reste prioritaire.
+        if (settings.isHideEmptyPrograms()) {
+            programs = programs.stream().filter(p -> counts.getOrDefault(p.getId(), 0L) > 0).toList();
+        }
         Map<CompanySpaceProgram.Level, Map<String, List<ProgramSummary>>> grouped = new LinkedHashMap<>();
         for (CompanySpaceProgram.Level level : CompanySpaceProgram.Level.values()) {
             grouped.put(level, new LinkedHashMap<>());
@@ -136,7 +142,15 @@ public class CompanySpaceService {
                 .map(e -> new LevelGroup(e.getKey().name(), e.getValue().entrySet().stream()
                         .map(d -> new DomainGroup(d.getKey(), d.getValue())).toList()))
                 .toList();
-        return new Directory(texts(settings), levels);
+        return new Directory(texts(settings), levels, levelColors(settings));
+    }
+
+    public static Map<String, String> levelColors(CompanySpaceSettings settings) {
+        Map<String, String> colors = new LinkedHashMap<>();
+        colors.put(CompanySpaceProgram.Level.BTS.name(), settings.getLevelColorBts());
+        colors.put(CompanySpaceProgram.Level.BACHELOR.name(), settings.getLevelColorBachelor());
+        colors.put(CompanySpaceProgram.Level.MASTERE.name(), settings.getLevelColorMastere());
+        return colors;
     }
 
     @Transactional(readOnly = true)
