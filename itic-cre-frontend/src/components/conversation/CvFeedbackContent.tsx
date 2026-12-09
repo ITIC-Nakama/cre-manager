@@ -3,10 +3,15 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, FileText } from 'lucide-react';
 import type { ConversationMessage } from '../../types/models/Conversation';
 import { CV_FORM_SECTION_LABELS, cvSectionAnchor, isCvFormSectionKey } from '../../types/models/CVBuilder';
+import { useMyCV } from '../../hooks/useCV';
 
 /** Assistant de CV de l'étudiant : un lien …#cv-section-<clé> y ouvre la section visée. */
 const CV_BUILDER_PATH = '/student/cv/assistant';
+/** CV déposé en PDF : onglet « Déposer un fichier » (/student/cv ouvre l'assistant par défaut). */
+const CV_UPLOAD_PATH = '/student/cv/depot';
 const CV_PAGE_PATH = '/student/cv';
+
+const LINK_CLASS = 'self-start inline-flex items-center gap-1 text-xs font-semibold text-amber-800 dark:text-amber-300 underline underline-offset-2 hover:text-amber-950 dark:hover:text-amber-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 rounded';
 
 interface Props {
   message: ConversationMessage;
@@ -34,13 +39,28 @@ export default function CvFeedbackContent({ message, audience }: Props) {
         <span className="truncate">{sectionLabel ? `${tag} · ${sectionLabel}` : tag}</span>
       </span>
       <p className="whitespace-pre-wrap">{message.body}</p>
-      {audience === 'student' && (
-        <Link to={section ? `${CV_BUILDER_PATH}#${cvSectionAnchor(section)}` : CV_PAGE_PATH}
-          className="self-start inline-flex items-center gap-1 text-xs font-semibold text-amber-800 dark:text-amber-300 underline underline-offset-2 hover:text-amber-950 dark:hover:text-amber-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 rounded">
-          {section ? t('conversation.cv_feedback.see_section', 'Voir la section') : t('conversation.cv_feedback.see_cv', 'Voir mon CV')}
+      {audience === 'student' && (section ? (
+        <Link to={`${CV_BUILDER_PATH}#${cvSectionAnchor(section)}`} className={LINK_CLASS}>
+          {t('conversation.cv_feedback.see_section', 'Voir la section')}
           <ArrowRight className="h-3 w-3" aria-hidden="true" />
         </Link>
-      )}
+      ) : <MyCvLink />)}
     </>
+  );
+}
+
+/**
+ * « Voir mon CV » (retour sans section : anciens retours repris, CV déposé en PDF) : vers le CV actuel de l'étudiant,
+ * le fichier déposé ou l'assistant ; inconnu (pas de CV, chargement) : la page CV.
+ */
+function MyCvLink() {
+  const { t } = useTranslation();
+  const { data: cv } = useMyCV();
+  const to = cv?.source === 'UPLOAD' ? CV_UPLOAD_PATH : cv?.source === 'BUILDER' ? CV_BUILDER_PATH : CV_PAGE_PATH;
+  return (
+    <Link to={to} className={LINK_CLASS}>
+      {t('conversation.cv_feedback.see_cv', 'Voir mon CV')}
+      <ArrowRight className="h-3 w-3" aria-hidden="true" />
+    </Link>
   );
 }

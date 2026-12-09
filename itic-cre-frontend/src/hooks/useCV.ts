@@ -96,7 +96,6 @@ export function useUploadMyCV() {
         mutationFn: (file: File) => uploadMyCV(file),
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['my-cv'] });
-            queryClient.invalidateQueries({ queryKey: ['my-cv-comments'] });
         },
     });
 }

@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Loader2, SendHorizontal } from 'lucide-react';
-import { CONVERSATION_MESSAGE_MAX } from '../../types/models/Conversation';
+import { CONVERSATION_MESSAGE_MAX, CONVERSATION_MESSAGE_MAX_BYTES, isMessageTooLong, messageSize } from '../../types/models/Conversation';
 import { useFormDraft } from '../../hooks/useFormDraft';
 import DraftRestoreBanner from '../shared/DraftRestoreBanner';
 
@@ -24,7 +24,9 @@ export default function MessageComposer({ placeholder, sending, onSend, disabled
   const draft = useFormDraft(draftKey ?? 'conversation', text, '', !!draftKey && !disabledReason);
   const areaRef = useRef<HTMLTextAreaElement>(null);
   const trimmed = text.trim();
-  const tooLong = text.length > CONVERSATION_MESSAGE_MAX;
+  // Compté comme le serveur : une lettre accentuée prend 2 places, un emoji 4 (base de production en octets).
+  const size = messageSize(text);
+  const tooLong = isMessageTooLong(text);
 
   useLayoutEffect(() => {
     const el = areaRef.current;
@@ -74,9 +76,11 @@ export default function MessageComposer({ placeholder, sending, onSend, disabled
         <textarea id="conversation-composer" ref={areaRef} rows={1} value={text} onChange={(e) => setText(e.target.value)}
           onKeyDown={onKeyDown} placeholder={placeholder} maxLength={CONVERSATION_MESSAGE_MAX + 200}
           className="w-full resize-none rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 px-3.5 py-2.5 text-sm text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#3f74ff]/50" />
-        {text.length > CONVERSATION_MESSAGE_MAX - 500 && (
-          <p className={`mt-1 text-right text-[11px] ${tooLong ? 'text-rose-600 font-semibold' : 'text-slate-400'}`} aria-live="polite">
-            {text.length}/{CONVERSATION_MESSAGE_MAX}
+        {size > CONVERSATION_MESSAGE_MAX_BYTES - 500 && (
+          <p className={`mt-1 text-right text-[11px] ${tooLong ? 'text-rose-600 font-semibold' : 'text-slate-400'}`} aria-live="polite"
+            data-testid="message-size">
+            {tooLong && <span className="mr-1">{t('conversation.common.too_long', 'Trop long : les lettres accentuées et les emojis comptent pour plusieurs signes.')}</span>}
+            {size}/{CONVERSATION_MESSAGE_MAX_BYTES}
           </p>
         )}
       </div>

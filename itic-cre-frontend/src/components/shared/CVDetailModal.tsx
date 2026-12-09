@@ -8,7 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { useUpdateCVStatus, useSendCVFeedback } from '../../hooks/useCV';
 import { getApiErrorMessage } from '../../utils/errorHelper';
-import { CONVERSATION_MESSAGE_MAX } from '../../types/models/Conversation';
+import { CONVERSATION_MESSAGE_MAX, CONVERSATION_MESSAGE_MAX_BYTES, isMessageTooLong, messageSize } from '../../types/models/Conversation';
 import { CV_FORM_SECTIONS, CV_FORM_SECTION_LABELS } from '../../types/models/CVBuilder';
 import type { CVRow, CVStatut } from '../../types/models/CV';
 import UserAvatar from './UserAvatar';
@@ -81,10 +81,12 @@ export default function CVDetailModal({ cv: initialCv, statuts, onClose, student
         }
     };
 
+    const feedbackTooLong = isMessageTooLong(newComment);
+
     /** Le retour part dans la messagerie de l'étudiant (message « Retour sur ton CV »), avec la section choisie. */
     const handleSendFeedback = async () => {
         const contenu = newComment.trim();
-        if (!contenu) return;
+        if (!contenu || feedbackTooLong) return;
         try {
             await sendFeedback.mutateAsync({ cvId: cv.id, studentId: cv.studentId, contenu, section: hasSections && section ? section : null });
             commentDraft.clear();
@@ -320,7 +322,11 @@ export default function CVDetailModal({ cv: initialCv, statuts, onClose, student
                                 <label htmlFor={`cv-feedback-text-${cv.id}`} className="text-xs font-semibold text-slate-500 dark:text-slate-400">
                                     {t('dashboard.cv.detail.feedback.text', 'Votre retour')}
                                 </label>
-                                <span className="text-xs text-slate-400">{newComment.length}/{CONVERSATION_MESSAGE_MAX}</span>
+                                {/* Compté comme le serveur : une lettre accentuée prend 2 places, un emoji 4. */}
+                                <span data-testid="cv-feedback-size"
+                                    className={`text-xs ${feedbackTooLong ? 'text-rose-600 font-semibold' : 'text-slate-400'}`} aria-live="polite">
+                                    {messageSize(newComment)}/{CONVERSATION_MESSAGE_MAX_BYTES}
+                                </span>
                             </div>
                             {commentDraft.pending && (
                                 <DraftRestoreBanner savedAt={commentDraft.pending.savedAt} audience="staff"
@@ -338,7 +344,7 @@ export default function CVDetailModal({ cv: initialCv, statuts, onClose, student
                             <div className="flex justify-end">
                                 <button
                                     onClick={handleSendFeedback}
-                                    disabled={!newComment.trim() || sendFeedback.isPending}
+                                    disabled={!newComment.trim() || feedbackTooLong || sendFeedback.isPending}
                                     className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                                 >
                                     {sendFeedback.isPending

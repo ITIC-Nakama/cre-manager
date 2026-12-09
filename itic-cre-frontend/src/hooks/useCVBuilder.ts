@@ -90,7 +90,6 @@ export function useSubmitMyCv() {
         mutationFn: (payload: CvDraftPayload) => submitMyCv(payload),
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['my-cv'] });
-            queryClient.invalidateQueries({ queryKey: ['my-cv-comments'] });
             queryClient.invalidateQueries({ queryKey: CV_SCORE_KEY });
         },
     });

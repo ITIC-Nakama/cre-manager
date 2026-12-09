@@ -59,6 +59,15 @@ const SECTION_DEFS: Record<CvFormSectionKey, SectionDef> = {
  * Garantit des listes présentes même si un ancien brouillon n'a pas tous les champs. Tant que l'étudiant n'a pas
  * réordonné ses sections, le formulaire suit l'ordre du modèle choisi (comme le PDF).
  */
+/** Ancre d'un lien (…#cv-section-<clé>) ; mal formée (« %E0 ») : ignorée au lieu de faire planter la page. */
+function decodeHash(value: string): string | null {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return null;
+  }
+}
+
 function toFormValues(draft: CvDraftResponse): CvBuilderFormValues {
   const custom = draft.data.ordrePersonnalise === true;
   const templateOrder = CV_TEMPLATE_SECTIONS[draft.templateCode] ?? CV_SECTIONS;
@@ -267,7 +276,7 @@ function CVBuilderEditor({ initial, onReload, onResetDone, onSubmitted }: {
   // ─── Sections ─────────────────────────────────────────────────────────
   // Lien « Voir la section » d'un retour sur le CV (messagerie) : …/assistant#cv-section-<clé> ouvre cette section.
   const { hash } = useLocation();
-  const hashKey = hash.startsWith('#cv-section-') ? decodeURIComponent(hash.slice('#cv-section-'.length)) : null;
+  const hashKey = hash.startsWith('#cv-section-') ? decodeHash(hash.slice('#cv-section-'.length)) : null;
   const linkedSection = isCvFormSectionKey(hashKey) ? hashKey : null;
   const [openSections, setOpenSections] = useState<Set<CvFormSectionKey>>(
     () => new Set<CvFormSectionKey>(linkedSection ? ['identite', linkedSection] : ['identite']));

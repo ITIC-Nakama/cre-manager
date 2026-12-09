@@ -2553,7 +2553,8 @@
       "new_messages": "Nouveaux messages",
       "send": "Envoyer",
       "send_hint": "Envoyer (Ctrl + Entrée)",
-      "send_error": "Le message n’a pas pu être envoyé, réessayez."
+      "send_error": "Le message n’a pas pu être envoyé, réessayez.",
+      "too_long": "Trop long : les lettres accentuées et les emojis comptent pour plusieurs signes."
     },
     "staff": {
       "title": "Conversations",

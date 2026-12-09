@@ -267,4 +267,17 @@ describe('Mon CV : les retours du conseiller sont dans la messagerie', () => {
     const other = document.getElementById('cv-section-projets');
     expect(other?.querySelector('[aria-expanded]')?.getAttribute('aria-expanded')).toBe('false');
   });
+
+  it('ancre mal formée (…#cv-section-%E0) : la page s’affiche quand même, seule la première section est ouverte', async () => {
+    serve({
+      'GET /cv/me': cv('BUILDER'),
+      'GET /cv/builder/me': draft(true),
+      'GET /cv/builder/me/score': score,
+    });
+    renderAt('/student/cv/assistant#cv-section-%E0');
+
+    await screen.findByRole('heading', { name: '2. Complète ton CV' }, { timeout: 5000 });
+    const langues = await screen.findByText((_, el) => el?.id === 'cv-section-langues', {}, { timeout: 5000 });
+    expect(langues.querySelector('[aria-expanded]')?.getAttribute('aria-expanded')).toBe('false');
+  });
 });

@@ -1,6 +1,21 @@
 /** Messagerie conseiller ↔ étudiant : un fil unique par étudiant, partagé par toute l'équipe CRE. */
 
 export const CONVERSATION_MESSAGE_MAX = 4000;
+/**
+ * Place maximale d'un message, en octets UTF-8 : la base de production compte des octets (une lettre accentuée en
+ * prend 2, un emoji 4). Le serveur refuse au-delà (400) ; l'écran compte de la même façon.
+ */
+export const CONVERSATION_MESSAGE_MAX_BYTES = 4000;
+
+/** Place prise par un message, comptée comme le serveur (octets UTF-8, fins de ligne unifiées, espaces des bords retirés). */
+export function messageSize(text: string): number {
+  return new TextEncoder().encode(text.replace(/\r\n?/g, '\n').trim()).length;
+}
+
+/** Message trop long pour le serveur (caractères ou place). */
+export function isMessageTooLong(text: string): boolean {
+  return [...text.trim()].length > CONVERSATION_MESSAGE_MAX || messageSize(text) > CONVERSATION_MESSAGE_MAX_BYTES;
+}
 /** Messages chargés par défaut ; « Afficher les messages précédents » en ajoute autant. */
 export const CONVERSATION_PAGE = 50;
 

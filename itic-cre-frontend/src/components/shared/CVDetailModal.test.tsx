@@ -86,6 +86,20 @@ describe('Fiche CV : retour dans la messagerie', () => {
     expect(toast.error).toHaveBeenCalledWith('Ce compte étudiant est désactivé : il ne peut plus recevoir de message.');
   });
 
+  it('limite en octets : 2 001 « é » (4 002 octets) bloquent l’envoi, compteur en rouge ; 2 000 passent', async () => {
+    await open(cv());
+    const textarea = screen.getByLabelText('Votre retour');
+    const button = screen.getByRole('button', { name: /Envoyer dans la messagerie/ }) as HTMLButtonElement;
+    fireEvent.change(textarea, { target: { value: 'é'.repeat(2001) } });
+    expect(screen.getByTestId('cv-feedback-size').textContent).toBe('4002/4000');
+    expect(screen.getByTestId('cv-feedback-size').className).toContain('text-rose-600');
+    expect(button.disabled).toBe(true);
+
+    fireEvent.change(textarea, { target: { value: 'é'.repeat(2000) } });
+    expect(screen.getByTestId('cv-feedback-size').textContent).toBe('4000/4000');
+    expect(button.disabled).toBe(false);
+  });
+
   it('compte désactivé : pas de formulaire, explication affichée', async () => {
     await open(cv({ student: { id: 's1', firstName: 'Inès', lastName: 'Martin', email: 'ines.martin@example.com', accountActive: false, promotion: null } }));
 
