@@ -198,8 +198,15 @@ public class GdprDataExportDto {
         private Instant date;
         /** Ecrit par l'etudiant (sinon par l'equipe CRE). */
         private boolean fromStudent;
-        /** Prenom et nom de l'auteur ; « Compte supprimé » si son compte a ete supprime. */
+        /**
+         * Prenom et nom de l'auteur ; « Compte supprimé » si son compte a ete supprime (« Équipe ITIC » pour un retour
+         * sur le CV).
+         */
         private String author;
         private String message;
+        /** Etiquette du message : « Retour sur ton CV » pour un retour de l'equipe sur le CV, sinon null. */
+        private String label;
+        /** Retour sur le CV : section visee (cle de l'assistant de CV), null pour le CV entier. */
+        private String cvSection;
     }
 }

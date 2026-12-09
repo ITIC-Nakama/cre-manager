@@ -20,7 +20,12 @@ public record ConversationMessageDto(
         String authorLastName,
         @Schema(description = "STUDENT, ADVISOR ou ADMIN ; null si le compte a ete supprime")
         String authorRole,
-        @Schema(description = "Membre de l'equipe dont le compte a ete supprime ou anonymise : afficher « Compte supprimé »")
-        boolean formerStaff
+        @Schema(description = "Membre de l'equipe dont le compte a ete supprime ou anonymise : afficher « Compte supprimé » "
+                + "(« Équipe ITIC » pour un retour sur le CV)")
+        boolean formerStaff,
+        @Schema(description = "MESSAGE (message ordinaire) ou CV_FEEDBACK (étiquette « Retour sur ton CV »)")
+        String kind,
+        @Schema(description = "Retour sur le CV : section visée (clé de l'assistant de CV, ex. experiences) ; null = CV entier")
+        String cvSection
 ) {
 }

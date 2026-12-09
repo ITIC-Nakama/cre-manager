@@ -12,6 +12,7 @@ import com.itic.paris.platform.gdpr.dto.GdprDataExportDto;
 import com.itic.paris.platform.messaging.event.ConversationMessagePostedEvent;
 import com.itic.paris.platform.messaging.model.Conversation;
 import com.itic.paris.platform.messaging.model.ConversationMessage;
+import com.itic.paris.platform.messaging.model.ConversationMessageKind;
 import com.itic.paris.platform.messaging.model.ConversationRead;
 import com.itic.paris.platform.messaging.model.dtos.ConversationMessageDto;
 import com.itic.paris.platform.messaging.model.dtos.ConversationSummaryDto;
@@ -69,6 +70,10 @@ public class ConversationService {
     private static final int PREVIEW_LENGTH = 140;
     /** Auteur d'un message de l'equipe dont le compte a ete supprime (export RGPD ; l'ecran traduit lui-meme). */
     static final String FORMER_STAFF_LABEL = "Compte supprimé";
+    /** Auteur d'un retour sur le CV dont le compte n'existe plus (export RGPD ; l'ecran traduit lui-meme). */
+    static final String TEAM_LABEL = "Équipe ITIC";
+    /** Export RGPD : etiquette d'un retour sur le CV. */
+    static final String CV_FEEDBACK_LABEL = "Retour sur ton CV";
 
     private final ConversationRepository conversationRepository;
     private final ConversationMessageRepository messageRepository;
@@ -171,6 +176,21 @@ public class ConversationService {
         return toDto(post(student, actor, false, body), actor.getId());
     }
 
+    /**
+     * Retour de l'equipe sur le CV de l'etudiant : un message de son fil, de type CV_FEEDBACK (etiquette « Retour sur
+     * ton CV »), avec la section visee (null : le CV entier). Memes regles qu'un message de l'equipe : tout conseiller
+     * ou admin, 4000 caracteres au plus, compte desactive ou anonymise refuse (409), avis par e-mail habituel de la
+     * messagerie (aucun e-mail immediat). Les droits sur la route sont verifies par l'appelant (CVService).
+     */
+    @Transactional
+    public ConversationMessageDto sendCvFeedback(Student student, User author, String body, String cvSection) {
+        if (!student.isActive() || student.isAnonymized()) {
+            throw new AppException(HttpStatus.CONFLICT, MessageKey.CONVERSATION_STUDENT_INACTIVE);
+        }
+        ConversationMessage message = post(student, author, false, body, ConversationMessageKind.CV_FEEDBACK, cvSection);
+        return toDto(message, author.getId());
+    }
+
     @Transactional
     public void markReadAsStaff(UUID studentId, Long lastMessageId) {
         User actor = currentUser();
@@ -203,6 +223,8 @@ public class ConversationService {
                                 .fromStudent(m.isFromStudent())
                                 .author(exportAuthor(m))
                                 .message(m.getBody())
+                                .label(m.getKind() == ConversationMessageKind.CV_FEEDBACK ? CV_FEEDBACK_LABEL : null)
+                                .cvSection(m.getCvSection())
                                 .build())
                         .toList())
                 .orElse(List.of());
@@ -240,6 +262,11 @@ public class ConversationService {
     }
 
     private ConversationMessage post(Student student, User author, boolean fromStudent, String rawBody) {
+        return post(student, author, fromStudent, rawBody, ConversationMessageKind.MESSAGE, null);
+    }
+
+    private ConversationMessage post(Student student, User author, boolean fromStudent, String rawBody,
+                                     ConversationMessageKind kind, String cvSection) {
         String body = normalize(rawBody);
         Instant now = Instant.now();
         Conversation conversation = conversationRepository.findByStudentId(student.getId()).orElseGet(() -> {
@@ -256,6 +283,8 @@ public class ConversationService {
         message.setFromStudent(fromStudent);
         message.setBody(body);
         message.setCreatedAt(now);
+        message.setKind(kind);
+        message.setCvSection(cvSection);
         messageRepository.saveAndFlush(message);
 
         conversation.setLastMessageAt(now);
@@ -328,7 +357,9 @@ public class ConversationService {
                 known ? author.getFirstName() : null,
                 known ? author.getLastName() : null,
                 known ? UserMapper.roleOf(author).name() : null,
-                formerStaff);
+                formerStaff,
+                m.getKind().name(),
+                m.getCvSection());
     }
 
     private ConversationSummaryDto summary(Conversation c, UUID me, ConversationMessage last, long unread) {
@@ -364,7 +395,7 @@ public class ConversationService {
     private static String exportAuthor(ConversationMessage m) {
         User author = m.getAuthor();
         if (!m.isFromStudent() && (author == null || author.isAnonymized())) {
-            return FORMER_STAFF_LABEL;
+            return m.getKind() == ConversationMessageKind.CV_FEEDBACK ? TEAM_LABEL : FORMER_STAFF_LABEL;
         }
         return author != null ? fullName(author) : null;
     }

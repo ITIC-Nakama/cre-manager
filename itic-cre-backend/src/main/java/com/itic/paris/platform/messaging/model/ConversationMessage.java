@@ -3,6 +3,8 @@ package com.itic.paris.platform.messaging.model;
 import com.itic.paris.platform.auth.model.User;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -12,6 +14,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.Setter;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
 
@@ -57,4 +60,17 @@ public class ConversationMessage {
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
+
+    /**
+     * Type du message (V66.1) : MESSAGE ou CV_FEEDBACK (« Retour sur ton CV »). Defaut en base : MESSAGE, pour les
+     * insertions directes qui ne le precisent pas (reprise V64).
+     */
+    @Enumerated(EnumType.STRING)
+    @ColumnDefault("'MESSAGE'")
+    @Column(nullable = false, length = 32)
+    private ConversationMessageKind kind = ConversationMessageKind.MESSAGE;
+
+    /** Retour sur le CV : cle de la section visee (assistant de CV), null pour le CV entier. */
+    @Column(name = "cv_section", length = 64)
+    private String cvSection;
 }

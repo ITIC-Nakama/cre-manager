@@ -77,7 +77,8 @@ public class CVAdvisorController {
     }
 
     @PostMapping("/{cvId}/comments")
-    @Operation(summary = "Ajouter un commentaire sur un CV")
+    @Operation(summary = "Envoyer un retour sur un CV : il part dans la messagerie de l'étudiant (étiquette « Retour sur "
+            + "ton CV », section facultative, 4000 caractères au plus) ; 409 si son compte est désactivé")
     public ResponseEntity<?> addComment(@PathVariable UUID cvId,
                                         @RequestBody @Valid CVCommentaireCreateDto dto,
                                         BindingResult bindingResult,
@@ -89,13 +90,13 @@ public class CVAdvisorController {
     }
 
     @GetMapping("/{cvId}/comments")
-    @Operation(summary = "Lister les commentaires d'un CV")
+    @Operation(summary = "Anciens retours sur un CV (avant la messagerie, gardés pour l'historique ; repris dans la messagerie)")
     public ResponseEntity<?> getComments(@PathVariable UUID cvId) {
         return ResponseEntity.ok(cvService.getComments(cvId));
     }
 
     @DeleteMapping("/comments/{commentId}")
-    @Operation(summary = "Supprimer un commentaire d'un CV")
+    @Operation(summary = "Ancienne suppression d'un retour : 410, les retours sont des messages et ne se suppriment plus")
     public ResponseEntity<?> deleteComment(@PathVariable UUID commentId) {
         cvService.deleteComment(commentId, SecurityContextHelper.currentUserId());
         return ResponseEntity.ok().build();

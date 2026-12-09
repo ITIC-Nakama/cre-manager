@@ -147,6 +147,13 @@ public enum MessageKey {
     CV_STATUT_NAME_ALREADY_EXISTS("cv-statut-name-already-exists", "Un statut CV avec ce nom existe déjà", "A CV status with this name already exists"),
     CV_STATUT_SYSTEM_NOT_DELETABLE("cv-statut-system-not-deletable", "Ce statut est reconnu par l'application : il ne peut pas être supprimé, seulement renommé ou désactivé", "This status is used by the application: it cannot be deleted, only renamed or deactivated"),
     CV_COMMENT_NOT_FOUND("cv-comment-not-found", "Commentaire de CV introuvable", "CV comment not found"),
+    // Retours sur le CV, passes dans la messagerie (V66.1)
+    CV_FEEDBACK_SECTION_INVALID("cv-feedback-section-invalid",
+            "Cette section du CV n'existe pas.",
+            "This CV section does not exist."),
+    CV_COMMENT_DELETE_RETIRED("cv-comment-delete-retired",
+            "Les retours sur le CV sont désormais des messages de la messagerie : ils ne se suppriment plus.",
+            "CV feedback is now sent as messages: it can no longer be deleted."),
     // Assistant de creation de CV (docs/CV_BUILDER_SPEC.md)
     CV_BUILDER_TOO_MANY_EXPERIENCES("cv-builder-too-many-experiences", "15 expériences au maximum", "15 experiences at most"),
     CV_BUILDER_TOO_MANY_FORMATIONS("cv-builder-too-many-formations", "10 formations au maximum", "10 education entries at most"),
