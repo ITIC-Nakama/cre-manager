@@ -33,6 +33,11 @@ public interface CompanySpaceRequestRepository extends JpaRepository<CompanySpac
     @Query("DELETE FROM CompanySpaceRequest r WHERE r.student.id = :studentId")
     int deleteByStudentId(@Param("studentId") UUID studentId);
 
+    /** Lot 15.4 : suppression d'une fiche entreprise à sa demande : ses demandes « Ce profil m'intéresse » partent aussi. */
+    @Modifying
+    @Query("DELETE FROM CompanySpaceRequest r WHERE r.companyAccount.id = :companyId")
+    int deleteByCompanyId(@Param("companyId") UUID companyId);
+
     @Modifying
     @Query("DELETE FROM CompanySpaceRequest r WHERE r.createdAt < :before")
     int deleteOlderThan(@Param("before") Instant before);

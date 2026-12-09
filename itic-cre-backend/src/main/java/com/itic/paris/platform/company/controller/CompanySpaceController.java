@@ -18,6 +18,8 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import com.itic.paris.platform.auth.core.exception.AppException;
+import com.itic.paris.platform.shared.local.MessageKey;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -124,11 +126,12 @@ public class CompanySpaceController {
 
     @GetMapping("/company-space/requests/new-count")
     @PreAuthorize(STAFF)
-    @Operation(summary = "Pastille du menu : demandes nouvelles (count) et offres à valider pour un valideur (offersToValidate)")
+    @Operation(summary = "Pastille du menu : demandes nouvelles (count), offres à valider pour un valideur (offersToValidate), demandes d'accès à valider (accessToApprove)")
     public ResponseEntity<Map<String, Long>> newCount() {
         feature.requireBackOfficeAccess();
         return ResponseEntity.ok(Map.of("count", adminService.newRequestCount(),
-                "offersToValidate", offerService.pendingCountForCurrentUser()));
+                "offersToValidate", offerService.pendingCountForCurrentUser(),
+                "accessToApprove", accessService.accessRequestCount()));
     }
 
     @PatchMapping("/company-space/requests/{id}")
@@ -195,6 +198,62 @@ public class CompanySpaceController {
     public ResponseEntity<Map<String, Integer>> revoke(@PathVariable UUID id) {
         feature.requireBackOfficeAccess();
         return ResponseEntity.ok(Map.of("revoked", accessService.revoke(id)));
+    }
+
+    // ─── Lot 15.4 : blocage, demandes d'accès à valider, suppression ──────────────────
+
+    public record BlockRequest(Boolean blocked) {
+    }
+
+    /** block : bloquer aussi l'entreprise (elle ne pourra plus redemander d'accès). */
+    public record RefuseAccessRequest(String reason, Boolean block) {
+    }
+
+    @PutMapping("/company-space/companies/{id}/blocked")
+    @PreAuthorize(STAFF)
+    @Operation(summary = "Bloquer (plus aucune demande d'accès, liens retirés, offres en attente refusées) ou débloquer une entreprise")
+    public ResponseEntity<AdminCompany> block(@PathVariable UUID id, @RequestBody BlockRequest body) {
+        feature.requireBackOfficeAccess();
+        if (body == null || body.blocked() == null) {
+            // Un corps vide ou mal nommé ne doit jamais débloquer une entreprise par défaut.
+            throw new AppException(HttpStatus.BAD_REQUEST, MessageKey.INVALID_REQUEST_BODY);
+        }
+        return ResponseEntity.ok(accessService.setBlocked(id, body.blocked()));
+    }
+
+    @DeleteMapping("/company-space/companies/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Supprimer une fiche entreprise (liens, consultations, offres non publiées) à sa demande (admin)")
+    public ResponseEntity<Void> deleteCompany(@PathVariable UUID id) {
+        feature.requireBackOfficeAccess();
+        accessService.delete(id);
+        return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/company-space/access-requests")
+    @PreAuthorize(STAFF)
+    @Operation(summary = "Demandes d'accès en attente de validation par ITIC (réglage « après validation »)")
+    public ResponseEntity<CompanyAccessService.AccessQueue> accessRequests() {
+        feature.requireBackOfficeAccess();
+        return ResponseEntity.ok(accessService.accessRequests());
+    }
+
+    @PostMapping("/company-space/access-requests/{id}/approve")
+    @PreAuthorize(STAFF)
+    @Operation(summary = "Accorder une demande d'accès (valideurs et admins) : le lien part par e-mail (journal d'audit)")
+    public ResponseEntity<Void> approveAccess(@PathVariable UUID id) {
+        feature.requireBackOfficeAccess();
+        accessService.approveAccess(id);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/company-space/access-requests/{id}/refuse")
+    @PreAuthorize(STAFF)
+    @Operation(summary = "Refuser une demande d'accès (valideurs et admins), motif facultatif envoyé à l'entreprise (journal d'audit)")
+    public ResponseEntity<Void> refuseAccess(@PathVariable UUID id, @RequestBody(required = false) RefuseAccessRequest body) {
+        feature.requireBackOfficeAccess();
+        accessService.refuseAccess(id, body == null ? null : body.reason(), body != null && Boolean.TRUE.equals(body.block()));
+        return ResponseEntity.noContent().build();
     }
 
     // ─── Lot 15.3 : offres déposées par les entreprises ───────────────────────────────

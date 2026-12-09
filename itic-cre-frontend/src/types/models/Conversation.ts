@@ -18,6 +18,8 @@ export interface ConversationMessage {
   authorRole: 'STUDENT' | 'ADVISOR' | 'ADMIN' | null;
   /** Compte de l'équipe supprimé : « Compte supprimé ». */
   formerStaff: boolean;
+  /** Lot 15.4 : message d'une entreprise (offre validée par l'équipe) : étiquette « Entreprise · nom ». */
+  companyName?: string | null;
 }
 
 export interface ConversationThread {

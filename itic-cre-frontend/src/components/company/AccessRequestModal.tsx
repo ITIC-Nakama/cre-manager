@@ -24,7 +24,7 @@ function today(): string {
  * (sans compte ni mot de passe). Case d'usage des CV obligatoire, mentions d'information, champ piège invisible.
  * Choix A : l'offre part en attente de validation (rien n'est publié avant la relecture de l'équipe).
  */
-export default function AccessRequestModal({ slug, onClose }: { slug?: string | null; onClose: () => void }) {
+export default function AccessRequestModal({ slug, retentionMonths, onClose }: { slug?: string | null; retentionMonths?: number; onClose: () => void }) {
     const { t } = useTranslation();
     useModalLayer();
     const { data: directory } = useCompanyDirectory();
@@ -214,7 +214,7 @@ export default function AccessRequestModal({ slug, onClose }: { slug?: string | 
                             </span>
                         </label>
                         <p className="text-xs text-slate-500 dark:text-[#9aa0a6]">
-                            {t('company.access.privacy', 'ITIC Paris utilise ces informations pour vous donner accès aux profils et suivre vos demandes. Les profils et CV que vous ouvrez sont enregistrés. Vos informations sont effacées après 12 mois sans visite, ou plus tôt sur simple demande.')}{' '}
+                            {t('company.access.privacy', 'ITIC Paris utilise ces informations pour vous donner accès aux profils et suivre vos demandes. Les profils et CV que vous ouvrez sont enregistrés. Vos informations sont effacées après {{months}} mois sans visite, ou plus tôt sur simple demande.', { months: retentionMonths ?? 12 })}{' '}
                             <Link to="/privacy" target="_blank" className="font-semibold text-[#3f74ff] hover:underline">
                                 {t('company.access.privacy_link', 'Politique de confidentialité')}
                             </Link>

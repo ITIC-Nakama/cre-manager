@@ -88,7 +88,7 @@ export default function ProgramView({ page, preview = false }: { page: CompanyPr
                                     <Info icon={<CalendarClock className="h-4 w-4" />} label={t('company.card.availability', 'Disponibilité')} value={c.availability} />
                                     <Info icon={<MapPin className="h-4 w-4" />} label={t('company.card.zone', 'Zone')} value={c.zone} />
                                 </dl>
-                                <div className="mt-3 flex-1">{c.skills.length > 0 && <Skills skills={c.skills} />}</div>
+                                <div className="mt-3 flex-1">{c.skills.length > 0 && <Skills skills={c.skills} declared={c.skillsDeclared} />}</div>
                                 <button type="button" onClick={() => openProfile(c)} disabled={preview}
                                     title={preview ? t('company.card.preview_disabled', 'Désactivé dans l’aperçu') : undefined}
                                     className="mt-4 inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-[#3f74ff] text-white text-sm font-semibold hover:bg-[#2f63ee] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer">
@@ -113,7 +113,7 @@ export default function ProgramView({ page, preview = false }: { page: CompanyPr
             {offerFor && (
                 <ProposeOfferModal slug={page.slug} candidate={offerFor} onClose={() => setOfferFor(null)} onAccessLost={accessLost} />
             )}
-            {askAccess && <AccessRequestModal slug={page.slug} onClose={() => setAskAccess(false)} />}
+            {askAccess && <AccessRequestModal slug={page.slug} retentionMonths={page.texts.companyRetentionMonths} onClose={() => setAskAccess(false)} />}
         </div>
     );
 }

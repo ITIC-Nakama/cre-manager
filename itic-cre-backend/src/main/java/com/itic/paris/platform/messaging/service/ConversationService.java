@@ -358,7 +358,8 @@ public class ConversationService {
                 known ? author.getFirstName() : null,
                 known ? author.getLastName() : null,
                 known ? UserMapper.roleOf(author).name() : null,
-                formerStaff);
+                formerStaff,
+                m.getCompany() != null ? m.getCompany().getCompanyName() : null);
     }
 
     private ConversationSummaryDto summary(Conversation c, UUID me, ConversationMessage last, long unread) {

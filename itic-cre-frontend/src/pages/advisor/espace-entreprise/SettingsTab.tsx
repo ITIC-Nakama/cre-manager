@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Copy, KeyRound, LayoutGrid, Link2, Loader2 } from 'lucide-react';
+import { Copy, KeyRound, LayoutGrid, Link2, Loader2, Users } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { fieldClass } from '../../../components/basics/fieldStyles';
@@ -8,7 +8,7 @@ import ConfirmDialog from '../../../components/shared/ConfirmDialog';
 import {
     fetchCompanySpaceSettings, regenerateCompanySpaceKey, updateCompanySpaceSettings,
 } from '../../../api-s/requests/CompanySpaceRequest';
-import type { CompanySpaceSettings } from '../../../api-s/requests/CompanySpaceRequest';
+import type { CandidateContractRule, CompanySpaceSettings } from '../../../api-s/requests/CompanySpaceRequest';
 import { getApiErrorMessage } from '../../../utils/errorHelper';
 import { SETTINGS_KEY } from './queryKeys';
 import { LEVEL_LABEL, isHexColor } from '../../../components/company/levelColors';
@@ -58,6 +58,17 @@ function SettingsForm({ initial, isAdmin, t }: { initial: CompanySpaceSettings; 
     ];
     const privateLink = `${window.location.origin}/entreprise?cle=${encodeURIComponent(form.accessKey)}`;
     const validDays = Number.isInteger(form.accessLinkDays) && form.accessLinkDays >= 1 && form.accessLinkDays <= 365;
+    const retention = form.companyRetentionMonths ?? 12;
+    const validRetention = Number.isInteger(retention) && retention >= 1 && retention <= 36;
+    const contractRule: CandidateContractRule = form.candidateContractRule ?? 'EXCEPT_STAGE';
+    const contractRules: { value: CandidateContractRule; label: string; hint: string }[] = [
+        { value: 'EXCEPT_STAGE', label: t('company_admin.settings.rule_except_stage', 'Masquer les étudiants en alternance ou en contrat (par défaut)'),
+            hint: t('company_admin.settings.rule_except_stage_hint', 'Un stage en cours ne masque pas : le stagiaire peut chercher son alternance.') },
+        { value: 'ALL', label: t('company_admin.settings.rule_all', 'Masquer aussi les étudiants en stage'),
+            hint: t('company_admin.settings.rule_all_hint', 'Tout contrat en cours, stage compris, retire l’étudiant de l’Espace entreprise.') },
+        { value: 'NONE', label: t('company_admin.settings.rule_none', 'Ne pas tenir compte des contrats'),
+            hint: t('company_admin.settings.rule_none_hint', 'Restent exigés dans tous les cas : CV validé, accord de l’étudiant et compte actif.') },
+    ];
 
     return (
         <div className="space-y-6 max-w-3xl">
@@ -140,9 +151,66 @@ function SettingsForm({ initial, isAdmin, t }: { initial: CompanySpaceSettings; 
                         onChange={(e) => setForm({ ...form, accessLinkDays: e.target.valueAsNumber })} />
                     <span className="block text-xs text-slate-400">{t('company_admin.settings.access_days_hint', 'De 1 à 365 jours. Par défaut : 30.')}</span>
                 </label>
+                {/* Lot 15.4 : nouvelles demandes accordées automatiquement ou après validation par ITIC. */}
+                <fieldset className="space-y-2">
+                    <legend className="text-sm font-medium text-slate-700 dark:text-slate-300">{t('company_admin.settings.approval_title', 'Nouvelles demandes d’accès')}</legend>
+                    {[false, true].map((required) => (
+                        <label key={String(required)} className="flex items-start gap-3 text-sm text-slate-800 dark:text-slate-100">
+                            <input type="radio" name="access-approval" className="mt-0.5 h-4 w-4 accent-[#3f74ff]" disabled={!isAdmin}
+                                checked={(form.accessApprovalRequired ?? false) === required}
+                                onChange={() => setForm({ ...form, accessApprovalRequired: required })} />
+                            <span>
+                                <span className="block font-semibold">
+                                    {required
+                                        ? t('company_admin.settings.approval_on', 'Après validation par ITIC')
+                                        : t('company_admin.settings.approval_off', 'Accordées automatiquement (par défaut)')}
+                                </span>
+                                <span className="block text-xs text-slate-500 dark:text-[#9aa0a6]">
+                                    {required
+                                        ? t('company_admin.settings.approval_on_hint', 'Une entreprise qui n’a jamais eu d’accès reçoit d’abord « Demande bien reçue » ; la demande attend dans l’onglet « Entreprises » et le lien ne part qu’après « Accorder ». Une entreprise déjà accordée reçoit son lien directement.')
+                                        : t('company_admin.settings.approval_off_hint', 'Le lien d’accès part tout de suite après le formulaire.')}
+                                </span>
+                            </span>
+                        </label>
+                    ))}
+                </fieldset>
+                <label className="block space-y-1.5 max-w-xs">
+                    <span className="block text-sm font-medium text-slate-700 dark:text-slate-300">{t('company_admin.settings.retention', 'Effacer les entreprises sans visite après (mois)')}</span>
+                    <input type="number" min={1} max={36} className={fieldClass(!validRetention, false)} value={Number.isNaN(retention) ? '' : retention} disabled={!isAdmin}
+                        onChange={(e) => setForm({ ...form, companyRetentionMonths: e.target.valueAsNumber })} />
+                    <span className="block text-xs text-slate-400">{t('company_admin.settings.retention_hint', 'De 1 à 36 mois. Par défaut : 12. Annoncé dans le formulaire d’accès. Une entreprise bloquée garde sa fiche.')}</span>
+                </label>
                 {isAdmin ? (
-                    <button type="button" disabled={save.isPending || !validDays} data-testid="save-access"
-                        onClick={() => save.mutate({ accessLinkDays: form.accessLinkDays })}
+                    <button type="button" disabled={save.isPending || !validDays || !validRetention} data-testid="save-access"
+                        onClick={() => save.mutate({
+                            accessLinkDays: form.accessLinkDays, accessApprovalRequired: form.accessApprovalRequired ?? false,
+                            companyRetentionMonths: retention,
+                        })}
+                        className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#3f74ff] text-white text-sm font-semibold hover:bg-[#2f63ee] disabled:opacity-50 cursor-pointer">
+                        {save.isPending && <Loader2 className="h-4 w-4 animate-spin" />}{t('company_admin.form.save', 'Enregistrer')}
+                    </button>
+                ) : <p className="text-xs text-slate-400">{t('company_admin.settings.admin_only', 'Modification réservée aux administrateurs.')}</p>}
+            </section>
+
+            {/* Lot 15.4 : critère de contrat des candidats visibles. */}
+            <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm p-5 space-y-4" data-testid="candidate-settings">
+                <h2 className="flex items-center gap-2 font-bold text-slate-900 dark:text-white"><Users className="h-4 w-4" />{t('company_admin.settings.candidates_title', 'Candidats visibles')}</h2>
+                <fieldset className="space-y-2">
+                    <legend className="sr-only">{t('company_admin.settings.candidates_title', 'Candidats visibles')}</legend>
+                    {contractRules.map((r) => (
+                        <label key={r.value} className="flex items-start gap-3 text-sm text-slate-800 dark:text-slate-100">
+                            <input type="radio" name="contract-rule" className="mt-0.5 h-4 w-4 accent-[#3f74ff]" disabled={!isAdmin}
+                                checked={contractRule === r.value} onChange={() => setForm({ ...form, candidateContractRule: r.value })} />
+                            <span>
+                                <span className="block font-semibold">{r.label}</span>
+                                <span className="block text-xs text-slate-500 dark:text-[#9aa0a6]">{r.hint}</span>
+                            </span>
+                        </label>
+                    ))}
+                </fieldset>
+                {isAdmin ? (
+                    <button type="button" disabled={save.isPending} data-testid="save-candidates"
+                        onClick={() => save.mutate({ candidateContractRule: contractRule })}
                         className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#3f74ff] text-white text-sm font-semibold hover:bg-[#2f63ee] disabled:opacity-50 cursor-pointer">
                         {save.isPending && <Loader2 className="h-4 w-4 animate-spin" />}{t('company_admin.form.save', 'Enregistrer')}
                     </button>

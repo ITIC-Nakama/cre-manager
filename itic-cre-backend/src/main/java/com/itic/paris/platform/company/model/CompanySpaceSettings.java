@@ -22,6 +22,14 @@ public class CompanySpaceSettings {
     public static final String DEFAULT_COLOR_MASTERE = "#8b5cf6";
     public static final int DEFAULT_ACCESS_LINK_DAYS = 30;
     public static final int DEFAULT_OFFER_DAILY_CAP = 3;
+    public static final int DEFAULT_COMPANY_RETENTION_MONTHS = 12;
+
+    /**
+     * Lot 15.4 : critère de contrat des candidats visibles. EXCEPT_STAGE (défaut) : un contrat en cours masque l'étudiant,
+     * sauf un stage (un stagiaire peut chercher son alternance) ; ALL : tout contrat en cours masque, stage compris ;
+     * NONE : aucun critère de contrat. Un contrat sans type connu masque toujours (prudence).
+     */
+    public enum ContractRule { EXCEPT_STAGE, ALL, NONE }
 
     @Id
     private Integer id = SINGLETON_ID;
@@ -110,6 +118,28 @@ public class CompanySpaceSettings {
     @Column(name = "offer_daily_cap", nullable = false)
     private int offerDailyCap = DEFAULT_OFFER_DAILY_CAP;
 
+    // ─── Lot 15.4 : demandes d'accès, candidats visibles, conservation ────────────────
+
+    /** Nouvelles demandes d'accès : accordées automatiquement (false, défaut) ou après validation par ITIC (true). */
+    @Column(name = "access_approval_required", nullable = false)
+    private boolean accessApprovalRequired;
+
+    @Column(name = "candidate_contract_rule", nullable = false, length = 20)
+    private String candidateContractRule = ContractRule.EXCEPT_STAGE.name();
+
+    /** Fiches entreprises sans visite ni nouveau formulaire effacées au bout de ce nombre de mois (1 à 36). */
+    @Column(name = "company_retention_months", nullable = false)
+    private int companyRetentionMonths = DEFAULT_COMPANY_RETENTION_MONTHS;
+
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
+
+    /** Règle de contrat en vigueur (valeur inconnue en base : la règle par défaut). */
+    public ContractRule contractRule() {
+        try {
+            return ContractRule.valueOf(candidateContractRule);
+        } catch (IllegalArgumentException | NullPointerException e) {
+            return ContractRule.EXCEPT_STAGE;
+        }
+    }
 }

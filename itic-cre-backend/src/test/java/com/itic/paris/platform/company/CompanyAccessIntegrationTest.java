@@ -173,7 +173,8 @@ class CompanyAccessIntegrationTest {
             assertThat(candidates).doesNotContain("firstName", "lastName", "email", "phone", "promotion", "address", "city");
             List<Map<String, Object>> cards = JsonPath.read(body, "$.data.candidates[?(@.id == '" + zephyrine.getId() + "')]");
             assertThat(cards).hasSize(1);
-            assertThat(cards.get(0)).containsOnlyKeys("id", "initials", "formation", "rhythm", "availability", "zone", "skills")
+            assertThat(cards.get(0)).containsOnlyKeys("id", "initials", "formation", "rhythm", "availability", "zone", "skills",
+                    "skillsDeclared")
                     .containsEntry("initials", "Z. Q.").containsEntry("zone", "Seine-Saint-Denis (93)");
         }
         // Sans accès : profil complet et CV refusés (le formulaire s'ouvre côté site).
@@ -202,7 +203,7 @@ class CompanyAccessIntegrationTest {
     }
 
     @Test
-    @DisplayName("3 compétences clés : celles du CV de la plateforme telles qu'envoyées à la validation (jamais le brouillon modifié depuis) ; sinon celles choisies par l'étudiant")
+    @DisplayName("3 compétences clés : celles du CV de la plateforme telles qu'envoyées à la validation (jamais le brouillon modifié depuis) ; sinon celles choisies par l'étudiant, marquées « déclarées » (lot 15.4)")
     void keySkills() throws Exception {
         Student builder = student("noe.builder@itic.fr", "Noé", "Builder", CvSource.BUILDER);
         CvDraftData data = new CvDraftData();
@@ -216,6 +217,8 @@ class CompanyAccessIntegrationTest {
         perform(put("/me/company-space").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"keySkills\":[\"Ignorée : le CV vient de la plateforme\"]}"), builder).andExpect(status().isOk());
         assertThat(card(builder).get("skills")).isEqualTo(List.of("Paie", "SIRH", "Droit social"));
+        // Lot 15.4 : compétences du CV validé, pas la mention « déclarées par l'étudiant ».
+        assertThat(card(builder).get("skillsDeclared")).isEqualTo(false);
 
         // CV envoyé avant ce lot (rien de figé) : le brouillon n'est repris que s'il n'a pas bougé depuis l'envoi.
         draft.setSubmittedSkills(null);
@@ -231,12 +234,15 @@ class CompanyAccessIntegrationTest {
 
         // CV déposé : les compétences choisies dans le profil (3 au plus, 40 caractères chacune).
         assertThat(card(zephyrine).get("skills")).isEqualTo(List.of());
+        assertThat(card(zephyrine).get("skillsDeclared")).isEqualTo(false);
         perform(put("/me/company-space").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"keySkills\":[\"Recrutement\",\" Gestion   de la paie \",\"\",\"Recrutement\",\"Onboarding\"]}"), zephyrine)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.keySkills", hasSize(3)))
                 .andExpect(jsonPath("$.data.visible").value(true));
         assertThat(card(zephyrine).get("skills")).isEqualTo(List.of("Recrutement", "Gestion de la paie", "Onboarding"));
+        // Lot 15.4 : saisies par l'étudiant, non relues : la carte porte la mention « déclarées par l'étudiant ».
+        assertThat(card(zephyrine).get("skillsDeclared")).isEqualTo(true);
         perform(put("/me/company-space").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"keySkills\":[\"a\",\"b\",\"c\",\"d\"]}"), zephyrine)
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.messageKey").value("company-space-key-skills-invalid"));

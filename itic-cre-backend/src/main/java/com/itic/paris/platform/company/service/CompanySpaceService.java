@@ -80,8 +80,9 @@ public class CompanySpaceService {
     public record ProgramSummary(String slug, String label, String displayName, long cvCount) {
     }
 
+    /** companyRetentionMonths (lot 15.4) : durée annoncée dans la mention d'information du formulaire d'accès. */
     public record Texts(String homeTitle, String homeIntro, String contactTitle, String contactText,
-                        String address, String phone, String warningText) {
+                        String address, String phone, String warningText, int companyRetentionMonths) {
     }
 
     /** levelColors (lot 15.1) : couleur de chaque niveau (BTS, BACHELOR, MASTERE), réglable dans le back-office. */
@@ -92,8 +93,9 @@ public class CompanySpaceService {
      * Lot 15.2 : carte anonymisée, montrée à tous sans identification. Jamais de nom, de CV, de portfolio ni de contact :
      * initiales, formation, rythme, date de début possible, zone (département, jamais la ville), 3 compétences clés.
      */
+    /** skillsDeclared (lot 15.4) : compétences saisies par l'étudiant (carte : « déclarées par l'étudiant »). */
     public record Candidate(UUID id, String initials, String formation, String rhythm, String availability, String zone,
-                            List<String> skills) {
+                            List<String> skills, boolean skillsDeclared) {
     }
 
     /**
@@ -102,7 +104,7 @@ public class CompanySpaceService {
      */
     public record FullProfile(UUID id, String firstName, String lastName, String formation, String promotion,
                               String rhythm, String availability, String zone, List<String> skills,
-                              String cvToken, String portfolioUrl, Instant linkExpiresAt) {
+                              boolean skillsDeclared, String cvToken, String portfolioUrl, Instant linkExpiresAt) {
     }
 
     public record ProgramPage(Texts texts, String slug, String level, String domain, String label, String displayName,
@@ -202,8 +204,9 @@ public class CompanySpaceService {
         Map<UUID, CvDraft> drafts = drafts(cvs);
         List<Candidate> candidates = cvs.stream().map(cv -> {
             Student s = cv.getStudent();
+            KeySkills skills = keySkills(cv, drafts.get(s.getId()));
             return new Candidate(s.getId(), initials(s), program.displayName(), program.getRhythm(), program.getAvailability(),
-                    zone(s), keySkills(cv, drafts.get(s.getId())));
+                    zone(s), skills.skills(), skills.declared());
         }).toList();
         String intro = settings.getPromotionIntro().replace("{formation}", program.displayName());
         return new ProgramPage(texts(settings), program.getSlug(), program.getLevel().name(), program.getDomain(),
@@ -228,9 +231,10 @@ public class CompanySpaceService {
         accessService.recordView(company, s, CompanySpaceProfileView.Kind.PROFILE);
         Instant expiresAt = Instant.now().plus(CV_LINK_VALIDITY);
         CvDraft draft = cvDraftRepository.findByStudentId(s.getId()).orElse(null);
+        KeySkills skills = keySkills(cv, draft);
         return new FullProfile(s.getId(), s.getFirstName(), s.getLastName(), program.displayName(),
                 s.getPromotion() != null ? s.getPromotion().getName() : null, program.getRhythm(), program.getAvailability(),
-                zone(s), keySkills(cv, draft), cvToken(s.getId(), cv.getId(), program.getId(), expiresAt),
+                zone(s), skills.skills(), skills.declared(), cvToken(s.getId(), cv.getId(), program.getId(), expiresAt),
                 safePortfolio(s.getPortfolioUrl()), expiresAt);
     }
 
@@ -247,7 +251,7 @@ public class CompanySpaceService {
         UUID studentId = UUID.fromString(fields[0]);
         UUID cvId = UUID.fromString(fields[1]);
         UUID programId = UUID.fromString(fields[2]);
-        CV cv = candidateRepository.findEligibleCv(studentId)
+        CV cv = candidateRepository.findEligibleCv(studentId, contractRule())
                 .filter(c -> c.getId().equals(cvId))
                 .orElseThrow(CompanySpaceSettingsService::notFound);
         count(() -> statsService.recordCvView(programId));
@@ -284,7 +288,7 @@ public class CompanySpaceService {
         CompanySpaceProgram program = form.slug() == null || form.slug().isBlank() ? null
                 : programRepository.findBySlug(form.slug()).filter(CompanySpaceProgram::isVisible).orElse(null);
         Student student = form.candidateId() == null ? null
-                : candidateRepository.findEligibleCv(form.candidateId()).map(CV::getStudent).orElse(null);
+                : candidateRepository.findEligibleCv(form.candidateId(), contractRule()).map(CV::getStudent).orElse(null);
 
         CompanySpaceRequest r = new CompanySpaceRequest();
         r.setProgram(program);
@@ -340,7 +344,7 @@ public class CompanySpaceService {
     public Map<UUID, Long> countByProgram(List<CompanySpaceProgram> programs) {
         List<Promotion> allPromotions = promotionRepository.findAll();
         Map<UUID, Map<Integer, Long>> byPromotion = new HashMap<>();
-        for (Object[] row : candidateRepository.countEligibleByPromotionAndYear()) {
+        for (Object[] row : candidateRepository.countEligibleByPromotionAndYear(contractRule())) {
             byPromotion.computeIfAbsent((UUID) row[0], k -> new HashMap<>())
                     .merge(row[1] == null ? -1 : (Integer) row[1], (Long) row[2], Long::sum);
         }
@@ -376,7 +380,12 @@ public class CompanySpaceService {
             return List.of();
         }
         return candidateRepository.findEligibleCvs(ids, program.getStudyYear() == null,
-                program.getStudyYear() == null ? 0 : program.getStudyYear());
+                program.getStudyYear() == null ? 0 : program.getStudyYear(), contractRule());
+    }
+
+    /** Lot 15.4 : critère de contrat des candidats visibles, réglé dans le back-office. */
+    private String contractRule() {
+        return settingsService.getOrCreate().contractRule().name();
     }
 
     // ─── Liens signés des PDF ─────────────────────────────────────────────────────────
@@ -443,7 +452,7 @@ public class CompanySpaceService {
 
     static Texts texts(CompanySpaceSettings s) {
         return new Texts(s.getHomeTitle(), s.getHomeIntro(), s.getContactTitle(), s.getContactText(),
-                s.getAddress(), s.getPhone(), s.getWarningText());
+                s.getAddress(), s.getPhone(), s.getWarningText(), s.getCompanyRetentionMonths());
     }
 
     private void limitReads(String clientIp) {
@@ -511,7 +520,11 @@ public class CompanySpaceService {
      * validation (jamais le brouillon modifié depuis) ; sinon (CV déposé, ou CV de la plateforme sans compétence
      * technique) celles que l'étudiant a choisies dans son profil.
      */
-    static List<String> keySkills(CV cv, CvDraft draft) {
+    /** Compétences clés et leur origine : declared = saisies par l'étudiant dans son profil (non relues). */
+    public record KeySkills(List<String> skills, boolean declared) {
+    }
+
+    static KeySkills keySkills(CV cv, CvDraft draft) {
         if (cv.getSource() == CvSource.BUILDER && draft != null) {
             List<String> fromCv = cleanSkills(splitSkills(draft.getSubmittedSkills()));
             if (draft.getSubmittedSkills() == null && draft.getData() != null && draft.getData().getCompetences() != null
@@ -522,10 +535,11 @@ public class CompanySpaceService {
                 fromCv = cleanSkills(draft.getData().getCompetences().getTechniques());
             }
             if (!fromCv.isEmpty()) {
-                return fromCv;
+                return new KeySkills(fromCv, false);
             }
         }
-        return cleanSkills(splitSkills(cv.getStudent().getKeySkills()));
+        List<String> declared = cleanSkills(splitSkills(cv.getStudent().getKeySkills()));
+        return new KeySkills(declared, !declared.isEmpty());
     }
 
     /** 3 premières compétences, une par ligne (null si aucune). */

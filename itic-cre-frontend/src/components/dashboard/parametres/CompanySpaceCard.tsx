@@ -41,7 +41,7 @@ export default function CompanySpaceCard() {
                             {t('student.company_space.toggle', 'Apparaître dans l’Espace entreprise')}
                         </span>
                         <span className="block text-xs text-slate-400 dark:text-slate-500 font-medium">
-                            {t('student.company_space.explanation_v2', 'Quand ton CV est validé et tant que tu n’as pas de contrat, les entreprises partenaires voient une carte anonyme : tes initiales, ta formation, ton département et 3 compétences. Ton nom et ton CV ne s’affichent qu’aux entreprises qui ont demandé un accès à l’école, et chaque consultation est enregistrée. Jamais ton e-mail ni ton téléphone : elles passent par le Pôle Entreprises.')}
+                            {t('student.company_space.explanation_v2', 'Quand ton CV est validé et tant que tu n’es pas en alternance ou en contrat (un stage en cours ne te masque pas, sauf choix de l’école), les entreprises partenaires voient une carte anonyme : tes initiales, ta formation, ton département et 3 compétences. Ton nom et ton CV ne s’affichent qu’aux entreprises qui ont demandé un accès à l’école, et chaque consultation est enregistrée. Jamais ton e-mail ni ton téléphone : elles passent par le Pôle Entreprises.')}
                         </span>
                     </span>
                 </span>

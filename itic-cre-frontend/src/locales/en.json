@@ -2673,7 +2673,7 @@
       "settings": "Settings"
     },
     "title": "Business space",
-    "subtitle": "The public CV directory for companies. A student appears automatically once their CV is approved, as long as they have no contract, their account is active and they have not opted out.",
+    "subtitle": "The public CV directory for companies. A student appears automatically once their CV is approved, as long as they are not on a work-study or other contract (adjustable rule), their account is active and they have not opted out.",
     "open_public": "Open the Business space",
     "saved": "Saved.",
     "save_error": "The change could not be saved.",

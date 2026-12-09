@@ -31,8 +31,8 @@ export default function CompanySpacePage() {
         { key: 'demandes', label: t('company_admin.tabs.requests', 'Demandes'), icon: <Inbox className="h-4 w-4" />, badge: badges?.count },
         // Lot 15.3 : offres déposées par les entreprises (pastille : valideurs seulement).
         { key: 'offres', label: t('company_admin.tabs.offers', 'Offres à valider'), icon: <BriefcaseBusiness className="h-4 w-4" />, badge: badges?.offersToValidate },
-        // Lot 15.2 : entreprises qui ont demandé un accès aux profils complets.
-        { key: 'entreprises', label: t('company_admin.tabs.companies', 'Entreprises'), icon: <Briefcase className="h-4 w-4" /> },
+        // Lot 15.2 : entreprises qui ont demandé un accès aux profils complets ; lot 15.4 : pastille = demandes à valider.
+        { key: 'entreprises', label: t('company_admin.tabs.companies', 'Entreprises'), icon: <Briefcase className="h-4 w-4" />, badge: badges?.accessToApprove },
         { key: 'statistiques', label: t('company_admin.tabs.stats', 'Statistiques'), icon: <BarChart3 className="h-4 w-4" /> },
         { key: 'reglages', label: t('company_admin.tabs.settings', 'Réglages'), icon: <Settings2 className="h-4 w-4" /> },
     ];
@@ -53,7 +53,7 @@ export default function CompanySpacePage() {
                         <Building2 className="h-6 w-6 text-[#3f74ff]" /> {t('company_admin.title', 'Espace entreprise')}
                     </h1>
                     <p className="text-sm text-slate-500 dark:text-[#9aa0a6] mt-1 max-w-3xl">
-                        {t('company_admin.subtitle', 'L’annuaire public des CV pour les entreprises. Un étudiant y apparaît automatiquement quand son CV est validé, tant qu’il n’a pas de contrat, que son compte est actif et qu’il ne s’y est pas opposé.')}
+                        {t('company_admin.subtitle', 'L’annuaire public des CV pour les entreprises. Un étudiant y apparaît automatiquement quand son CV est validé, tant qu’il n’est pas en alternance ou en contrat (critère réglable), que son compte est actif et qu’il ne s’y est pas opposé.')}
                     </p>
                 </div>
                 {companySpaceEnabled && <a href="/entreprise" target="_blank" rel="noreferrer"
@@ -78,7 +78,7 @@ export default function CompanySpacePage() {
             {tab === 'formations' && <ProgramsTab isAdmin={isAdmin} />}
             {tab === 'demandes' && <RequestsTab />}
             {tab === 'offres' && <OffersTab />}
-            {tab === 'entreprises' && <CompaniesTab />}
+            {tab === 'entreprises' && <CompaniesTab isAdmin={isAdmin} />}
             {tab === 'statistiques' && <StatsTab />}
             {tab === 'reglages' && <SettingsTab isAdmin={isAdmin} />}
         </div>

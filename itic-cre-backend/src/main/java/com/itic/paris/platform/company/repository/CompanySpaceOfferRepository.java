@@ -61,4 +61,10 @@ public interface CompanySpaceOfferRepository extends JpaRepository<CompanySpaceO
 
     /** Plafond par jour : offres confirmées (dans la file) depuis `after`. */
     long countByCompanyIdAndConfirmedAtIsNotNullAndCreatedAtAfter(UUID companyId, Instant after);
+
+    /** Lot 15.4 : offres envoyées avec un lien (titre affiché dans la file des demandes d'accès). */
+    List<CompanySpaceOffer> findByAccessTokenId(UUID accessTokenId);
+
+    /** Lot 15.4 : offres d'une entreprise dans un statut (blocage : celles en attente sont refusées). */
+    List<CompanySpaceOffer> findByCompanyIdAndStatus(UUID companyId, CompanySpaceOffer.Status status);
 }
