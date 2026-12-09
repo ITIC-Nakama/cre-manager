@@ -970,6 +970,25 @@ Proposition « Espace entreprise v2 » validée par Jules le 8 décembre ; chaqu
 - **Onglet renommé** : « Textes et accès » devient « Réglages » (il porte désormais aussi l'annuaire ; les lots suivants y ajouteront leurs réglages).
 - **Journal d'audit** : activation ou désactivation du masquage automatique, couleurs modifiées (niveau et nouvelle valeur), en plus de « Réglages de l'Espace entreprise modifiés ».
 
+## 27. Lot 15.2 : accès des entreprises aux profils (V68)
+
+Proposition « Espace entreprise v2 » validée par Jules le 8 décembre. Contrôle d'accès fait par le serveur ; réglages dans le back-office (onglet Espace entreprise → Réglages → « Accès des entreprises aux profils », admins).
+
+- **Cartes anonymisées pour tous**, sans rien remplir : initiales (« Profil L. M. »), formation, rythme, date de début possible, zone (le département, déduit du code postal s'il manque ; jamais la ville), 3 compétences clés. L'API publique ne renvoie **ni nom, ni e-mail, ni téléphone, ni CV, ni portfolio** pour une carte.
+- **Compétences clés** : CV fait sur la plateforme → ses 3 premières compétences techniques ; CV déposé en PDF → les 3 compétences saisies par l'étudiant dans son profil (« Tes 3 compétences clés », 40 caractères chacune, vides ignorées). Aucune compétence : la carte n'en montre pas.
+- **« Voir le profil complet » sans accès** : formulaire à deux choix.
+  - « J'ai un poste à pourvoir » : intitulé, formation visée (celle de la page par défaut), date de démarrage (à venir) et lieu, obligatoires. L'offre est enregistrée **en attente**, jamais publiée (file de validation : lot 15.3) ; l'adresse prévenue des demandes reçoit un e-mail.
+  - « Je veux juste voir les profils » : entreprise et coordonnées seulement.
+  - Communs : entreprise, nom, e-mail professionnel obligatoires ; SIRET (14 chiffres) et téléphone facultatifs ; case d'engagement obligatoire (« J'utilise les CV uniquement pour recruter des étudiants d'ITIC Paris… ») ; mention d'information et lien vers la politique de confidentialité ; champ piège à robots.
+- **Autocomplétion « Recherche d'entreprises »** (API publique de l'État, appelée par le serveur) : à partir de 3 lettres, une suggestion remplit SIRET, effectif, code NAF et IDCC. Délai 3 s, réponses gardées 24 h, 60 recherches par adresse IP et par quart d'heure. API absente ou rien trouvé : saisie libre, **le formulaire ne bloque jamais**.
+- **Lien d'accès par e-mail** (ni compte ni mot de passe) : valable **30 jours** par défaut, réglable de 1 à 365 jours (les liens déjà envoyés gardent leur date de fin). Le jeton (32 octets aléatoires) n'est stocké que haché (SHA-256). En l'ouvrant, le serveur pose un cookie `cre_entreprise` (HttpOnly, SameSite=Lax, limité aux adresses publiques de l'Espace entreprise, durée = fin du lien) et le jeton est retiré de la barre d'adresse. Lien expiré ou retiré : « Ce lien n'est plus valable » (410), aucun cookie.
+- **Une seule fiche par entreprise** : même e-mail (casse ignorée) = même fiche, mise à jour avec les dernières coordonnées ; une donnée de l'API absente n'efface pas celle déjà connue. Chaque formulaire envoie un nouveau lien.
+- **Limites anti-abus** : 5 formulaires par adresse IP et par heure, 3 par e-mail et par jour, 200 en tout par heure ; 30 ouvertures de lien par IP et par quart d'heure. Au-delà : 429.
+- **Avec un accès** : bandeau « Accès aux profils complets : <entreprise> · jusqu'au … » ; le profil complet montre nom, promotion, formation, rythme, disponibilité, zone, compétences, « Voir le CV » (lien signé 15 minutes) et le portfolio s'il existe ; « Ce profil m'intéresse » est prérempli (entreprise, nom, e-mail, téléphone) et la demande est rattachée à la fiche. Profil complet ou CV sans accès valable : 403, le formulaire s'ouvre.
+- **Consultations tracées** : chaque profil complet et chaque CV ouvert est enregistré (entreprise, étudiant, date, type). Visibles dans le back-office (onglet « Entreprises ») et dans l'export RGPD de l'étudiant ; effacées à son anonymisation.
+- **Back-office, onglet « Entreprises »** (conseillers et admins) : fiche (SIRET, effectif, NAF, IDCC, contact), fin de l'accès, dernière visite, nombre de profils et de CV ouverts, offres déposées, liste des consultations, **« Retirer l'accès »** (tous les liens en cours, journal d'audit). Recherche, export et suppression : lot 15.4.
+- **Conservation** : chaque nuit (3 h 30), les fiches entreprises sans visite ni nouveau formulaire depuis un an sont effacées, avec leurs liens, consultations et offres (les demandes restent, détachées, jusqu'à leur propre effacement à un an).
+
 ## Notes de fiabilité de ce document
 
 - Ce document a été construit en lisant le code source directement (pas le cahier des charges initial, qui contient des écarts connus — ex: grades "Bronze→Platine" jamais implémentés, statuts CRM légèrement différents de la première spec).
