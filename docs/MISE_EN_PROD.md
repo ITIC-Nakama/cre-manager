@@ -412,3 +412,27 @@ Le `.env` du serveur est **réécrit à chaque déploiement** depuis le secret `
 - **Rien ne change pour personne au déploiement** : aucun étudiant n'a de lien, les cartes de l'Espace entreprise restent identiques tant qu'un étudiant n'en a pas saisi. Aucun e-mail, aucune variable.
 - **Recette** (données fictives) : en local (profil étudiant, cartes de l'Espace entreprise, fiche de l'équipe, 1280 et 390 px) et sur la version de test (profil, lien invalide refusé, « https:// » complété, cartes avec et sans portfolio, fiche de la conseillère). Deux défauts trouvés sur la version de test et corrigés : la fiche de l'équipe refusait une adresse sans « https:// » (contrôle du navigateur), et une panne du serveur s'affichait « Lien non valide ». Captures : `docs/captures/lot14/`.
 - **Retour arrière** : retour au jar précédent ; la colonne V66 est ignorée par l'ancien jar.
+
+## 11. Retours sur le CV dans la messagerie (V66.1 et V66.2)
+
+> ⚠️ **Ordre de livraison obligatoire** : V66.1 et V66.2 doivent arriver en production **AVANT** la branche d'intégration de l'Espace entreprise (V67 à V70). Si V67 est appliquée d'abord, Flyway refuse au démarrage une migration plus ancienne que la dernière appliquée (« Detected resolved migration not applied to database ») : il faudrait alors renuméroter ces deux migrations après la dernière version en prod (par exemple V71 et V72) et refaire la recette de migration.
+
+- **Migrations** (Flyway passe de 66 à 66.2) :
+  - **V66.1** (SQL, ASCII seul) : `conversation_messages.kind varchar(32) NOT NULL DEFAULT 'MESSAGE'`, `conversation_messages.cv_section varchar(64)` (nullable), `cv_commentaires.transferred_at timestamptz` et `cv_commentaires.transferred_message_id bigint` (nullables). Ajout de colonnes seulement (PostgreSQL 11+ : instantané, pas de réécriture de la table) ; tous les messages existants deviennent `MESSAGE`.
+  - **V66.2** (Java, `CvFeedbackTransfer`) : reprise des anciens retours dans la messagerie (règles : `REGLES_METIER.md` §26). Aucune ligne de `cv_commentaires` n'est supprimée ni modifiée, hormis les deux colonnes de reprise. **Aucun e-mail** au déploiement.
+- **Nombre attendu, à vérifier en prod** :
+  - **avant** le déploiement : `SELECT count(*) FROM cv_commentaires c JOIN cvs v ON v.id = c.cv_id JOIN users u ON u.id = v.student_id WHERE lower(u.email) NOT LIKE '%@rgpd.deleted' AND lower(u.email) NOT LIKE 'deleted\_%';` = nombre de retours à reprendre (noter aussi `SELECT count(*) FROM cv_commentaires;`) ;
+  - **après** : le journal du démarrage affiche « Reprise des retours CV dans la messagerie : N retour(s) repris, M message(s) créé(s), K retour(s) d'étudiants anonymisés laissé(s) de côté » ; contrôles `SELECT count(*) FROM cv_commentaires WHERE transferred_at IS NOT NULL;` (= N) et `SELECT count(*) FROM conversation_messages WHERE kind = 'CV_FEEDBACK';` (= M, M ≥ N : un retour long donne plusieurs messages) ; `SELECT max(octet_length(body)) FROM conversation_messages WHERE kind = 'CV_FEEDBACK';` ≤ 3900 ;
+  - aucun fil en attente d'avis à cause de la reprise : `SELECT count(*) FROM conversations WHERE coalesce(last_staff_message_id, 0) > coalesce(student_notified_message_id, 0);` ne doit pas augmenter entre avant et après.
+- **Recette de migration** (données fictives) : base jetable SQL_ASCII (`itic_cre_cvmsg_ascii`, copie d'une base locale en Flyway 64, sans V65) avec 65 retours dont un de 9 000 caractères accentués avec emojis (9 731 octets), un de 3 000 caractères (plus de 3 900 octets) et un sans auteur : V66 et V66.1 rejouées en SQL (transaction annulée), puis démarrage du backend (Flyway 64 → 66.2 en 0,47 s, validation Hibernate du schéma) : 65 retours repris, 68 messages créés (3 morceaux pour le long, 2 pour le moyen), 3 890 octets au plus, UTF-8 valide, aucun e-mail.
+- **Ce qui change dès le déploiement** :
+  - les étudiants qui avaient des retours voient dans « Messages » des messages « Retour sur ton CV » non lus (aucun e-mail pour ceux-là) ;
+  - la page « Mon CV » n'affiche plus la liste des retours, seulement le rappel vers la messagerie ;
+  - un nouveau retour n'envoie plus l'e-mail « Nouveau commentaire sur votre CV » (décision provisoire) : l'étudiant reçoit l'avis habituel de la messagerie, après le délai ;
+  - un retour ne se supprime plus (décision provisoire).
+- **Anciennes versions du front encore en cache** : `POST /cv/{cvId}/comments` envoie le retour dans la messagerie (sans section) ; la liste des anciens retours reste lisible (`GET`), la suppression répond 410.
+- **Retour arrière** :
+  - retour au jar précédent : les colonnes ajoutées sont ignorées par l'ancien jar (`kind` a une valeur par défaut, les autres sont nullables) ; l'ancienne page CV affiche à nouveau la liste `cv_commentaires`, intacte ;
+  - les retours envoyés **après** le déploiement ne sont que dans la messagerie (pas dans `cv_commentaires`) : l'ancien jar les affiche comme des messages ordinaires, sans étiquette ;
+  - l'historique Flyway garde 66.1 et 66.2 : l'ancien jar (qui ne les connaît pas) démarre si `spring.flyway.ignore-migration-patterns` accepte les migrations « futures » (comportement par défaut de Flyway 10 : `*:future` ignoré) ; à revérifier au moment du retour arrière ;
+  - pour rejouer la reprise plus tard (après correction), il suffirait de supprimer les messages `CV_FEEDBACK` concernés et de remettre `transferred_at` à null : **ne pas le faire sans décision**, la reprise ne doit pas être doublée.

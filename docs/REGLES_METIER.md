@@ -475,10 +475,7 @@ ci-dessous).
   - **Étape 1 (Relecture conseiller)** : Actif lorsque le CV est au statut "En attente".
   - **Étape 2 (Statut attribué)** : Actif dès que le conseiller a sélectionné un statut définitif (ex: Validé, À corriger).
   - **Étape 3 (XP gagnés)** : Actif si le statut final a attribué de l'XP (statut validé et `xpAwarded = true`).
-- **Commentaires d'évaluation** :
-  - Les commentaires rédigés par un conseiller sur le CV d'un étudiant sont récupérés chronologiquement via `/api/cv/comments`.
-  - Chaque commentaire affiche le nom complet du conseiller, sa photo de profil, sa fonction, la date au format `JJ/MM/AAAA` et le corps du message.
-  - L'ajout d'un commentaire déclenche un email asynchrone d'alerte envoyé directement à l'étudiant concerné.
+- **Retours du conseiller sur le CV** : depuis V66.1, ce sont des messages de la messagerie (étiquette « Retour sur ton CV », section facultative), voir §26. La page CV de l'étudiant n'affiche plus qu'un rappel vers la messagerie ; plus d'e-mail immédiat à l'ajout d'un retour (décision provisoire).
 - **CV des comptes désactivés** : la page « Validation des CVs » ne montre que les CV des comptes actifs (`users.active = true`). Le filtre est appliqué côté serveur sur la liste (`GET /cv`, avec ses filtres statut, conseiller et recherche), les puces par statut (`GET /cv/stats`), le badge « Validation CV » (`GET /dashboard/cv/pending-count`) et la tuile « CVs à examiner » (`cvsToReview` et `totalCvs`), en vue globale comme en portefeuille conseiller.
   - Rien n'est supprimé ni modifié : le CV garde son statut et réapparaît tel quel si le compte est réactivé.
   - Dans la vue « Comptes désactivés », chaque ligne propose « Réactiver le compte » (conseillers et admins, avec confirmation) ; une fois le compte réactivé, son CV quitte cette vue et revient dans la liste normale.
@@ -613,7 +610,7 @@ Chaque limite spécifique doit rester ≤ `MAX_FILE_SIZE`.
 | `otp-verification.html` | Inscription étudiant / renvoi de code OTP |
 | `account-credentials.html` | Création d'un compte `ADVISOR`/`ADMIN` par un admin (mot de passe temporaire) |
 | `cv-notification.html` (variante statut) | Un conseiller change le statut d'un CV |
-| `cv-notification.html` (variante commentaire) | Un conseiller ajoute un commentaire sur un CV |
+| `cv-notification.html` (variante commentaire) | Plus envoyé depuis V66.1 (décision provisoire, §26) : un retour sur le CV passe par la messagerie et son avis habituel |
 | `conversation-new-message.html` | Messagerie : « Vous avez un nouveau message » (fr/en), à l'étudiant (message de l'équipe, y compris « Envoyer un message ») ou au référent (message de l'étudiant) ; lien direct, jamais le contenu. Remplace `student-reminder.html` (supprimé le 14/11/2026), qui contenait le texte du message |
 | `contract-declaration-invalidated.html` | Un conseiller/admin invalide une déclaration "sous contrat" (`POST /dashboard/applications/{id}/invalidate-contract`) — seul évènement de la section §2 "Suivi sous contrat" à notifier l'étudiant ; la validation (`validate-contract`) n'envoie rien, la déclaration passe juste au vert dans son suivi. Bilingue (`lang` de l'étudiant, comme `advisor-assigned.html`). |
 
@@ -955,6 +952,26 @@ Demande de Jules (« la possibilité de mettre un portfolio pour les étudiants 
 - **Assistant de CV** : inchangé. Son lien « Portfolio » reste dans le PDF du CV ; les deux ne sont pas synchronisés.
 - API : `GET/PUT /me/portfolio` (étudiant ; `{ "url": "…" }`), `PUT /dashboard/students/{id}/portfolio` (équipe, 403 pour un étudiant).
 - **RGPD** : lien dans l'export (`userProfile.portfolioUrl`), effacé à l'anonymisation.
+
+## 26. Retours sur le CV dans la messagerie (V66.1 et V66.2)
+
+Demande validée par le responsable : les retours du conseiller sur le CV passent dans la messagerie conseiller ↔ étudiant (§14), et non plus dans la partie CV.
+
+- **Un retour = un message** de l'équipe dans le fil de l'étudiant, de type `CV_FEEDBACK` (colonne `conversation_messages.kind`, `MESSAGE` pour tous les autres messages). Il s'affiche avec l'étiquette « Retour sur ton CV » (« Retour sur le CV » côté équipe), dans une bulle ambre, lisible en clair et en sombre.
+- **Section visée** (facultative, colonne `cv_section`) : une clé de l'assistant de CV (`identite`, `accroche`, `experiences`, `formations`, `projets`, `competences`, `langues`, `certifications`, `centresInteret`). L'étiquette devient « Retour sur ton CV · Expériences » et l'étudiant a un lien « Voir la section » vers `/student/cv/assistant#cv-section-<clé>`, qui ouvre et montre cette section. Sans section, ou pour un CV déposé en PDF (pas de sections : la section demandée est ignorée), le lien « Voir mon CV » mène à `/student/cv`. Clé inconnue : 400 `cv-feedback-section-invalid`.
+- **Envoi** : depuis la fiche d'un CV (Validation des CVs, Étudiants, Offres), bloc « Retour sur le CV » : choix de la section (CV de l'assistant seulement), texte de 4 000 caractères au plus (limite de la messagerie), bouton « Envoyer dans la messagerie », lien « Ouvrir le fil de l'étudiant ». API inchangée pour les anciennes versions du front : `POST /cv/{cvId}/comments` `{ "contenu": "…", "section": "experiences" | null }`, qui renvoie le message créé.
+- **Droits** : ceux de la messagerie et des anciens retours, inchangés : tout conseiller ou admin, référent ou non ; un étudiant : 403. Compte étudiant désactivé ou anonymisé : 409 `conversation-student-inactive` (le formulaire est remplacé par une explication).
+- **Notification** *(décision provisoire, à confirmer)* : plus d'e-mail immédiat « Nouveau commentaire sur votre CV » (`CVCommentAddedEvent` n'est plus publié ; l'événement et son modèle d'e-mail restent en place pour revenir en arrière). L'avis habituel de la messagerie (« Vous avez un nouveau message », après le délai, un seul par série) suffit : pas de doublon.
+- **Suppression** *(décision provisoire, à confirmer)* : un retour envoyé ne se supprime plus, comme tout message de la messagerie. L'ancienne route `DELETE /cv/comments/{id}` répond 410 `cv-comment-delete-retired` et ne supprime rien.
+- **Page « Mon CV » de l'étudiant et assistant** : plus de liste des retours ; un seul rappel « Les retours de ton conseiller sont dans ta messagerie », avec un lien « Ouvrir ma messagerie ».
+- **Anciens retours** (table `cv_commentaires`, gardée telle quelle, plus alimentée) : repris une fois pour toutes par la migration Java V66.2 (`CvFeedbackTransfer`) :
+  - un message `CV_FEEDBACK` par retour, sans section, dans le fil de l'étudiant (créé s'il n'existe pas), avec l'auteur et la date d'origine ;
+  - auteur supprimé (`advisor_id` null) : message sans auteur, signé « Équipe ITIC » (règle générale : un retour sur le CV dont l'auteur n'existe plus est signé « Équipe ITIC », un autre message « Compte supprimé ») ;
+  - longueur : au plus 3 900 octets UTF-8 par message (la base de production est en SQL_ASCII, où `varchar(4000)` compte des octets) ; un retour plus long est découpé en plusieurs messages numérotés « (1/3) »…, coupés de préférence sur un espace, jamais au milieu d'un caractère (ni d'un emoji composé) ;
+  - aucun e-mail : les messages repris sont marqués comme déjà signalés à l'étudiant ; ils apparaissent « non lus » dans sa messagerie ;
+  - idempotente : chaque retour repris est marqué (`transferred_at`, `transferred_message_id` = premier message) et n'est jamais repris deux fois ; étudiant anonymisé : retour laissé de côté (aucun fil recréé) ;
+  - dans un fil qui avait déjà des messages, les retours repris arrivent après eux (ordre des messages = ordre d'écriture en base), avec leur date d'origine : même comportement que la reprise des demandes d'aide (V64).
+- **RGPD** : export de l'étudiant (`conversation[]`) : chaque message a désormais `label` (« Retour sur ton CV » pour un retour, sinon null) et `cvSection` ; auteur « Équipe ITIC » pour un retour sans auteur. Anonymisation : le fil est supprimé avec tous ses messages, retours compris (inchangé). Les anciennes lignes `cv_commentaires` restent dans l'export (`cv.commentes`) et sont supprimées à l'anonymisation, comme avant.
 
 ## Notes de fiabilité de ce document
 
