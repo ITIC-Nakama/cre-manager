@@ -162,6 +162,14 @@ public class NotificationEmailService {
         sendHtml(to, subject, html);
     }
 
+    /** Lot 15.2 : lien d'accès aux profils complets, envoyé à l'entreprise (valable N jours, réglable). */
+    @Async
+    public void sendCompanySpaceAccessLink(String to, String contactName, String companyName, String accessUrl,
+                                           String expiresOn, String offerTitle) {
+        String html = emailTemplateService.renderCompanySpaceAccessEmail(contactName, companyName, accessUrl, expiresOn, offerTitle);
+        sendHtml(to, "Votre accès aux profils des candidats d'ITIC Paris", html);
+    }
+
     @Async
     public void sendAccountCredentials(String email, String firstName, String lang,
                                         String temporaryPassword, boolean isNewAccount) {

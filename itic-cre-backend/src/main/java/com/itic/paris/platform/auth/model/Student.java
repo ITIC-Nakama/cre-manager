@@ -112,6 +112,14 @@ public class Student extends User {
     @Column(name = "portfolio_url", length = 300)
     private String portfolioUrl;
 
+    /**
+     * Lot 15.2 : trois compétences clés au plus (une par ligne), choisies par l'étudiant. Affichées sur sa carte
+     * anonymisée de l'Espace entreprise quand son CV n'a pas été fait sur la plateforme.
+     */
+    @JsonIgnore
+    @Column(name = "key_skills", length = 130)
+    private String keySkills;
+
     /** Adresse complète : rue, code postal et ville renseignés (sinon bandeau « Complète ton adresse »). */
     public boolean hasCompleteAddress() {
         return addressLine1 != null && !addressLine1.isBlank() && postalCode != null && !postalCode.isBlank()

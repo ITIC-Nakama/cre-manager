@@ -15,6 +15,7 @@ import com.itic.paris.platform.auth.repository.UserRepository;
 import com.itic.paris.platform.company.model.CompanySpaceProgram;
 import com.itic.paris.platform.company.model.CompanySpaceRequest;
 import com.itic.paris.platform.company.model.CompanySpaceSettings;
+import com.itic.paris.platform.company.repository.CompanySpaceCompanyRepository;
 import com.itic.paris.platform.company.repository.CompanySpaceProgramRepository;
 import com.itic.paris.platform.company.repository.CompanySpaceRequestRepository;
 import com.itic.paris.platform.company.repository.CompanySpaceSettingsRepository;
@@ -117,24 +118,27 @@ public class CompanySpaceAdminService {
                                 String address, String phone, String promotionIntro, String warningText,
                                 String notificationEmail, boolean privateAccess, String accessKey,
                                 boolean hideEmptyPrograms, String levelColorBts, String levelColorBachelor,
-                                String levelColorMastere) {
+                                String levelColorMastere, int accessLinkDays) {
     }
 
     public record SettingsForm(String homeTitle, String homeIntro, String contactTitle, String contactText,
                                String address, String phone, String promotionIntro, String warningText,
                                String notificationEmail, Boolean privateAccess,
                                Boolean hideEmptyPrograms, String levelColorBts, String levelColorBachelor,
-                               String levelColorMastere) {
+                               String levelColorMastere, Integer accessLinkDays) {
     }
 
-    public record StudentPreference(boolean visible) {
+    /** keySkills (lot 15.2) : 3 compétences clés au plus, montrées sur la carte anonymisée si le CV vient d'un dépôt. */
+    public record StudentPreference(boolean visible, List<String> keySkills) {
     }
 
     private final CompanySpaceService companySpaceService;
+    private final CompanyAccessService accessService;
     private final CompanySpaceSettingsService settingsService;
     private final CompanySpaceSettingsRepository settingsRepository;
     private final CompanySpaceProgramRepository programRepository;
     private final CompanySpaceRequestRepository requestRepository;
+    private final CompanySpaceCompanyRepository companyRepository;
     private final CompanySpaceStatsRepository statsRepository;
     private final PromotionRepository promotionRepository;
     private final StudentRepository studentRepository;
@@ -414,13 +418,22 @@ public class CompanySpaceAdminService {
                 h != null ? h.getFirstName() + " " + h.getLastName() : null, r.getHandledAt());
     }
 
-    /** Coordonnées des entreprises : effacées un an après la demande (chaque nuit, 3 h 30). */
+    /**
+     * Coordonnées des entreprises (chaque nuit, 3 h 30) : demandes effacées un an après leur envoi ; lot 15.2, fiches
+     * entreprises (avec leurs liens, consultations et offres) effacées après un an sans visite ni nouveau formulaire,
+     * comme l'annonce le formulaire d'accès.
+     */
     @Scheduled(cron = "${app.company-space.purge.cron:0 30 3 * * *}", zone = "Europe/Paris")
     @Transactional
     public void purgeOldRequests() {
-        int deleted = requestRepository.deleteOlderThan(Instant.now().minus(REQUEST_RETENTION));
+        Instant before = Instant.now().minus(REQUEST_RETENTION);
+        int deleted = requestRepository.deleteOlderThan(before);
         if (deleted > 0) {
             log.info("Espace entreprise : {} demande(s) de plus d'un an supprimée(s)", deleted);
+        }
+        int companies = companyRepository.deleteInactiveSince(before);
+        if (companies > 0) {
+            log.info("Espace entreprise : {} fiche(s) entreprise sans visite depuis un an supprimée(s)", companies);
         }
     }
 
@@ -484,6 +497,15 @@ public class CompanySpaceAdminService {
             s.setLevelColorMastere(color(f.levelColorMastere()));
             colors.add("Mastère " + s.getLevelColorMastere());
         }
+        // Lot 15.2 : durée du lien d'accès envoyé aux entreprises (les liens déjà envoyés gardent leur date).
+        if (f.accessLinkDays() != null && f.accessLinkDays() != s.getAccessLinkDays()) {
+            if (f.accessLinkDays() < 1 || f.accessLinkDays() > 365) {
+                throw new AppException(HttpStatus.BAD_REQUEST, MessageKey.COMPANY_SPACE_ACCESS_DAYS_INVALID);
+            }
+            audit("Espace entreprise : durée du lien d'accès des entreprises " + s.getAccessLinkDays() + " → "
+                    + f.accessLinkDays() + " jours", null);
+            s.setAccessLinkDays(f.accessLinkDays());
+        }
         if (!colors.isEmpty()) {
             audit("Espace entreprise : couleurs des niveaux modifiées (" + String.join(", ", colors) + ")", null);
         }
@@ -508,7 +530,7 @@ public class CompanySpaceAdminService {
         return new AdminSettings(s.getHomeTitle(), s.getHomeIntro(), s.getContactTitle(), s.getContactText(), s.getAddress(),
                 s.getPhone(), s.getPromotionIntro(), s.getWarningText(), s.getNotificationEmail(), s.isPrivateAccess(),
                 s.getAccessKey(), s.isHideEmptyPrograms(), s.getLevelColorBts(), s.getLevelColorBachelor(),
-                s.getLevelColorMastere());
+                s.getLevelColorMastere(), s.getAccessLinkDays());
     }
 
     /** Couleur #rrggbb, en minuscules ; autre chose : 400 company-space-color-invalid. */
@@ -524,15 +546,32 @@ public class CompanySpaceAdminService {
 
     @Transactional(readOnly = true)
     public StudentPreference preference(UUID studentId) {
-        return new StudentPreference(student(studentId).isCompanySpaceVisible());
+        Student s = student(studentId);
+        return new StudentPreference(s.isCompanySpaceVisible(), CompanySpaceService.splitSkills(s.getKeySkills()));
     }
 
+    /** visible null : inchangé ; keySkills null : inchangées (liste vide : effacées). */
     @Transactional
-    public StudentPreference updatePreference(UUID studentId, boolean visible) {
+    public StudentPreference updatePreference(UUID studentId, Boolean visible, List<String> keySkills) {
         Student s = student(studentId);
-        s.setCompanySpaceVisible(visible);
+        if (visible != null) {
+            s.setCompanySpaceVisible(visible);
+        }
+        if (keySkills != null) {
+            s.setKeySkills(keySkills(keySkills));
+        }
         studentRepository.save(s);
-        return new StudentPreference(visible);
+        return new StudentPreference(s.isCompanySpaceVisible(), CompanySpaceService.splitSkills(s.getKeySkills()));
+    }
+
+    /** 3 au plus, 40 caractères chacune, sans retour à la ligne ; vides ignorées ; doublons retirés. */
+    static String keySkills(List<String> skills) {
+        List<String> clean = skills.stream().filter(java.util.Objects::nonNull)
+                .map(v -> v.replaceAll("\\s+", " ").trim()).filter(v -> !v.isEmpty()).distinct().toList();
+        if (clean.size() > 3 || clean.stream().anyMatch(v -> v.length() > CompanySpaceService.KEY_SKILL_MAX)) {
+            throw new AppException(HttpStatus.BAD_REQUEST, MessageKey.COMPANY_SPACE_KEY_SKILLS_INVALID);
+        }
+        return clean.isEmpty() ? null : String.join("\n", clean);
     }
 
     /** Export RGPD : choix d'apparition et demandes d'entreprises reçues pour cet étudiant (sans les coordonnées des entreprises). */
@@ -548,6 +587,7 @@ public class CompanySpaceAdminService {
         return GdprDataExportDto.CompanySpaceData.builder()
                 .visible(student.isCompanySpaceVisible())
                 .requests(requests)
+                .consultations(accessService.exportFor(student))
                 .build();
     }
 
@@ -555,7 +595,9 @@ public class CompanySpaceAdminService {
     @Transactional
     public void deleteAllFor(Student student) {
         student.setCompanySpaceVisible(false);
+        student.setKeySkills(null);
         requestRepository.deleteByStudentId(student.getId());
+        accessService.deleteViewsOf(student);
     }
 
     private Student student(UUID id) {

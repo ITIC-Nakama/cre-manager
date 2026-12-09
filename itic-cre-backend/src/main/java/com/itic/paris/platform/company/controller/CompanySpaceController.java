@@ -34,6 +34,9 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import com.itic.paris.platform.company.service.CompanyAccessService;
+import com.itic.paris.platform.company.service.CompanyAccessService.AdminCompany;
+import com.itic.paris.platform.company.service.CompanyAccessService.AdminView;
 
 /** Back-office de l'Espace entreprise (équipe) et choix de l'étudiant « Apparaître dans l'Espace entreprise ». */
 @RestController
@@ -46,11 +49,13 @@ public class CompanySpaceController {
     private final CompanySpaceAdminService adminService;
     private final CompanySpaceService companySpaceService;
     private final CompanySpaceFeature feature;
+    private final CompanyAccessService accessService;
 
     public record HandledRequest(boolean handled) {
     }
 
-    public record PreferenceRequest(boolean visible) {
+    /** visible ou keySkills absents (null) : inchangés. */
+    public record PreferenceRequest(Boolean visible, List<String> keySkills) {
     }
 
     @GetMapping("/company-space/programs")
@@ -163,6 +168,32 @@ public class CompanySpaceController {
         return ResponseEntity.ok(adminService.regenerateKey());
     }
 
+    // ─── Lot 15.2 : entreprises qui ont demandé un accès aux profils ──────────────────
+
+    @GetMapping("/company-space/companies")
+    @PreAuthorize(STAFF)
+    @Operation(summary = "Entreprises : contact, SIRET, effectif, NAF, IDCC, dernière visite, accès, consultations, offres")
+    public ResponseEntity<List<AdminCompany>> companies() {
+        feature.requireBackOfficeAccess();
+        return ResponseEntity.ok(accessService.companies());
+    }
+
+    @GetMapping("/company-space/companies/{id}/views")
+    @PreAuthorize(STAFF)
+    @Operation(summary = "Consultations d'une entreprise : profils complets et CV ouverts, avec la date")
+    public ResponseEntity<List<AdminView>> companyViews(@PathVariable UUID id) {
+        feature.requireBackOfficeAccess();
+        return ResponseEntity.ok(accessService.views(id));
+    }
+
+    @PostMapping("/company-space/companies/{id}/revoke")
+    @PreAuthorize(STAFF)
+    @Operation(summary = "Retirer l'accès d'une entreprise : ses liens et son navigateur ne marchent plus (journal d'audit)")
+    public ResponseEntity<Map<String, Integer>> revoke(@PathVariable UUID id) {
+        feature.requireBackOfficeAccess();
+        return ResponseEntity.ok(Map.of("revoked", accessService.revoke(id)));
+    }
+
     @GetMapping("/me/company-space")
     @PreAuthorize("hasRole('STUDENT')")
     @Operation(summary = "Mon choix : apparaître dans l'Espace entreprise")
@@ -174,6 +205,6 @@ public class CompanySpaceController {
     @PreAuthorize("hasRole('STUDENT')")
     @Operation(summary = "Modifier mon choix : apparaître dans l'Espace entreprise")
     public ResponseEntity<StudentPreference> updateMyPreference(@RequestBody PreferenceRequest body) {
-        return ResponseEntity.ok(adminService.updatePreference(SecurityContextHelper.currentUserId(), body.visible()));
+        return ResponseEntity.ok(adminService.updatePreference(SecurityContextHelper.currentUserId(), body.visible(), body.keySkills()));
     }
 }

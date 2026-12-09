@@ -20,6 +20,7 @@ public class CompanySpaceSettings {
     public static final String DEFAULT_COLOR_BTS = "#06b6d4";
     public static final String DEFAULT_COLOR_BACHELOR = "#3b82f6";
     public static final String DEFAULT_COLOR_MASTERE = "#8b5cf6";
+    public static final int DEFAULT_ACCESS_LINK_DAYS = 30;
 
     @Id
     private Integer id = SINGLETON_ID;
@@ -89,6 +90,10 @@ public class CompanySpaceSettings {
 
     @Column(name = "level_color_mastere", nullable = false, length = 7)
     private String levelColorMastere = DEFAULT_COLOR_MASTERE;
+
+    /** Lot 15.2 : durée de validité (jours) du lien d'accès envoyé par e-mail aux entreprises. */
+    @Column(name = "access_link_days", nullable = false)
+    private int accessLinkDays = DEFAULT_ACCESS_LINK_DAYS;
 
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;

@@ -69,6 +69,12 @@ public class CompanySpaceRequest {
     @Column(name = "handled_at")
     private Instant handledAt;
 
+    /** Lot 15.2 : fiche de l'entreprise quand la demande vient d'un accès aux profils (sinon null). */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "company_id")
+    @OnDelete(action = OnDeleteAction.SET_NULL)
+    private CompanySpaceCompany companyAccount;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "handled_by_id")
     @OnDelete(action = OnDeleteAction.SET_NULL)
