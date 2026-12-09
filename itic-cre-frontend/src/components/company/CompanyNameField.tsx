@@ -1,0 +1,89 @@
+import { useEffect, useState } from 'react';
+import { Building2, Loader2 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { fieldClass } from '../basics/fieldStyles';
+import { searchCompanies, type CompanyMatch } from '../../api-s/requests/CompanySpaceRequest';
+
+/**
+ * Lot 15.2 : nom de l'entreprise avec autocomplétion (API publique « Recherche d'entreprises », appelée par le serveur).
+ * Choisir une suggestion remplit SIRET, effectif, code NAF et IDCC. Rien trouvé ou API absente : la saisie reste libre,
+ * le formulaire ne bloque jamais.
+ */
+export default function CompanyNameField({ value, onChange, onPick, id }: {
+    value: string;
+    onChange: (name: string) => void;
+    onPick: (match: CompanyMatch) => void;
+    id?: string;
+}) {
+    const { t } = useTranslation();
+    // Suggestions rattachées à la saisie qui les a demandées : une réponse en retard ne s'affiche pas sous un autre nom.
+    const [result, setResult] = useState<{ q: string; list: CompanyMatch[] }>({ q: '', list: [] });
+    const [open, setOpen] = useState(false);
+    const [loading, setLoading] = useState(false);
+    const [active, setActive] = useState(-1);
+    /** Nom choisi dans la liste : pas de nouvelle recherche tant qu'il n'est pas modifié. */
+    const [picked, setPicked] = useState<string | null>(null);
+
+    const query = value.trim();
+    const searchable = query.length >= 3 && query !== picked;
+    const matches = searchable && result.q === query ? result.list : [];
+
+    useEffect(() => {
+        if (!searchable) return;
+        let cancelled = false;
+        const timer = setTimeout(() => {
+            setLoading(true);
+            searchCompanies(query)
+                .then((list) => { if (!cancelled) { setResult({ q: query, list }); setOpen(true); setActive(-1); } })
+                .catch(() => { if (!cancelled) setResult({ q: query, list: [] }); })
+                .finally(() => { if (!cancelled) setLoading(false); });
+        }, 350);
+        return () => { cancelled = true; clearTimeout(timer); };
+    }, [query, searchable]);
+
+    const pick = (m: CompanyMatch) => {
+        setPicked(m.name);
+        onChange(m.name);
+        onPick(m);
+        setOpen(false);
+    };
+
+    const listId = `${id ?? 'company'}-suggestions`;
+    return (
+        <div className="relative">
+            <div className="relative group">
+                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-[#3f74ff] pointer-events-none">
+                    {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Building2 className="h-4 w-4" />}
+                </span>
+                <input id={id} className={fieldClass(false)} value={value} maxLength={150} autoComplete="organization" required
+                    role="combobox" aria-expanded={open && matches.length > 0} aria-controls={listId} aria-autocomplete="list"
+                    onChange={(e) => { setPicked(null); onChange(e.target.value); }}
+                    onBlur={() => setTimeout(() => setOpen(false), 150)}
+                    onKeyDown={(e) => {
+                        if (!open || matches.length === 0) return;
+                        if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => Math.min(a + 1, matches.length - 1)); }
+                        if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)); }
+                        if (e.key === 'Enter' && active >= 0) { e.preventDefault(); pick(matches[active]); }
+                        if (e.key === 'Escape') setOpen(false);
+                    }} />
+            </div>
+            {open && matches.length > 0 && (
+                <ul id={listId} role="listbox" className="absolute z-10 mt-1 w-full max-h-64 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#15171f] shadow-xl">
+                    {matches.map((m, i) => (
+                        <li key={`${m.siret ?? m.name}-${i}`} role="option" aria-selected={i === active}
+                            onMouseDown={(e) => { e.preventDefault(); pick(m); }}
+                            className={`px-4 py-2.5 cursor-pointer text-sm ${i === active ? 'bg-[#3f74ff]/10' : 'hover:bg-slate-50 dark:hover:bg-slate-800'}`}>
+                            <span className="block font-semibold text-slate-800 dark:text-white">{m.name}</span>
+                            <span className="block text-xs text-slate-500 dark:text-[#9aa0a6]">
+                                {[m.city, m.siret ? `SIRET ${m.siret}` : null, m.headcount].filter(Boolean).join(' · ')}
+                            </span>
+                        </li>
+                    ))}
+                </ul>
+            )}
+            {value.trim().length >= 3 && !loading && open === false && matches.length === 0 && picked === null && (
+                <span className="sr-only">{t('company.access.no_match', 'Aucune entreprise trouvée : saisie libre.')}</span>
+            )}
+        </div>
+    );
+}

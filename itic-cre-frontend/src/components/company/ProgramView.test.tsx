@@ -1,13 +1,15 @@
 /**
- * Espace entreprise : cartes d'une formation (seulement prénom, nom, formation, promotion, rythme, disponibilité),
- * « Ce profil m'intéresse » (demande envoyée avec le profil, champ piège vide) et CV par lien signé, avec la clé du lien privé.
+ * Lot 15.2 (Espace entreprise v2) : cartes anonymisées pour tous ; « Voir le profil complet » ouvre le formulaire à deux
+ * choix sans accès, le profil complet (nom, CV, portfolio) avec un accès ; préremplissage de « Ce profil m'intéresse » ;
+ * autocomplétion « Recherche d'entreprises » qui ne bloque jamais. Données fictives.
  */
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import ProgramView from './ProgramView';
 import { rememberCompanySpaceKey } from '../../api-s/requests/CompanySpaceRequest';
-import type { CompanyProgramPage } from '../../api-s/requests/CompanySpaceRequest';
+import type { CompanyAccess, CompanyFullProfile, CompanyProgramPage } from '../../api-s/requests/CompanySpaceRequest';
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn(), patch: vi.fn() }));
 vi.mock('../../api-s/AxiosApiClient', () => ({ apiClient: api, registerForceLogoutHandler: () => {}, resetSessionState: () => {} }));
@@ -16,15 +18,43 @@ const texts = { homeTitle: 'Espace Entreprise', homeIntro: null, contactTitle: '
     address: null, phone: '01 43 73 20 40', warningText: '⚠️ Les profils sont soumis à une mise en place de contrat avec notre école exclusivement.' };
 const page: CompanyProgramPage = {
     texts, slug: 'bach-rh', level: 'BACHELOR', domain: 'Ressources humaines', label: 'RH', displayName: 'Bachelor RH',
-    intro: 'Vous pouvez retrouver ici l’ensemble des CV de nos étudiants en Bachelor RH.', linksExpireAt: new Date().toISOString(),
-    candidates: [{ id: 's1', firstName: 'Lina', lastName: 'Martin', formation: 'Bachelor RH', promotion: 'Bachelor RH 2026-2027',
-        rhythm: '2 jours école / 3 jours entreprise', availability: 'Septembre 2026', cvToken: 'jeton.signe' }],
+    intro: 'Vous pouvez retrouver ici l’ensemble des CV de nos étudiants en Bachelor RH.',
+    candidates: [{ id: 's1', initials: 'L. M.', formation: 'Bachelor RH', rhythm: '2 jours école / 3 jours entreprise',
+        availability: 'Septembre 2026', zone: 'Paris (75)', skills: ['Paie', 'SIRH', 'Recrutement'] }],
 };
+const directory = { texts, levelColors: {}, levels: [{ level: 'BACHELOR', domains: [{ domain: 'Ressources humaines', programs: [
+    { slug: 'bach-rh', label: 'RH', displayName: 'Bachelor RH', cvCount: 1 },
+    { slug: 'bach-com', label: 'Communication', displayName: 'Bachelor Communication', cvCount: 2 },
+] }] }] };
+const noAccess: CompanyAccess = { active: false, companyName: null, contactName: null, email: null, phone: null, expiresAt: null };
+const access: CompanyAccess = { active: true, companyName: 'Acme Fictive', contactName: 'Paul Durand', email: 'paul@acme-fictive.test',
+    phone: '0102030405', expiresAt: '2027-01-30T10:00:00Z' };
+const profile: CompanyFullProfile = { id: 's1', firstName: 'Lina', lastName: 'Martin', formation: 'Bachelor RH', promotion: 'Bachelor RH 2026-2027',
+    rhythm: '2 jours école / 3 jours entreprise', availability: 'Septembre 2026', zone: 'Paris (75)', skills: ['Paie'],
+    cvToken: 'jeton.signe', portfolioUrl: null, linkExpiresAt: new Date().toISOString() };
 
-function renderView(p: CompanyProgramPage = page) {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    return render(<QueryClientProvider client={client}><ProgramView page={p} /></QueryClientProvider>);
+type Routes = Record<string, unknown>;
+/** Réponses de l'API selon l'adresse (le reste : 404). */
+function serve(routes: Routes) {
+    api.get.mockImplementation((url: string) => {
+        for (const [prefix, body] of Object.entries(routes)) {
+            if (url.startsWith(prefix)) {
+                if (body instanceof Error) return Promise.reject(body);
+                return Promise.resolve({ data: { data: body } });
+            }
+        }
+        return Promise.reject(Object.assign(new Error('404'), { response: { status: 404 } }));
+    });
 }
+
+function renderView(p: CompanyProgramPage = page, preview = false) {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    return render(<MemoryRouter><QueryClientProvider client={client}><ProgramView page={p} preview={preview} /></QueryClientProvider></MemoryRouter>);
+}
+
+/** Laisse la requête « accès » se résoudre avant d'agir. */
+const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+const fill = (label: RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
 beforeEach(() => {
     sessionStorage.clear();
@@ -32,67 +62,188 @@ beforeEach(() => {
     api.post.mockReset();
 });
 
-describe('Espace entreprise : page d’une formation', () => {
-    it('lot 14 : « Voir le portfolio » seulement si l’étudiant en a donné un, nouvel onglet sans transmettre la page', () => {
-        const { unmount } = renderView();
-        expect(screen.queryByTestId('portfolio-link')).toBeNull();
-        unmount();
-        renderView({ ...page, candidates: [{ ...page.candidates[0], portfolioUrl: 'https://www.behance.net/lina' }] });
-        const link = screen.getByRole('link', { name: /Voir le portfolio/ }) as HTMLAnchorElement;
-        expect(link.href).toBe('https://www.behance.net/lina');
-        expect(link.target).toBe('_blank');
-        expect(link.rel.split(' ')).toEqual(expect.arrayContaining(['noopener', 'noreferrer', 'nofollow']));
-    });
-
-    it('lot 14 : un lien hors règles (javascript:) n’est jamais mis dans la page', () => {
-        renderView({ ...page, candidates: [{ ...page.candidates[0], portfolioUrl: 'javascript:alert(1)' }] });
-        expect(screen.queryByTestId('portfolio-link')).toBeNull();
-    });
-
-    it('carte : les six informations et deux boutons, avertissement affiché ; aucune formation vide sans message', () => {
-        const { container, unmount } = renderView();
-        expect(screen.getByText('Lina Martin')).toBeTruthy();
-        for (const text of ['Bachelor RH 2026-2027', '2 jours école / 3 jours entreprise', 'Septembre 2026']) {
-            expect(screen.getByText(text)).toBeTruthy();
+describe('Lot 15.2 : cartes anonymisées', () => {
+    it('carte : initiales, formation, rythme, début, zone et 3 compétences ; ni nom, ni CV, ni portfolio', async () => {
+        serve({ '/public/entreprise/acces/moi': noAccess });
+        const { container } = renderView();
+        const card = screen.getByTestId('candidate-card');
+        expect(within(card).getByText('Profil L. M.')).toBeTruthy();
+        for (const text of ['Bachelor RH', '2 jours école / 3 jours entreprise', 'Septembre 2026', 'Paris (75)', 'Paie', 'SIRH', 'Recrutement']) {
+            expect(within(card).getByText(text)).toBeTruthy();
         }
+        expect(screen.queryByRole('button', { name: /Voir le CV/ })).toBeNull();
+        expect(screen.queryByTestId('portfolio-link')).toBeNull();
+        expect(screen.getByRole('button', { name: /Voir le profil complet/ })).toBeTruthy();
         expect(screen.getByText(/mise en place de contrat avec notre école exclusivement/)).toBeTruthy();
-        expect(screen.getByRole('button', { name: /Voir le CV/ })).toBeTruthy();
-        expect(screen.getByRole('button', { name: /Ce profil m’intéresse/ })).toBeTruthy();
-        expect(container.textContent).not.toMatch(/@|06 /);
-        unmount();
+        expect(container.textContent).not.toMatch(/Lina|Martin|@/);
+    });
 
+    it('aperçu du back-office : bouton désactivé, aucun appel à l’accès', () => {
+        renderView(page, true);
+        expect((screen.getByRole('button', { name: /Voir le profil complet/ }) as HTMLButtonElement).disabled).toBe(true);
+        expect(api.get).not.toHaveBeenCalled();
+    });
+
+    it('formation vide : message', () => {
+        serve({ '/public/entreprise/acces/moi': noAccess });
         renderView({ ...page, candidates: [] });
         expect(screen.getByText('Aucun CV disponible pour le moment')).toBeTruthy();
     });
+});
 
-    it('« Ce profil m’intéresse » : envoi seulement une fois les champs remplis, avec le profil, la formation et le champ piège vide', async () => {
+describe('Lot 15.2 : sans accès, formulaire à deux choix', () => {
+    it('« Je veux juste voir les profils » : case d’usage obligatoire, envoi des coordonnées, champ piège vide', async () => {
+        serve({ '/public/entreprise/acces/moi': noAccess, '/public/entreprise/annuaire': directory, '/public/entreprise/recherche-entreprises': [] });
         api.post.mockResolvedValue({ data: {} });
         renderView();
-        fireEvent.click(screen.getByRole('button', { name: /Ce profil m’intéresse/ }));
-        const submit = screen.getByRole('button', { name: 'Envoyer ma demande' }) as HTMLButtonElement;
+        await waitFor(() => expect(api.get).toHaveBeenCalledWith('/public/entreprise/acces/moi', { params: {} }));
+        fireEvent.click(screen.getByRole('button', { name: /Voir le profil complet/ }));
+        const dialog = screen.getByRole('dialog', { name: 'Voir les profils complets' });
+        fireEvent.click(within(dialog).getByRole('button', { name: /Je veux juste voir les profils/ }));
+        expect(within(dialog).getByRole('link', { name: 'Politique de confidentialité' }).getAttribute('href')).toBe('/privacy');
+        fill(/^Entreprise/, 'Acme Fictive');
+        fill(/^Nom/, 'Paul Durand');
+        fill(/E-mail professionnel/, 'paul@acme-fictive.test');
+        const submit = screen.getByRole('button', { name: 'Recevoir mon lien d’accès' }) as HTMLButtonElement;
         expect(submit.disabled).toBe(true);
-        const dialog = screen.getByRole('dialog');
-        const inputs = dialog.querySelectorAll('input:not([tabindex="-1"])');
-        fireEvent.change(inputs[0], { target: { value: 'Acme RH' } });
-        fireEvent.change(inputs[1], { target: { value: 'Paul Durand' } });
-        fireEvent.change(inputs[2], { target: { value: 'paul@acme.fr' } });
+        fireEvent.click(screen.getByTestId('terms'));
         expect(submit.disabled).toBe(false);
         await act(async () => { fireEvent.click(submit); });
-        expect(api.post).toHaveBeenCalledWith('/public/entreprise/demandes', expect.objectContaining({
-            slug: 'bach-rh', candidateId: 's1', company: 'Acme RH', contactName: 'Paul Durand', email: 'paul@acme.fr', website: '',
-            message: expect.stringContaining('Lina Martin'),
+        expect(api.post).toHaveBeenCalledWith('/public/entreprise/acces', expect.objectContaining({
+            choice: 'PROFILES', company: 'Acme Fictive', contactName: 'Paul Durand', email: 'paul@acme-fictive.test',
+            termsAccepted: true, website: '',
         }), { params: {} });
-        expect(screen.getByText('Merci, votre demande est envoyée')).toBeTruthy();
+        expect(api.post.mock.calls[0][1]).not.toHaveProperty('offerTitle');
+        expect(screen.getByTestId('access-sent').textContent).toContain('paul@acme-fictive.test');
     });
 
-    it('lien privé : la clé reçue dans l’adresse accompagne l’ouverture du CV et la demande', async () => {
+    it('« J’ai un poste à pourvoir » : intitulé, formation visée (celle de la page), date à venir et lieu obligatoires', async () => {
+        serve({ '/public/entreprise/acces/moi': noAccess, '/public/entreprise/annuaire': directory, '/public/entreprise/recherche-entreprises': [] });
+        api.post.mockResolvedValue({ data: {} });
+        renderView();
+        await settle();
+        fireEvent.click(screen.getByRole('button', { name: /Voir le profil complet/ }));
+        fireEvent.click(screen.getByRole('button', { name: /J’ai un poste à pourvoir/ }));
+        fill(/^Entreprise/, 'Acme Fictive');
+        fill(/^Nom/, 'Paul Durand');
+        fill(/E-mail professionnel/, 'paul@acme-fictive.test');
+        fireEvent.click(screen.getByTestId('terms'));
+        const submit = screen.getByRole('button', { name: 'Recevoir mon lien d’accès' }) as HTMLButtonElement;
+        expect(submit.disabled).toBe(true);
+        await screen.findByRole('option', { name: 'Bachelor Communication' });
+        expect((screen.getByLabelText(/Formation visée/) as HTMLSelectElement).value).toBe('bach-rh');
+        fill(/Intitulé du poste/, 'Alternant(e) RH');
+        fill(/^Lieu/, 'Paris 11e');
+        fill(/Date de démarrage/, '2020-01-01');
+        expect(submit.disabled).toBe(true);
+        fill(/Date de démarrage/, '2099-09-01');
+        expect(submit.disabled).toBe(false);
+        await act(async () => { fireEvent.click(submit); });
+        expect(api.post).toHaveBeenCalledWith('/public/entreprise/acces', expect.objectContaining({
+            choice: 'OFFER', offerTitle: 'Alternant(e) RH', offerProgramSlug: 'bach-rh', offerStartDate: '2099-09-01', offerLocation: 'Paris 11e',
+        }), { params: {} });
+        expect(screen.getByText(/l’équipe du Pôle Entreprises la relit avant toute publication/)).toBeTruthy();
+    });
+
+    it('autocomplétion : la suggestion remplit SIRET, effectif, NAF et IDCC ; API absente : saisie libre, jamais bloquée', async () => {
+        serve({ '/public/entreprise/acces/moi': noAccess, '/public/entreprise/annuaire': directory,
+            '/public/entreprise/recherche-entreprises': [{ name: 'ACME FICTIVE', siret: '12345678900012', city: 'PARIS',
+                headcount: '20 à 49 salariés', nafCode: '70.22Z', idcc: '1486' }] });
+        api.post.mockResolvedValue({ data: {} });
+        renderView();
+        await settle();
+        fireEvent.click(screen.getByRole('button', { name: /Voir le profil complet/ }));
+        fireEvent.click(screen.getByRole('button', { name: /Je veux juste voir les profils/ }));
+        fill(/^Entreprise/, 'acme fic');
+        const option = await screen.findByRole('option', { name: /ACME FICTIVE/ }, { timeout: 2000 });
+        fireEvent.mouseDown(option);
+        expect((screen.getByLabelText(/^Entreprise/) as HTMLInputElement).value).toBe('ACME FICTIVE');
+        expect((screen.getByLabelText(/SIRET/) as HTMLInputElement).value).toBe('12345678900012');
+        expect(screen.getByTestId('company-found').textContent).toContain('20 à 49 salariés');
+        fill(/^Nom/, 'Paul Durand');
+        fill(/E-mail professionnel/, 'paul@acme-fictive.test');
+        fireEvent.click(screen.getByTestId('terms'));
+        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Recevoir mon lien d’accès' })); });
+        expect(api.post).toHaveBeenCalledWith('/public/entreprise/acces', expect.objectContaining({
+            company: 'ACME FICTIVE', siret: '12345678900012', headcount: '20 à 49 salariés', nafCode: '70.22Z', idcc: '1486',
+        }), { params: {} });
+    });
+
+    it('API « Recherche d’entreprises » en panne : aucune suggestion, le formulaire part en saisie manuelle', async () => {
+        serve({ '/public/entreprise/acces/moi': noAccess, '/public/entreprise/annuaire': directory,
+            '/public/entreprise/recherche-entreprises': new Error('réseau') });
+        api.post.mockResolvedValue({ data: {} });
+        renderView();
+        await settle();
+        fireEvent.click(screen.getByRole('button', { name: /Voir le profil complet/ }));
+        fireEvent.click(screen.getByRole('button', { name: /Je veux juste voir les profils/ }));
+        fill(/^Entreprise/, 'Petite Boîte Fictive');
+        await waitFor(() => expect(api.get).toHaveBeenCalledWith('/public/entreprise/recherche-entreprises', expect.anything()), { timeout: 2000 });
+        expect(screen.queryByRole('listbox')).toBeNull();
+        fill(/SIRET/, '1234');
+        fill(/^Nom/, 'Eva');
+        fill(/E-mail professionnel/, 'eva@boite-fictive.test');
+        fireEvent.click(screen.getByTestId('terms'));
+        const submit = screen.getByRole('button', { name: 'Recevoir mon lien d’accès' }) as HTMLButtonElement;
+        expect(submit.disabled).toBe(true);
+        fill(/SIRET/, '');
+        expect(submit.disabled).toBe(false);
+        await act(async () => { fireEvent.click(submit); });
+        expect(api.post).toHaveBeenCalledWith('/public/entreprise/acces', expect.objectContaining({ company: 'Petite Boîte Fictive' }), { params: {} });
+    });
+});
+
+describe('Lot 15.2 : avec un accès, profil complet', () => {
+    it('profil complet : nom, promotion, « Voir le CV » (avec la clé du lien privé) ; « Ce profil m’intéresse » prérempli', async () => {
         rememberCompanySpaceKey('cle-privee');
-        api.get.mockResolvedValue({ data: new Blob(['%PDF']), headers: { 'content-type': 'application/pdf' } });
+        serve({ '/public/entreprise/acces/moi': access, '/public/entreprise/profils/s1': profile });
+        renderView();
+        await waitFor(() => expect(api.get).toHaveBeenCalledWith('/public/entreprise/acces/moi', { params: { cle: 'cle-privee' } }));
+        await settle();
+        fireEvent.click(screen.getByRole('button', { name: /Voir le profil complet/ }));
+        const dialog = await screen.findByRole('dialog', { name: 'Lina Martin' });
+        expect(api.get).toHaveBeenCalledWith('/public/entreprise/profils/s1', { params: { formation: 'bach-rh', cle: 'cle-privee' } });
+        expect(within(dialog).getByText('Bachelor RH 2026-2027')).toBeTruthy();
+        expect(within(dialog).queryByTestId('portfolio-link')).toBeNull();
+
+        api.get.mockResolvedValueOnce({ data: new Blob(['%PDF']), headers: { 'content-type': 'application/pdf' } });
         globalThis.URL.createObjectURL = vi.fn(() => 'blob:cv');
         globalThis.URL.revokeObjectURL = vi.fn();
-        renderView();
-        await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Voir le CV/ })); });
+        await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: /Voir le CV/ })); });
         expect(api.get).toHaveBeenCalledWith('/public/entreprise/cv/jeton.signe?cle=cle-privee', { responseType: 'blob' });
-        expect(api.get).toHaveBeenCalledTimes(1);
+
+        fireEvent.click(within(dialog).getByRole('button', { name: /Ce profil m’intéresse/ }));
+        const request = screen.getByRole('dialog', { name: 'Ce profil m’intéresse' });
+        const inputs = request.querySelectorAll('input:not([tabindex="-1"])');
+        expect(Array.from(inputs).map((i) => (i as HTMLInputElement).value)).toEqual(['Acme Fictive', 'Paul Durand', 'paul@acme-fictive.test', '0102030405']);
+        expect((request.querySelector('textarea') as HTMLTextAreaElement).value).toContain('Lina Martin');
+    });
+
+    it('lot 14 : « Voir le portfolio » seulement si l’étudiant en a donné un, nouvel onglet sans transmettre la page ; jamais javascript:', async () => {
+        serve({ '/public/entreprise/acces/moi': access, '/public/entreprise/profils/s1': { ...profile, portfolioUrl: 'https://www.behance.net/lina' } });
+        const { unmount } = renderView();
+        await settle();
+        fireEvent.click(screen.getByRole('button', { name: /Voir le profil complet/ }));
+        const link = await screen.findByRole('link', { name: /Voir le portfolio/ }) as HTMLAnchorElement;
+        expect(link.href).toBe('https://www.behance.net/lina');
+        expect(link.target).toBe('_blank');
+        expect(link.rel.split(' ')).toEqual(expect.arrayContaining(['noopener', 'noreferrer', 'nofollow']));
+        unmount();
+
+        serve({ '/public/entreprise/acces/moi': access, '/public/entreprise/profils/s1': { ...profile, portfolioUrl: 'javascript:alert(1)' } });
+        renderView();
+        await settle();
+        fireEvent.click(screen.getByRole('button', { name: /Voir le profil complet/ }));
+        await screen.findByRole('dialog', { name: 'Lina Martin' });
+        expect(screen.queryByTestId('portfolio-link')).toBeNull();
+    });
+
+    it('accès retiré entre-temps (403) : le formulaire d’accès s’ouvre', async () => {
+        serve({ '/public/entreprise/acces/moi': access, '/public/entreprise/annuaire': directory,
+            '/public/entreprise/profils/s1': Object.assign(new Error('403'), { response: { status: 403 } }) });
+        renderView();
+        await settle();
+        fireEvent.click(screen.getByRole('button', { name: /Voir le profil complet/ }));
+        expect(await screen.findByRole('dialog', { name: 'Voir les profils complets' })).toBeTruthy();
     });
 });

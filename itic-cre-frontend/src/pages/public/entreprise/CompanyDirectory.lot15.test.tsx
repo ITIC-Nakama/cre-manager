@@ -74,7 +74,7 @@ const settings: CompanySpaceSettings = {
     homeTitle: 'Espace Entreprise', homeIntro: null, contactTitle: 'Contact', contactText: null, address: null, phone: null,
     promotionIntro: 'Les CV de nos étudiants en {formation}.', warningText: null, notificationEmail: null,
     privateAccess: false, accessKey: 'cle-fictive', hideEmptyPrograms: true,
-    levelColorBts: '#06b6d4', levelColorBachelor: '#3b82f6', levelColorMastere: '#8b5cf6',
+    levelColorBts: '#06b6d4', levelColorBachelor: '#3b82f6', levelColorMastere: '#8b5cf6', accessLinkDays: 30,
 };
 
 describe('Back-office : réglages « Annuaire »', () => {

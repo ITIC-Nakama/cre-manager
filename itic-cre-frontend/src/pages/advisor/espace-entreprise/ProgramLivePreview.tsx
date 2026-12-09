@@ -6,10 +6,10 @@ import { fetchCompanySpaceSettings, type CompanyProgramPage } from '../../../api
 import { SETTINGS_KEY } from './queryKeys';
 import { displayName, type Level } from './programFormHelpers';
 
-/** Deux étudiants fictifs : l'aperçu ne montre jamais de vraies données. */
+/** Deux étudiants fictifs, anonymisés comme sur la vraie page (lot 15.2) : jamais de vraies données. */
 const FAKE_STUDENTS = [
-    { id: 'apercu-1', firstName: 'Camille', lastName: 'EXEMPLE' },
-    { id: 'apercu-2', firstName: 'Yanis', lastName: 'MODÈLE' },
+    { id: 'apercu-1', initials: 'C. E.', zone: 'Paris (75)', skills: ['Compétence 1', 'Compétence 2', 'Compétence 3'] },
+    { id: 'apercu-2', initials: 'Y. M.', zone: 'Seine-Saint-Denis (93)', skills: ['Compétence 1', 'Compétence 2'] },
 ];
 
 /**
@@ -30,10 +30,8 @@ export default function ProgramLivePreview({ level, domain, label, rhythm, avail
         slug: 'apercu', level, domain: domain || t('company_admin.preview.no_domain', 'Domaine'), label, displayName: name,
         intro: (settings?.promotionIntro ?? 'Vous pouvez retrouver ici l’ensemble des CV de nos étudiants en {formation}.').replace('{formation}', name),
         candidates: FAKE_STUDENTS.map((s) => ({
-            ...s, formation: name, promotion: t('company_admin.preview.promotion', 'Promotion 2025-2027'),
-            rhythm: rhythm.trim() || null, availability: availability.trim() || null, cvToken: '',
+            ...s, formation: name, rhythm: rhythm.trim() || null, availability: availability.trim() || null,
         })),
-        linksExpireAt: new Date().toISOString(),
     };
     return (
         <div className="space-y-3" data-testid="live-preview">
