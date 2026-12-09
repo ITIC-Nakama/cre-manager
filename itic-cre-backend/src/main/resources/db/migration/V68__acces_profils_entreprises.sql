@@ -6,17 +6,21 @@ ALTER TABLE company_space_settings ADD COLUMN access_link_days integer NOT NULL 
 
 -- 2. Trois competences cles choisies par l'etudiant (une par ligne), affichees sur sa carte anonymisee
 --    quand son CV n'a pas ete fait sur la plateforme.
-ALTER TABLE students ADD COLUMN key_skills varchar(130);
+--    Base de prod en SQL_ASCII : les longueurs comptent des octets (une lettre accentuee en prend 2), d'ou les marges.
+ALTER TABLE students ADD COLUMN key_skills varchar(500);
+
+-- 2 bis. Competences techniques du CV fait sur la plateforme, figees a l'envoi au conseiller (ce qui a ete valide).
+ALTER TABLE cv_drafts ADD COLUMN submitted_skills varchar(500);
 
 -- 3. Fiche entreprise : une seule par adresse e-mail (en minuscules), mise a jour a chaque formulaire.
 CREATE TABLE company_space_companies (
     id                uuid PRIMARY KEY,
     email             varchar(254) NOT NULL CONSTRAINT uk_company_space_companies_email UNIQUE,
-    company_name      varchar(150) NOT NULL,
-    contact_name      varchar(150) NOT NULL,
+    company_name      varchar(600) NOT NULL,
+    contact_name      varchar(600) NOT NULL,
     phone             varchar(30),
     siret             varchar(14),
-    headcount         varchar(60),
+    headcount         varchar(240),
     naf_code          varchar(10),
     idcc              varchar(60),
     terms_accepted_at timestamptz  NOT NULL,
@@ -34,7 +38,8 @@ CREATE TABLE company_space_access_tokens (
     expires_at    timestamptz NOT NULL,
     revoked_at    timestamptz,
     revoked_by_id uuid REFERENCES users (id) ON DELETE SET NULL,
-    last_used_at  timestamptz
+    last_used_at  timestamptz,
+    pending_details varchar(4000)
 );
 CREATE INDEX idx_company_space_access_tokens_company ON company_space_access_tokens (company_id);
 
@@ -56,11 +61,12 @@ CREATE TABLE company_space_offers (
     id         uuid PRIMARY KEY,
     company_id uuid         NOT NULL REFERENCES company_space_companies (id) ON DELETE CASCADE,
     program_id uuid         REFERENCES company_space_programs (id) ON DELETE SET NULL,
-    title      varchar(150) NOT NULL,
+    title      varchar(600) NOT NULL,
     start_date date         NOT NULL,
-    location   varchar(150) NOT NULL,
+    location   varchar(600) NOT NULL,
     status     varchar(20)  NOT NULL DEFAULT 'PENDING',
     created_at timestamptz  NOT NULL DEFAULT now(),
+    confirmed_at timestamptz,
     CONSTRAINT company_space_offers_status_check CHECK (status IN ('PENDING', 'APPROVED', 'REFUSED'))
 );
 CREATE INDEX idx_company_space_offers_status ON company_space_offers (status, created_at);

@@ -29,10 +29,10 @@ public class CompanySpaceCompany {
     @Column(nullable = false, length = 254, unique = true)
     private String email;
 
-    @Column(name = "company_name", nullable = false, length = 150)
+    @Column(name = "company_name", nullable = false, length = 600)
     private String companyName;
 
-    @Column(name = "contact_name", nullable = false, length = 150)
+    @Column(name = "contact_name", nullable = false, length = 600)
     private String contactName;
 
     @Column(length = 30)
@@ -42,7 +42,7 @@ public class CompanySpaceCompany {
     @Column(length = 14)
     private String siret;
 
-    @Column(length = 60)
+    @Column(length = 240)
     private String headcount;
 
     @Column(name = "naf_code", length = 10)

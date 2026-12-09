@@ -66,6 +66,8 @@ public class CompanySpaceService {
     public static final Duration CV_LINK_VALIDITY = Duration.ofMinutes(15);
     /** Lot 15.2 : longueur maximale d'une compétence clé affichée sur une carte. */
     public static final int KEY_SKILL_MAX = 40;
+    /** L'envoi au conseiller enregistre le brouillon juste après avoir noté sa date d'envoi. */
+    private static final java.time.Duration SUBMIT_SAVE_MARGIN = java.time.Duration.ofMinutes(1);
     private static final Pattern EMAIL = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
     private static final Pattern NON_WORD = Pattern.compile("[^a-z0-9]+");
 
@@ -493,18 +495,31 @@ public class CompanySpaceService {
     }
 
     /**
-     * 3 compétences clés : les 3 premières compétences techniques du CV fait sur la plateforme ; sinon (CV déposé, ou CV
-     * de la plateforme sans compétence technique) celles que l'étudiant a choisies dans son profil.
+     * 3 compétences clés : les 3 premières compétences techniques du CV fait sur la plateforme, telles qu'envoyées à la
+     * validation (jamais le brouillon modifié depuis) ; sinon (CV déposé, ou CV de la plateforme sans compétence
+     * technique) celles que l'étudiant a choisies dans son profil.
      */
     static List<String> keySkills(CV cv, CvDraft draft) {
-        if (cv.getSource() == CvSource.BUILDER && draft != null && draft.getData() != null
-                && draft.getData().getCompetences() != null) {
-            List<String> fromCv = cleanSkills(draft.getData().getCompetences().getTechniques());
+        if (cv.getSource() == CvSource.BUILDER && draft != null) {
+            List<String> fromCv = cleanSkills(splitSkills(draft.getSubmittedSkills()));
+            if (draft.getSubmittedSkills() == null && draft.getData() != null && draft.getData().getCompetences() != null
+                    && draft.getLastSubmittedAt() != null && draft.getUpdatedAt() != null
+                    && !draft.getUpdatedAt().isAfter(draft.getLastSubmittedAt().plus(SUBMIT_SAVE_MARGIN))) {
+                // CV envoyé avant ce lot : le brouillon n'a pas bougé depuis l'envoi (l'envoi lui-même réécrit la date
+                // de mise à jour juste après), c'est donc ce qui a été validé.
+                fromCv = cleanSkills(draft.getData().getCompetences().getTechniques());
+            }
             if (!fromCv.isEmpty()) {
                 return fromCv;
             }
         }
         return cleanSkills(splitSkills(cv.getStudent().getKeySkills()));
+    }
+
+    /** 3 premières compétences, une par ligne (null si aucune). */
+    public static String joinSkills(List<String> skills) {
+        List<String> clean = cleanSkills(skills);
+        return clean.isEmpty() ? null : String.join("\n", clean);
     }
 
     public static List<String> splitSkills(String stored) {

@@ -26,6 +26,8 @@ export default function FullProfileModal({ slug, studentId, onClose, onAccessLos
         // Le lien du CV est signé pour 15 minutes : jamais réutilisé depuis le cache.
         gcTime: 0,
         staleTime: 0,
+        // Un retour sur l'onglet ne recharge pas le profil (chaque chargement compte une consultation).
+        refetchOnWindowFocus: false,
     });
     const status = (error as { response?: { status?: number } } | null)?.response?.status;
     useEffect(() => {
@@ -59,7 +61,9 @@ export default function FullProfileModal({ slug, studentId, onClose, onAccessLos
                     <p className="p-8 text-center text-sm text-slate-500 dark:text-[#9aa0a6]">
                         {status === 403
                             ? t('company.profile.access_lost', 'Votre accès n’est plus valable : demandez un nouveau lien.')
-                            : t('company.profile.unavailable', 'Ce profil n’est plus disponible.')}
+                            : status === 429
+                                ? t('company.profile.too_many', 'Trop de demandes en peu de temps : réessayez dans quelques minutes.')
+                                : t('company.profile.unavailable', 'Ce profil n’est plus disponible.')}
                     </p>
                 ) : (
                     <div className="p-5 space-y-5">

@@ -53,6 +53,8 @@ public class GdprDataExportDto {
         private String city;
         /** Lien vers le portfolio (V66, lot 14). */
         private String portfolioUrl;
+        /** 3 compétences clés montrées sur la carte de l'Espace entreprise (V68, lot 15.2). */
+        private java.util.List<String> keySkills;
         private Integer xpTotal;
         private boolean privacyAccepted;
         private Instant privacyAcceptedAt;

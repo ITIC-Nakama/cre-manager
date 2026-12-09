@@ -18,25 +18,28 @@ export default function CompanyNameField({ value, onChange, onPick, id }: {
     const { t } = useTranslation();
     // Suggestions rattachées à la saisie qui les a demandées : une réponse en retard ne s'affiche pas sous un autre nom.
     const [result, setResult] = useState<{ q: string; list: CompanyMatch[] }>({ q: '', list: [] });
+    // Recherche en cours, pour cette saisie seulement : le sablier s'arrête dès que la saisie change.
+    const [pending, setPending] = useState<string | null>(null);
     const [open, setOpen] = useState(false);
-    const [loading, setLoading] = useState(false);
     const [active, setActive] = useState(-1);
     /** Nom choisi dans la liste : pas de nouvelle recherche tant qu'il n'est pas modifié. */
     const [picked, setPicked] = useState<string | null>(null);
 
     const query = value.trim();
     const searchable = query.length >= 3 && query !== picked;
-    const matches = searchable && result.q === query ? result.list : [];
+    const answered = searchable && result.q === query;
+    const matches = answered ? result.list : [];
+    const loading = searchable && pending === query;
 
     useEffect(() => {
         if (!searchable) return;
         let cancelled = false;
         const timer = setTimeout(() => {
-            setLoading(true);
+            setPending(query);
             searchCompanies(query)
-                .then((list) => { if (!cancelled) { setResult({ q: query, list }); setOpen(true); setActive(-1); } })
+                .then((list) => { if (!cancelled) { setResult({ q: query, list }); setOpen(list.length > 0); setActive(-1); } })
                 .catch(() => { if (!cancelled) setResult({ q: query, list: [] }); })
-                .finally(() => { if (!cancelled) setLoading(false); });
+                .finally(() => setPending((p) => (p === query ? null : p)));
         }, 350);
         return () => { cancelled = true; clearTimeout(timer); };
     }, [query, searchable]);
@@ -49,6 +52,8 @@ export default function CompanyNameField({ value, onChange, onPick, id }: {
     };
 
     const listId = `${id ?? 'company'}-suggestions`;
+    const optionId = (i: number) => `${listId}-${i}`;
+    const showList = open && matches.length > 0;
     return (
         <div className="relative">
             <div className="relative group">
@@ -56,21 +61,22 @@ export default function CompanyNameField({ value, onChange, onPick, id }: {
                     {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Building2 className="h-4 w-4" />}
                 </span>
                 <input id={id} className={fieldClass(false)} value={value} maxLength={150} autoComplete="organization" required
-                    role="combobox" aria-expanded={open && matches.length > 0} aria-controls={listId} aria-autocomplete="list"
+                    role="combobox" aria-expanded={showList} aria-controls={listId} aria-autocomplete="list"
+                    aria-activedescendant={showList && active >= 0 ? optionId(active) : undefined}
                     onChange={(e) => { setPicked(null); onChange(e.target.value); }}
                     onBlur={() => setTimeout(() => setOpen(false), 150)}
                     onKeyDown={(e) => {
-                        if (!open || matches.length === 0) return;
+                        if (!showList) return;
                         if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => Math.min(a + 1, matches.length - 1)); }
                         if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)); }
                         if (e.key === 'Enter' && active >= 0) { e.preventDefault(); pick(matches[active]); }
                         if (e.key === 'Escape') setOpen(false);
                     }} />
             </div>
-            {open && matches.length > 0 && (
+            {showList && (
                 <ul id={listId} role="listbox" className="absolute z-10 mt-1 w-full max-h-64 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#15171f] shadow-xl">
                     {matches.map((m, i) => (
-                        <li key={`${m.siret ?? m.name}-${i}`} role="option" aria-selected={i === active}
+                        <li key={`${m.siret ?? m.name}-${i}`} id={optionId(i)} role="option" aria-selected={i === active}
                             onMouseDown={(e) => { e.preventDefault(); pick(m); }}
                             className={`px-4 py-2.5 cursor-pointer text-sm ${i === active ? 'bg-[#3f74ff]/10' : 'hover:bg-slate-50 dark:hover:bg-slate-800'}`}>
                             <span className="block font-semibold text-slate-800 dark:text-white">{m.name}</span>
@@ -81,9 +87,9 @@ export default function CompanyNameField({ value, onChange, onPick, id }: {
                     ))}
                 </ul>
             )}
-            {value.trim().length >= 3 && !loading && open === false && matches.length === 0 && picked === null && (
-                <span className="sr-only">{t('company.access.no_match', 'Aucune entreprise trouvée : saisie libre.')}</span>
-            )}
+            <span className="sr-only" aria-live="polite">
+                {answered && !loading && matches.length === 0 ? t('company.access.no_match', 'Aucune entreprise trouvée : saisie libre.') : ''}
+            </span>
         </div>
     );
 }

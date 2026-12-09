@@ -19,7 +19,7 @@ const COMPANIES_KEY = ['company-space', 'companies'] as const;
 export default function CompaniesTab() {
     const { t, i18n } = useTranslation();
     const queryClient = useQueryClient();
-    const { data, isLoading } = useQuery({ queryKey: COMPANIES_KEY, queryFn: fetchCompanies });
+    const { data, isLoading, isError } = useQuery({ queryKey: COMPANIES_KEY, queryFn: fetchCompanies });
     const [revoking, setRevoking] = useState<AdminCompany | null>(null);
     const [viewsOf, setViewsOf] = useState<AdminCompany | null>(null);
     const revoke = useMutation({
@@ -33,6 +33,7 @@ export default function CompaniesTab() {
     });
     const date = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(i18n.language, { dateStyle: 'medium' }) : '—');
 
+    if (isError) return <p className="text-sm text-red-500 py-10 text-center" role="alert">{t('company_admin.companies.error', 'La liste des entreprises n’a pas pu être chargée.')}</p>;
     if (isLoading || !data) return <div className="flex justify-center py-16"><Loader2 className="h-6 w-6 animate-spin text-slate-400" /></div>;
     return (
         <div className="space-y-4">
@@ -77,7 +78,7 @@ export default function CompaniesTab() {
                             </div>
                             <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
                                 <span className="font-semibold text-slate-700 dark:text-slate-200">{c.contactName}</span>
-                                <a href={`mailto:${c.email}`} className="inline-flex items-center gap-1.5 text-[#3f74ff] hover:underline"><Mail className="h-4 w-4" />{c.email}</a>
+                                <a href={`mailto:${encodeURIComponent(c.email)}`} className="inline-flex items-center gap-1.5 text-[#3f74ff] hover:underline"><Mail className="h-4 w-4" />{c.email}</a>
                                 {c.phone && <a href={`tel:${c.phone}`} className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300"><Phone className="h-4 w-4" />{c.phone}</a>}
                             </div>
                             <p className="text-xs text-slate-500 dark:text-[#9aa0a6]">
@@ -101,7 +102,7 @@ export default function CompaniesTab() {
 function ViewsModal({ company, onClose }: { company: AdminCompany; onClose: () => void }) {
     const { t, i18n } = useTranslation();
     useModalLayer();
-    const { data, isLoading } = useQuery({ queryKey: ['company-space', 'companies', company.id, 'views'], queryFn: () => fetchCompanyViews(company.id) });
+    const { data, isLoading, isError } = useQuery({ queryKey: ['company-space', 'companies', company.id, 'views'], queryFn: () => fetchCompanyViews(company.id) });
     return (
         <div className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center sm:p-4 bg-black/60" role="dialog" aria-modal="true"
             aria-label={t('company_admin.companies.views_title', 'Consultations de {{company}}', { company: company.companyName })}>
@@ -114,7 +115,9 @@ function ViewsModal({ company, onClose }: { company: AdminCompany; onClose: () =
                         <X className="h-5 w-5" />
                     </button>
                 </div>
-                {isLoading || !data ? (
+                {isError ? (
+                    <p className="p-8 text-center text-sm text-red-500" role="alert">{t('company_admin.companies.views_error', 'Les consultations n’ont pas pu être chargées.')}</p>
+                ) : isLoading || !data ? (
                     <div className="flex justify-center py-12"><Loader2 className="h-6 w-6 animate-spin text-slate-400" /></div>
                 ) : data.length === 0 ? (
                     <p className="p-8 text-center text-sm text-slate-500">{t('company_admin.companies.views_empty', 'Aucun profil ni CV ouvert.')}</p>

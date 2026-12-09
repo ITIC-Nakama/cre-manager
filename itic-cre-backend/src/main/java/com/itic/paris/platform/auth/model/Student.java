@@ -117,7 +117,7 @@ public class Student extends User {
      * anonymisée de l'Espace entreprise quand son CV n'a pas été fait sur la plateforme.
      */
     @JsonIgnore
-    @Column(name = "key_skills", length = 130)
+    @Column(name = "key_skills", length = 500)
     private String keySkills;
 
     /** Adresse complète : rue, code postal et ville renseignés (sinon bandeau « Complète ton adresse »). */

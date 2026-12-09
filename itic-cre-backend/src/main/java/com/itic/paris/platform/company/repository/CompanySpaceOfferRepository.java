@@ -11,7 +11,10 @@ public interface CompanySpaceOfferRepository extends JpaRepository<CompanySpaceO
 
     List<CompanySpaceOffer> findByCompanyIdOrderByCreatedAtDesc(UUID companyId);
 
-    /** Nombre d'offres déposées par entreprise (liste du back-office). */
-    @Query("SELECT o.company.id, count(o) FROM CompanySpaceOffer o GROUP BY o.company.id")
+    /** Offres en attente de la preuve de l'e-mail (lien pas encore ouvert). */
+    List<CompanySpaceOffer> findByCompanyIdAndConfirmedAtIsNull(UUID companyId);
+
+    /** Nombre d'offres déposées par entreprise, e-mail prouvé (liste du back-office). */
+    @Query("SELECT o.company.id, count(o) FROM CompanySpaceOffer o WHERE o.confirmedAt IS NOT NULL GROUP BY o.company.id")
     List<Object[]> countByCompany();
 }

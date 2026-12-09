@@ -21,9 +21,10 @@ export default function ProgramView({ page, preview = false }: { page: CompanyPr
     const [profileOf, setProfileOf] = useState<CompanyCandidate | null>(null);
     const [askAccess, setAskAccess] = useState(false);
 
+    // Accès pas encore connu (réponse en route, erreur réseau) : on tente le profil, le serveur répond 403 sans accès.
     const openProfile = (c: CompanyCandidate) => {
-        if (access?.active) setProfileOf(c);
-        else setAskAccess(true);
+        if (access?.active === false) setAskAccess(true);
+        else setProfileOf(c);
     };
     const accessLost = useCallback(() => {
         setProfileOf(null);

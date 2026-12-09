@@ -53,7 +53,7 @@ function renderView(p: CompanyProgramPage = page, preview = false) {
 }
 
 /** Laisse la requête « accès » se résoudre avant d'agir. */
-const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
 const fill = (label: RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
 beforeEach(() => {
@@ -97,6 +97,7 @@ describe('Lot 15.2 : sans accès, formulaire à deux choix', () => {
         api.post.mockResolvedValue({ data: {} });
         renderView();
         await waitFor(() => expect(api.get).toHaveBeenCalledWith('/public/entreprise/acces/moi', { params: {} }));
+        await settle();
         fireEvent.click(screen.getByRole('button', { name: /Voir le profil complet/ }));
         const dialog = screen.getByRole('dialog', { name: 'Voir les profils complets' });
         fireEvent.click(within(dialog).getByRole('button', { name: /Je veux juste voir les profils/ }));
@@ -179,6 +180,7 @@ describe('Lot 15.2 : sans accès, formulaire à deux choix', () => {
         fireEvent.click(screen.getByRole('button', { name: /Je veux juste voir les profils/ }));
         fill(/^Entreprise/, 'Petite Boîte Fictive');
         await waitFor(() => expect(api.get).toHaveBeenCalledWith('/public/entreprise/recherche-entreprises', expect.anything()), { timeout: 2000 });
+        expect(await screen.findByText('Aucune entreprise trouvée : saisie libre.')).toBeTruthy();
         expect(screen.queryByRole('listbox')).toBeNull();
         fill(/SIRET/, '1234');
         fill(/^Nom/, 'Eva');
@@ -190,6 +192,17 @@ describe('Lot 15.2 : sans accès, formulaire à deux choix', () => {
         expect(submit.disabled).toBe(false);
         await act(async () => { fireEvent.click(submit); });
         expect(api.post).toHaveBeenCalledWith('/public/entreprise/acces', expect.objectContaining({ company: 'Petite Boîte Fictive' }), { params: {} });
+    });
+});
+
+describe('Lot 15.2 : accès inconnu', () => {
+    it('question « ai-je un accès ? » en échec : le profil est demandé quand même, le serveur tranche', async () => {
+        serve({ '/public/entreprise/acces/moi': new Error('réseau'), '/public/entreprise/profils/s1': profile });
+        renderView();
+        await settle();
+        fireEvent.click(screen.getByRole('button', { name: /Voir le profil complet/ }));
+        expect(await screen.findByText('Lina Martin')).toBeTruthy();
+        expect(screen.queryByRole('button', { name: /Je veux juste voir les profils/ })).toBeNull();
     });
 });
 

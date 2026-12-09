@@ -46,13 +46,13 @@ public class CompanySpaceOffer {
     @OnDelete(action = OnDeleteAction.SET_NULL)
     private CompanySpaceProgram program;
 
-    @Column(nullable = false, length = 150)
+    @Column(nullable = false, length = 600)
     private String title;
 
     @Column(name = "start_date", nullable = false)
     private LocalDate startDate;
 
-    @Column(nullable = false, length = 150)
+    @Column(nullable = false, length = 600)
     private String location;
 
     @Enumerated(EnumType.STRING)
@@ -61,4 +61,11 @@ public class CompanySpaceOffer {
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
+
+    /**
+     * Première ouverture du lien d'accès envoyé à l'adresse du formulaire : l'e-mail est prouvé. Avant, l'offre n'est
+     * ni comptée, ni signalée à l'équipe, ni proposée à la validation (n'importe qui peut saisir n'importe quelle adresse).
+     */
+    @Column(name = "confirmed_at")
+    private Instant confirmedAt;
 }

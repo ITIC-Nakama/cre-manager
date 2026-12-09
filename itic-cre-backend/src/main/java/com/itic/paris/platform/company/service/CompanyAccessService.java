@@ -22,6 +22,8 @@ import com.itic.paris.platform.gdpr.dto.GdprDataExportDto;
 import com.itic.paris.platform.shared.local.MessageKey;
 import com.itic.paris.platform.shared.notification.NotificationEmailService;
 import com.itic.paris.platform.shared.ratelimit.FixedWindowRateLimiter;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -54,7 +56,8 @@ import java.util.regex.Pattern;
  * <ul>
  *   <li>Formulaire court à deux choix (« J'ai un poste à pourvoir » / « Je veux juste voir les profils »), case
  *   d'usage des CV obligatoire, champ piège et limites de débit par adresse IP et par e-mail.</li>
- *   <li>Même e-mail = même fiche entreprise, mise à jour (jamais de doublon).</li>
+ *   <li>Même e-mail = même fiche entreprise (jamais de doublon). Une fiche connue n'est mise à jour, et une offre
+ *   n'est signalée à l'équipe, qu'à l'ouverture du lien : l'e-mail est alors prouvé.</li>
  *   <li>Lien magique par e-mail, valable N jours (réglable) : jeton aléatoire de 256 bits, seul son hachage SHA-256
  *   est gardé ; expirable et révocable depuis le back-office.</li>
  *   <li>Chaque ouverture d'un profil complet ou d'un CV est enregistrée (entreprise, étudiant, date).</li>
@@ -72,6 +75,9 @@ public class CompanyAccessService {
     /** La dernière visite n'est réécrite qu'une fois par heure (pas d'écriture à chaque page). */
     private static final Duration VISIT_PRECISION = Duration.ofHours(1);
     private static final String AUDIT_TARGET = "COMPANY_SPACE";
+    /** Une consultation par entreprise, étudiant et type au plus par heure (rechargements, retours sur l'onglet). */
+    private static final Duration VIEW_DEDUP = Duration.ofHours(1);
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     public enum Choice { OFFER, PROFILES }
 
@@ -89,6 +95,11 @@ public class CompanyAccessService {
 
     /** Accès ouvert : le jeton brut (pour le cookie) et ce qu'on montre à l'entreprise. */
     public record Opened(String token, AccessInfo info) {
+    }
+
+    /** Coordonnées d'un formulaire, appliquées à une fiche existante seulement à l'ouverture du lien. */
+    record Details(String companyName, String contactName, String phone, String siret, String headcount, String nafCode,
+                   String idcc) {
     }
 
     public record AdminCompany(UUID id, String companyName, String contactName, String email, String phone, String siret,
@@ -119,8 +130,12 @@ public class CompanyAccessService {
     @Value("${app.company-space.access-rate-limit.per-email:3}")
     private int formsPerEmail;
 
-    @Value("${app.company-space.access-rate-limit.global:200}")
+    @Value("${app.company-space.access-rate-limit.global:100}")
     private int formsGlobal;
+
+    /** Plafond par jour : protège la réputation d'envoi du serveur de mail de l'école. */
+    @Value("${app.company-space.access-rate-limit.global-per-day:300}")
+    private int formsGlobalPerDay;
 
     @Value("${app.company-space.access-rate-limit.open-per-ip:30}")
     private int opensPerIp;
@@ -138,7 +153,8 @@ public class CompanyAccessService {
             return;
         }
         if (!rateLimiter.tryAcquire("company-space-access:ip:" + clientIp, formsPerIp, Duration.ofHours(1))
-                || !rateLimiter.tryAcquire("company-space-access:global", formsGlobal, Duration.ofHours(1))) {
+                || !rateLimiter.tryAcquire("company-space-access:global", formsGlobal, Duration.ofHours(1))
+                || !rateLimiter.tryAcquire("company-space-access:global-day", formsGlobalPerDay, Duration.ofDays(1))) {
             throw new AppException(HttpStatus.TOO_MANY_REQUESTS, MessageKey.TOO_MANY_REQUESTS);
         }
         Choice choice = parseChoice(form.choice());
@@ -159,26 +175,28 @@ public class CompanyAccessService {
         }
 
         Instant now = Instant.now();
-        CompanySpaceCompany company = companyRepository.findByEmail(email).orElseGet(() -> {
-            CompanySpaceCompany c = new CompanySpaceCompany();
-            c.setEmail(email);
-            c.setCreatedAt(now);
-            return c;
-        });
-        company.setCompanyName(companyName);
-        company.setContactName(contactName);
-        company.setPhone(phone);
-        // Données de l'API (ou saisies) : une valeur absente n'efface pas celle déjà connue.
-        if (siret != null) company.setSiret(siret);
         String headcount = optionalCut(form.headcount(), 60);
-        if (headcount != null) company.setHeadcount(headcount);
         String naf = optionalCut(form.nafCode(), 10);
-        if (naf != null && NAF.matcher(naf).matches()) company.setNafCode(naf);
         String idcc = optionalCut(form.idcc(), 60);
-        if (idcc != null && idcc.matches("^[0-9, ]+$")) company.setIdcc(idcc);
-        company.setTermsAcceptedAt(now);
-        company.setUpdatedAt(now);
-        company = companyRepository.save(company);
+        Details details = new Details(companyName, contactName, phone, siret,
+                headcount != null && CompanyLookupService.HEADCOUNT.containsValue(headcount) ? headcount : null,
+                naf != null && NAF.matcher(naf).matches() ? naf : null,
+                idcc != null && idcc.matches("^[0-9, ]+$") ? idcc : null);
+
+        Optional<CompanySpaceCompany> known = companyRepository.findByEmail(email);
+        CompanySpaceCompany company;
+        String pending = null;
+        if (known.isPresent()) {
+            // Fiche existante : rien n'est réécrit avant que le lien soit ouvert (preuve que l'e-mail est le sien).
+            company = known.get();
+            pending = toJson(details);
+        } else {
+            company = new CompanySpaceCompany();
+            company.setEmail(email);
+            company.setCreatedAt(now);
+            apply(company, details, now);
+            company = companyRepository.saveAndFlush(company);
+        }
 
         String rawToken = newToken();
         CompanySpaceAccessToken token = new CompanySpaceAccessToken();
@@ -186,9 +204,11 @@ public class CompanyAccessService {
         token.setTokenHash(hash(rawToken));
         token.setCreatedAt(now);
         token.setExpiresAt(now.plus(Duration.ofDays(settings.getAccessLinkDays())));
+        token.setPendingDetails(pending);
         tokenRepository.save(token);
 
         if (offer != null) {
+            // En attente et non confirmée : l'équipe n'en entend parler qu'à l'ouverture du lien.
             CompanySpaceOffer o = new CompanySpaceOffer();
             o.setCompany(company);
             o.setProgram(offer.program());
@@ -197,33 +217,60 @@ public class CompanyAccessService {
             o.setLocation(offer.location());
             o.setCreatedAt(now);
             offerRepository.save(o);
-            if (settings.getNotificationEmail() != null && !settings.getNotificationEmail().isBlank()) {
-                String message = "Poste à pourvoir (offre en attente de validation, rien n'est publié) : " + offer.title()
-                        + "\nFormation visée : " + offer.program().displayName()
-                        + "\nDémarrage : " + offer.startDate().format(FR_DATE)
-                        + "\nLieu : " + offer.location();
-                notificationEmailService.sendCompanySpaceRequest(settings.getNotificationEmail(), companyName, contactName,
-                        email, phone, message, null, offer.program().displayName());
-            }
         }
 
         notificationEmailService.sendCompanySpaceAccessLink(email, contactName, companyName, accessLink(rawToken, settings),
                 LocalDate.ofInstant(token.getExpiresAt(), PARIS).format(FR_DATE), offer != null ? offer.title() : null);
     }
 
-    /** Lien du courriel : page /entreprise/acces du site, avec la clé du lien privé si l'accès est restreint. */
-    String accessLink(String rawToken, CompanySpaceSettings settings) {
-        String link = frontendUrl + "/entreprise/acces?jeton=" + rawToken;
-        if (settings.isPrivateAccess()) {
-            link += "&cle=" + URLEncoder.encode(settings.getAccessKey(), StandardCharsets.UTF_8);
+    /** Coordonnées du formulaire sur la fiche ; une donnée de l'API absente n'efface pas celle déjà connue. */
+    private static void apply(CompanySpaceCompany company, Details d, Instant now) {
+        company.setCompanyName(d.companyName());
+        company.setContactName(d.contactName());
+        company.setPhone(d.phone());
+        if (d.siret() != null) company.setSiret(d.siret());
+        if (d.headcount() != null) company.setHeadcount(d.headcount());
+        if (d.nafCode() != null) company.setNafCode(d.nafCode());
+        if (d.idcc() != null) company.setIdcc(d.idcc());
+        company.setTermsAcceptedAt(now);
+        company.setUpdatedAt(now);
+    }
+
+    private static String toJson(Details d) {
+        try {
+            return JSON.writeValueAsString(d);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException(e);
         }
-        return link;
+    }
+
+    private static Optional<Details> fromJson(String json) {
+        if (json == null || json.isBlank()) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(JSON.readValue(json, Details.class));
+        } catch (JsonProcessingException e) {
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * Lien du courriel : page /entreprise/acces du site, avec la clé du lien privé si l'accès est restreint. Le jeton est
+     * dans le fragment (#) : le navigateur ne l'envoie jamais au serveur du site (journaux, en-tête Referer).
+     */
+    String accessLink(String rawToken, CompanySpaceSettings settings) {
+        String link = frontendUrl + "/entreprise/acces";
+        if (settings.isPrivateAccess()) {
+            link += "?cle=" + URLEncoder.encode(settings.getAccessKey(), StandardCharsets.UTF_8);
+        }
+        return link + "#jeton=" + rawToken;
     }
 
     /** Ouverture du lien magique : jeton valable (ni expiré ni révoqué), sinon 410. */
     @Transactional
     public Opened open(String rawToken, String key, String clientIp) {
-        settingsService.requireAccess(key);
+        CompanySpaceSettings settings = settingsService.requireAccess(key);
         if (!rateLimiter.tryAcquire("company-space-access-open:ip:" + clientIp, opensPerIp, Duration.ofMinutes(15))) {
             throw new AppException(HttpStatus.TOO_MANY_REQUESTS, MessageKey.TOO_MANY_REQUESTS);
         }
@@ -231,8 +278,30 @@ public class CompanyAccessService {
         CompanySpaceAccessToken token = find(rawToken).filter(t -> t.isUsable(now))
                 .orElseThrow(() -> new AppException(HttpStatus.GONE, MessageKey.COMPANY_SPACE_ACCESS_EXPIRED));
         token.setLastUsedAt(now);
-        token.getCompany().setLastVisitAt(now);
+        CompanySpaceCompany company = token.getCompany();
+        company.setLastVisitAt(now);
+        // L'e-mail est prouvé : les coordonnées du dernier formulaire remplacent celles de la fiche, les offres
+        // déposées entrent dans la file et l'équipe est prévenue.
+        fromJson(token.getPendingDetails()).ifPresent(d -> apply(company, d, now));
+        token.setPendingDetails(null);
+        confirmOffers(company, settings, now);
         return new Opened(rawToken, info(token));
+    }
+
+    private void confirmOffers(CompanySpaceCompany company, CompanySpaceSettings settings, Instant now) {
+        String to = settings.getNotificationEmail();
+        for (CompanySpaceOffer o : offerRepository.findByCompanyIdAndConfirmedAtIsNull(company.getId())) {
+            o.setConfirmedAt(now);
+            if (to != null && !to.isBlank()) {
+                String programName = o.getProgram() != null ? o.getProgram().displayName() : null;
+                String message = "Poste à pourvoir (offre en attente de validation, rien n'est publié) : " + o.getTitle()
+                        + (programName != null ? "\nFormation visée : " + programName : "")
+                        + "\nDémarrage : " + o.getStartDate().format(FR_DATE)
+                        + "\nLieu : " + o.getLocation();
+                notificationEmailService.sendCompanySpaceRequest(to, company.getCompanyName(), company.getContactName(),
+                        company.getEmail(), company.getPhone(), message, null, programName);
+            }
+        }
     }
 
     /** Accès porté par le cookie du navigateur, s'il est encore valable. */
@@ -263,11 +332,16 @@ public class CompanyAccessService {
 
     @Transactional
     public void recordView(CompanySpaceCompany company, Student student, CompanySpaceProfileView.Kind kind) {
+        Instant now = Instant.now();
+        if (viewRepository.existsByCompanyIdAndStudentIdAndKindAndViewedAtAfter(company.getId(), student.getId(), kind,
+                now.minus(VIEW_DEDUP))) {
+            return;
+        }
         CompanySpaceProfileView v = new CompanySpaceProfileView();
         v.setCompany(company);
         v.setStudent(student);
         v.setKind(kind);
-        v.setViewedAt(Instant.now());
+        v.setViewedAt(now);
         viewRepository.save(v);
     }
 

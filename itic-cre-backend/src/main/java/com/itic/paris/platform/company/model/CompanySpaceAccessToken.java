@@ -54,6 +54,13 @@ public class CompanySpaceAccessToken {
     @Column(name = "last_used_at")
     private Instant lastUsedAt;
 
+    /**
+     * Coordonnées saisies dans le formulaire pour une entreprise déjà connue (JSON). Elles ne remplacent celles de la fiche
+     * qu'à l'ouverture du lien, quand l'e-mail est prouvé : un inconnu ne peut pas réécrire la fiche d'une autre entreprise.
+     */
+    @Column(name = "pending_details", length = 4000)
+    private String pendingDetails;
+
     public boolean isUsable(Instant now) {
         return revokedAt == null && expiresAt.isAfter(now);
     }

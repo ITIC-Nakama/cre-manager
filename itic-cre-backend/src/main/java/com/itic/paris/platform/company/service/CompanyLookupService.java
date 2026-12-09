@@ -42,6 +42,8 @@ public class CompanyLookupService {
             Map.entry("52", "5 000 à 9 999 salariés"), Map.entry("53", "10 000 salariés et plus"));
 
     static final Duration CACHE_TTL = Duration.ofHours(24);
+    /** API en panne : plus aucun appel pendant une minute (chaque frappe ne bloque pas un fil du serveur 3 s). */
+    static final Duration FAILURE_PAUSE = Duration.ofMinutes(1);
     private static final int CACHE_MAX = 500;
 
     private record Cached(List<CompanyMatch> matches, Instant expiresAt) {
@@ -50,6 +52,7 @@ public class CompanyLookupService {
     private final CompanyLookupClient client;
     private final FixedWindowRateLimiter rateLimiter;
     private final Map<String, Cached> cache = new ConcurrentHashMap<>();
+    private volatile Instant pausedUntil = Instant.EPOCH;
 
     @Value("${app.company-space.lookup.rate-limit.per-ip:60}")
     private int lookupsPerIp;
@@ -68,11 +71,15 @@ public class CompanyLookupService {
         if (cached != null && cached.expiresAt().isAfter(now)) {
             return cached.matches();
         }
+        if (now.isBefore(pausedUntil)) {
+            return List.of();
+        }
         List<CompanyMatch> matches;
         try {
             matches = map(client.search(q));
         } catch (RuntimeException e) {
-            // API absente, lente ou réponse inattendue : saisie manuelle, rien n'est mis en cache.
+            // API absente, lente ou réponse inattendue : saisie manuelle, nouvel essai dans une minute.
+            pausedUntil = now.plus(FAILURE_PAUSE);
             log.info("Recherche d'entreprises indisponible : {}", e.getClass().getSimpleName());
             return List.of();
         }

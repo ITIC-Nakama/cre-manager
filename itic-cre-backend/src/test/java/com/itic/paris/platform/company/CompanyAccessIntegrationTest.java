@@ -1,5 +1,6 @@
 package com.itic.paris.platform.company;
 
+import com.itic.paris.platform.company.service.CompanySpaceService;
 import com.itic.paris.platform.company.service.CompanySpaceAdminService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.itic.paris.platform.audit.repository.AuditLogRepository;
@@ -127,6 +128,7 @@ class CompanyAccessIntegrationTest {
     @Autowired private JWTAuthProvider jwtAuthProvider;
     @Autowired private EntityManager entityManager;
     @Autowired private CompanySpaceAdminService adminService;
+    @Autowired private com.itic.paris.platform.company.service.CompanyLookupService lookupService;
 
     @MockitoBean private NotificationEmailService emailService;
     @MockitoBean private JavaMailSender javaMailSender;
@@ -200,19 +202,32 @@ class CompanyAccessIntegrationTest {
     }
 
     @Test
-    @DisplayName("3 compétences clés : les 3 premières compétences techniques du CV de la plateforme ; sinon celles choisies par l'étudiant")
+    @DisplayName("3 compétences clés : celles du CV de la plateforme telles qu'envoyées à la validation (jamais le brouillon modifié depuis) ; sinon celles choisies par l'étudiant")
     void keySkills() throws Exception {
         Student builder = student("noe.builder@itic.fr", "Noé", "Builder", CvSource.BUILDER);
         CvDraftData data = new CvDraftData();
-        data.getCompetences().setTechniques(List.of("Paie", " ", "SIRH", "Droit social", "Excel avancé"));
+        data.getCompetences().setTechniques(List.of("Brouillon modifié après la validation", "Texte non relu"));
         CvDraft draft = new CvDraft();
         draft.setStudent(builder);
         draft.setData(data);
-        draft.setUpdatedAt(Instant.now());
+        draft.setLastSubmittedAt(Instant.now().minus(Duration.ofDays(3)));
+        draft.setSubmittedSkills(CompanySpaceService.joinSkills(List.of("Paie", " ", "SIRH", "Droit social", "Excel avancé")));
         cvDraftRepository.saveAndFlush(draft);
         perform(put("/me/company-space").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"keySkills\":[\"Ignorée : le CV vient de la plateforme\"]}"), builder).andExpect(status().isOk());
         assertThat(card(builder).get("skills")).isEqualTo(List.of("Paie", "SIRH", "Droit social"));
+
+        // CV envoyé avant ce lot (rien de figé) : le brouillon n'est repris que s'il n'a pas bougé depuis l'envoi.
+        draft.setSubmittedSkills(null);
+        cvDraftRepository.saveAndFlush(draft);
+        entityManager.createQuery("UPDATE CvDraft d SET d.lastSubmittedAt = :t, d.updatedAt = :t WHERE d.id = :id")
+                .setParameter("t", Instant.now().minus(Duration.ofDays(3))).setParameter("id", draft.getId()).executeUpdate();
+        entityManager.clear();
+        assertThat(card(builder).get("skills")).isEqualTo(List.of("Brouillon modifié après la validation", "Texte non relu"));
+        entityManager.createQuery("UPDATE CvDraft d SET d.updatedAt = :t WHERE d.id = :id")
+                .setParameter("t", Instant.now()).setParameter("id", draft.getId()).executeUpdate();
+        entityManager.clear();
+        assertThat(card(builder).get("skills")).isEqualTo(List.of("Ignorée : le CV vient de la plateforme"));
 
         // CV déposé : les compétences choisies dans le profil (3 au plus, 40 caractères chacune).
         assertThat(card(zephyrine).get("skills")).isEqualTo(List.of());
@@ -236,7 +251,7 @@ class CompanyAccessIntegrationTest {
     // ─── Formulaire et lien magique ───────────────────────────────────────────────────
 
     @Test
-    @DisplayName("Choix « voir les profils » : fiche créée, lien de 30 jours par e-mail, jeton stocké haché ; même e-mail = même fiche mise à jour")
+    @DisplayName("Choix « voir les profils » : fiche créée, lien de 30 jours par e-mail, jeton stocké haché ; même e-mail = même fiche, mise à jour seulement à l'ouverture du lien")
     void profilesChoiceSendsMagicLink() throws Exception {
         String raw = submitAndCaptureToken(profilesForm("RH@Acme-Fictive.test", "Acme Fictive", "Paul Martin"));
         CompanySpaceCompany company = companyRepository.findByEmail("rh@acme-fictive.test").orElseThrow();
@@ -254,13 +269,26 @@ class CompanyAccessIntegrationTest {
         again.put("headcount", "20 à 49 salariés");
         again.put("nafCode", "70.22Z");
         again.put("idcc", "1486");
-        submitAndCaptureToken(again);
+        again.put("headcount", "beaucoup");
+        String rawAgain = submitAndCaptureToken(again);
         assertThat(companyRepository.findAll()).filteredOn(c -> c.getEmail().equals("rh@acme-fictive.test")).hasSize(1);
+        // N'importe qui peut saisir cette adresse : la fiche ne change pas tant que le lien n'est pas ouvert.
+        entityManager.flush();
+        entityManager.clear();
+        company = companyRepository.findByEmail("rh@acme-fictive.test").orElseThrow();
+        assertThat(company.getCompanyName()).isEqualTo("Acme Fictive");
+        assertThat(company.getContactName()).isEqualTo("Paul Martin");
+        assertThat(company.getSiret()).isNull();
+        publicCall(post("/public/entreprise/acces/ouvrir").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"token\":\"" + rawAgain + "\"}")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.companyName").value("Acme Fictive SAS"));
+        entityManager.flush();
+        entityManager.clear();
         company = companyRepository.findByEmail("rh@acme-fictive.test").orElseThrow();
         assertThat(company.getCompanyName()).isEqualTo("Acme Fictive SAS");
         assertThat(company.getContactName()).isEqualTo("Léa Dubois");
         assertThat(company.getSiret()).isEqualTo("12345678900012");
-        assertThat(company.getHeadcount()).isEqualTo("20 à 49 salariés");
+        assertThat(company.getHeadcount()).as("effectif hors de la liste officielle : ignoré").isNull();
         assertThat(company.getNafCode()).isEqualTo("70.22Z");
         assertThat(company.getIdcc()).isEqualTo("1486");
         assertThat(offerRepository.findByCompanyIdOrderByCreatedAtDesc(company.getId())).isEmpty();
@@ -299,7 +327,7 @@ class CompanyAccessIntegrationTest {
     }
 
     @Test
-    @DisplayName("Choix « poste à pourvoir » : offre en attente, jamais publiée ; e-mail à l'équipe ; date passée ou champ manquant refusé")
+    @DisplayName("Choix « poste à pourvoir » : offre en attente, jamais publiée ; e-mail à l'équipe à l'ouverture du lien (adresse prouvée) ; date passée, champ manquant ou formation masquée refusés")
     void offerChoiceCreatesPendingOffer() throws Exception {
         perform(put("/company-space/settings").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"notificationEmail\":\"pole.entreprises@itic.fr\"}"), admin).andExpect(status().isOk());
@@ -310,9 +338,20 @@ class CompanyAccessIntegrationTest {
         form.put("offerProgramSlug", "bach-rh");
         form.put("offerStartDate", LocalDate.now().plusMonths(2).toString());
         form.put("offerLocation", "Paris 11e");
-        submitAndCaptureToken(form);
+        String raw = submitAndCaptureToken(form);
 
         CompanySpaceCompany company = companyRepository.findByEmail("rh@omega-fictive.test").orElseThrow();
+        // Avant l'ouverture du lien : ni comptée, ni signalée à l'équipe.
+        verify(emailService, never()).sendCompanySpaceRequest(any(), any(), any(), any(), any(), any(), any(), any());
+        assertThat(offerRepository.findByCompanyIdAndConfirmedAtIsNull(company.getId())).hasSize(1);
+        assertThat(JsonPath.<List<Integer>>read(json(get("/company-space/companies"), advisor),
+                "$.data[?(@.email == 'rh@omega-fictive.test')].offers")).containsExactly(0);
+        publicCall(post("/public/entreprise/acces/ouvrir").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"token\":\"" + raw + "\"}")).andExpect(status().isOk());
+        entityManager.flush();
+        assertThat(offerRepository.findByCompanyIdAndConfirmedAtIsNull(company.getId())).isEmpty();
+        assertThat(JsonPath.<List<Integer>>read(json(get("/company-space/companies"), advisor),
+                "$.data[?(@.email == 'rh@omega-fictive.test')].offers")).containsExactly(1);
         List<CompanySpaceOffer> offers = offerRepository.findByCompanyIdOrderByCreatedAtDesc(company.getId());
         assertThat(offers).hasSize(1);
         assertThat(offers.get(0).getStatus()).isEqualTo(CompanySpaceOffer.Status.PENDING);
@@ -330,6 +369,12 @@ class CompanyAccessIntegrationTest {
                 .andExpect(jsonPath("$.messageKey").value("company-space-offer-invalid"));
         form.put("offerStartDate", LocalDate.now().plusMonths(1).toString());
         form.remove("offerProgramSlug");
+        submitForm(nextIp(), form).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.messageKey").value("company-space-offer-invalid"));
+        // Formation masquée à l'œil : refusée comme une formation inconnue.
+        entityManager.createQuery("UPDATE CompanySpaceProgram p SET p.visible = false WHERE p.slug = 'bach-rh'").executeUpdate();
+        entityManager.clear();
+        form.put("offerProgramSlug", "bach-rh");
         submitForm(nextIp(), form).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.messageKey").value("company-space-offer-invalid"));
         assertThat(companyRepository.findByEmail("rh@omega2-fictive.test")).isEmpty();
@@ -407,7 +452,7 @@ class CompanyAccessIntegrationTest {
         ArgumentCaptor<String> link = ArgumentCaptor.forClass(String.class);
         submitForm(nextIp(), profilesForm("rh@kappa-fictive.test", "Kappa", "Nina"), key).andExpect(status().isAccepted());
         verify(emailService).sendCompanySpaceAccessLink(eq("rh@kappa-fictive.test"), any(), any(), link.capture(), any(), any());
-        assertThat(link.getValue()).startsWith("http://localhost:5173/entreprise/acces?jeton=").endsWith("&cle=" + key);
+        assertThat(link.getValue()).startsWith("http://localhost:5173/entreprise/acces?cle=" + key + "#jeton=");
         CompanySpaceCompany company = companyRepository.findByEmail("rh@kappa-fictive.test").orElseThrow();
         assertThat(tokenRepository.findUsable(company.getId(), Instant.now()).get(0).getExpiresAt())
                 .isCloseTo(Instant.now().plus(Duration.ofDays(7)), within(1, java.time.temporal.ChronoUnit.MINUTES));
@@ -427,6 +472,9 @@ class CompanyAccessIntegrationTest {
         assertThat(JsonPath.<String>read(profile, "$.data.promotion")).isEqualTo("Bachelor RH Zorglub 2026-2027");
         String cvToken = JsonPath.read(profile, "$.data.cvToken");
         publicCall(get("/public/entreprise/cv/" + cvToken).cookie(cookie)).andExpect(status().isOk());
+        // Rechargement ou retour sur l'onglet dans l'heure : pas de nouvelle consultation.
+        publicCall(get("/public/entreprise/profils/" + zephyrine.getId() + "?formation=bach-rh").cookie(cookie)).andExpect(status().isOk());
+        publicCall(get("/public/entreprise/cv/" + cvToken).cookie(cookie)).andExpect(status().isOk());
         // Étudiant d'une autre formation (ou inconnu) : 404, rien d'enregistré.
         publicCall(get("/public/entreprise/profils/" + zephyrine.getId() + "?formation=bts-sio1a").cookie(cookie))
                 .andExpect(status().isNotFound());
@@ -442,8 +490,11 @@ class CompanyAccessIntegrationTest {
         assertThat(JsonPath.<List<String>>read(views, "$.data[*].studentName")).containsOnly("Zéphyrine Quasimodo");
         perform(get("/company-space/companies"), zephyrine).andExpect(status().isForbidden());
 
+        perform(put("/me/company-space").contentType(MediaType.APPLICATION_JSON).content("{\"keySkills\":[\"Paie\",\"SIRH\"]}"), zephyrine)
+                .andExpect(status().isOk());
         perform(get("/gdpr/export"), zephyrine)
                 .andExpect(jsonPath("$.data.companySpace.consultations", hasSize(2)))
+                .andExpect(jsonPath("$.data.userProfile.keySkills", hasSize(2)))
                 .andExpect(jsonPath("$.data.companySpace.consultations[0].company").value("Lambda Fictive"));
 
         perform(patch("/gdpr/students/" + zephyrine.getId() + "/anonymize"), admin).andExpect(status().isOk());
@@ -468,7 +519,7 @@ class CompanyAccessIntegrationTest {
     }
 
     @Test
-    @DisplayName("Conservation : fiche entreprise sans visite ni formulaire depuis un an effacée la nuit, avec ses liens et consultations ; visite récente : gardée")
+    @DisplayName("Conservation : fiche sans visite ni formulaire depuis un an effacée la nuit, avec ses liens et consultations ; visite récente : gardée ; consultations et liens expirés de plus d'un an effacés")
     void inactiveCompaniesArePurged() throws Exception {
         String oldRaw = submitAndCaptureToken(profilesForm("rh@ancienne-fictive.test", "Ancienne Fictive", "Paul"));
         publicCall(get("/public/entreprise/profils/" + zephyrine.getId() + "?formation=bach-rh")
@@ -494,6 +545,24 @@ class CompanyAccessIntegrationTest {
         assertThat(viewRepository.findByCompanyIdOrderByViewedAtDesc(oldId)).isEmpty();
         assertThat(companyRepository.findByEmail("rh@visiteuse-fictive.test")).isPresent();
         assertThat(companyRepository.findByEmail("rh@recente-fictive.test")).isPresent();
+
+        // Entreprise active : consultation de plus d'un an et lien expiré depuis plus d'un an effacés, le reste gardé.
+        String raw = submitAndCaptureToken(profilesForm("rh@recente-fictive.test", "Recente Fictive", "Lou"));
+        publicCall(get("/public/entreprise/profils/" + zephyrine.getId() + "?formation=bach-rh")
+                .cookie(new Cookie(CompanyAccessCookie.NAME, raw))).andExpect(status().isOk());
+        entityManager.flush();
+        UUID recentId = companyRepository.findByEmail("rh@recente-fictive.test").orElseThrow().getId();
+        entityManager.createQuery("UPDATE CompanySpaceProfileView v SET v.viewedAt = :t").setParameter("t", longAgo).executeUpdate();
+        entityManager.createQuery("UPDATE CompanySpaceAccessToken t SET t.expiresAt = :t WHERE t.tokenHash <> :keep")
+                .setParameter("t", longAgo).setParameter("keep", CompanyAccessService.hash(raw)).executeUpdate();
+        entityManager.clear();
+        adminService.purgeOldRequests();
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(viewRepository.findByCompanyIdOrderByViewedAtDesc(recentId)).isEmpty();
+        assertThat(tokenRepository.findAll()).extracting(CompanySpaceAccessToken::getTokenHash)
+                .containsExactly(CompanyAccessService.hash(raw));
+        assertThat(companyRepository.findByEmail("rh@recente-fictive.test")).isPresent();
     }
 
     // ─── API Recherche d'entreprises ──────────────────────────────────────────────────
@@ -517,6 +586,10 @@ class CompanyAccessIntegrationTest {
 
         when(lookupClient.search("Panne Fictive")).thenThrow(new org.springframework.web.client.ResourceAccessException("timeout"));
         assertThat(JsonPath.<List<Object>>read(publicJson(get("/public/entreprise/recherche-entreprises?q=Panne Fictive")), "$.data")).isEmpty();
+        // API en panne : plus aucun appel pendant une minute (les frappes suivantes ne bloquent pas le serveur).
+        assertThat(JsonPath.<List<Object>>read(publicJson(get("/public/entreprise/recherche-entreprises?q=Autre Fictive")), "$.data")).isEmpty();
+        verify(lookupClient, never()).search("Autre Fictive");
+        org.springframework.test.util.ReflectionTestUtils.setField(lookupService, "pausedUntil", Instant.EPOCH);
         assertThat(JsonPath.<List<Object>>read(publicJson(get("/public/entreprise/recherche-entreprises?q=ab")), "$.data")).isEmpty();
         verify(lookupClient, never()).search("ab");
     }
@@ -547,7 +620,7 @@ class CompanyAccessIntegrationTest {
         verify(emailService, atLeastOnce()).sendCompanySpaceAccessLink(eq(form.get("email").toString().toLowerCase()), any(), any(),
                 link.capture(), any(), any());
         String last = link.getAllValues().get(link.getAllValues().size() - 1);
-        return last.replaceAll(".*[?&]jeton=([^&]+).*", "$1");
+        return last.replaceAll(".*#jeton=([^&]+)$", "$1");
     }
 
     private ResultActions submitForm(String ip, Map<String, Object> form) throws Exception {

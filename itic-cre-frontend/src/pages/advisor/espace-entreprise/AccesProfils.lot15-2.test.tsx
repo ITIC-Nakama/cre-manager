@@ -39,16 +39,17 @@ beforeEach(() => {
 });
 
 describe('Lot 15.2 : page du lien d’accès', () => {
-    it('jeton envoyé au serveur, retiré de la barre d’adresse, puis « Nos candidats »', async () => {
-        window.history.replaceState(null, '', '/entreprise/acces?jeton=jeton-fictif');
+    it('jeton du fragment (#jeton=) envoyé au serveur, retiré de la barre d’adresse, puis « Nos candidats »', async () => {
+        window.history.replaceState(null, '', '/entreprise/acces#jeton=jeton-fictif');
         const replace = vi.spyOn(window.history, 'replaceState');
         api.post.mockReturnValue(ok({ active: true, companyName: 'Acme Fictive', contactName: 'Paul Durand', email: 'paul@acme-fictive.test',
             phone: null, expiresAt: '2027-01-30T10:00:00Z' }));
         vi.useFakeTimers({ shouldAdvanceTime: true });
         try {
-            wrap(<CompanyAccessPage />, '/entreprise/acces?jeton=jeton-fictif');
+            wrap(<CompanyAccessPage />, '/entreprise/acces');
             expect(replace.mock.calls.map((c) => c[2])).toContain('/entreprise/acces');
             expect(window.location.search).toBe('');
+            expect(window.location.hash).toBe('');
             await flush();
             expect(api.post).toHaveBeenCalledWith('/public/entreprise/acces/ouvrir', { token: 'jeton-fictif' }, { params: {} });
             expect(screen.getByText('Accès ouvert')).toBeTruthy();
@@ -61,10 +62,31 @@ describe('Lot 15.2 : page du lien d’accès', () => {
         }
     });
 
-    it('lien expiré ou retiré (410) : message du serveur, aucun accès', async () => {
+    it('page quittée avant la redirection : aucune navigation après coup', async () => {
+        window.history.replaceState(null, '', '/entreprise/acces#jeton=jeton-fictif');
+        api.post.mockReturnValue(ok({ active: true, companyName: 'Acme Fictive', contactName: 'Paul Durand', email: 'paul@acme-fictive.test',
+            phone: null, expiresAt: '2027-01-30T10:00:00Z' }));
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        const clear = vi.spyOn(globalThis, 'clearTimeout');
+        try {
+            const view = wrap(<CompanyAccessPage />, '/entreprise/acces');
+            await flush();
+            expect(screen.getByText('Accès ouvert')).toBeTruthy();
+            view.unmount();
+            expect(clear).toHaveBeenCalled();
+            await act(async () => { vi.advanceTimersByTime(1600); });
+            expect(screen.queryByText('Nos candidats')).toBeNull();
+        } finally {
+            clear.mockRestore();
+            vi.useRealTimers();
+        }
+    });
+
+    it('ancien format (?jeton=) toujours accepté ; lien expiré ou retiré (410) : message du serveur, aucun accès', async () => {
         api.post.mockRejectedValue({ response: { status: 410, data: { message: 'Ce lien a expiré. Demandez-en un nouveau.' } } });
         wrap(<CompanyAccessPage />, '/entreprise/acces?jeton=vieux-jeton');
         await flush();
+        expect(api.post).toHaveBeenCalledWith('/public/entreprise/acces/ouvrir', { token: 'vieux-jeton' }, { params: {} });
         expect(screen.getByText('Ce lien n’est plus valable')).toBeTruthy();
         expect(screen.getByText('Ce lien a expiré. Demandez-en un nouveau.')).toBeTruthy();
     });
@@ -84,6 +106,13 @@ const company = (over: Partial<AdminCompany> = {}): AdminCompany => ({
 });
 
 describe('Lot 15.2 : onglet « Entreprises »', () => {
+    it('liste en erreur : message, pas de chargement sans fin', async () => {
+        api.get.mockRejectedValue({ response: { status: 500 } });
+        wrap(<CompaniesTab />);
+        expect(await screen.findByRole('alert')).toBeTruthy();
+        expect(screen.getByText('La liste des entreprises n’a pas pu être chargée.')).toBeTruthy();
+    });
+
     it('fiche, consultations (profil et CV), retrait de l’accès après confirmation', async () => {
         api.get.mockImplementation((url: string) => {
             if (url === '/company-space/companies') return ok([company(), company({ id: 'c2', companyName: 'Sans Accès SARL', accessExpiresAt: null, siret: null, headcount: null, nafCode: null })]);

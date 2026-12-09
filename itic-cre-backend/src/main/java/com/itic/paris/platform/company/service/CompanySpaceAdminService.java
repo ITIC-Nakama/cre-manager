@@ -15,7 +15,9 @@ import com.itic.paris.platform.auth.repository.UserRepository;
 import com.itic.paris.platform.company.model.CompanySpaceProgram;
 import com.itic.paris.platform.company.model.CompanySpaceRequest;
 import com.itic.paris.platform.company.model.CompanySpaceSettings;
+import com.itic.paris.platform.company.repository.CompanySpaceAccessTokenRepository;
 import com.itic.paris.platform.company.repository.CompanySpaceCompanyRepository;
+import com.itic.paris.platform.company.repository.CompanySpaceProfileViewRepository;
 import com.itic.paris.platform.company.repository.CompanySpaceProgramRepository;
 import com.itic.paris.platform.company.repository.CompanySpaceRequestRepository;
 import com.itic.paris.platform.company.repository.CompanySpaceSettingsRepository;
@@ -139,6 +141,8 @@ public class CompanySpaceAdminService {
     private final CompanySpaceProgramRepository programRepository;
     private final CompanySpaceRequestRepository requestRepository;
     private final CompanySpaceCompanyRepository companyRepository;
+    private final CompanySpaceProfileViewRepository viewRepository;
+    private final CompanySpaceAccessTokenRepository tokenRepository;
     private final CompanySpaceStatsRepository statsRepository;
     private final PromotionRepository promotionRepository;
     private final StudentRepository studentRepository;
@@ -421,7 +425,7 @@ public class CompanySpaceAdminService {
     /**
      * Coordonnées des entreprises (chaque nuit, 3 h 30) : demandes effacées un an après leur envoi ; lot 15.2, fiches
      * entreprises (avec leurs liens, consultations et offres) effacées après un an sans visite ni nouveau formulaire,
-     * comme l'annonce le formulaire d'accès.
+     * comme l'annonce le formulaire d'accès ; consultations et liens expirés de plus d'un an effacés.
      */
     @Scheduled(cron = "${app.company-space.purge.cron:0 30 3 * * *}", zone = "Europe/Paris")
     @Transactional
@@ -434,6 +438,12 @@ public class CompanySpaceAdminService {
         int companies = companyRepository.deleteInactiveSince(before);
         if (companies > 0) {
             log.info("Espace entreprise : {} fiche(s) entreprise sans visite depuis un an supprimée(s)", companies);
+        }
+        // Entreprises encore actives : consultations de plus d'un an et liens expirés depuis plus d'un an.
+        int views = viewRepository.deleteOlderThan(before);
+        int tokens = tokenRepository.deleteExpiredBefore(before);
+        if (views + tokens > 0) {
+            log.info("Espace entreprise : {} consultation(s) et {} lien(s) de plus d'un an supprimé(s)", views, tokens);
         }
     }
 

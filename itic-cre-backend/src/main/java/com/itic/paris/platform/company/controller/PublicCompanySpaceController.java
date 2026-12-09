@@ -1,6 +1,7 @@
 package com.itic.paris.platform.company.controller;
 
 import com.itic.paris.platform.company.service.CompanyAccessCookie;
+import org.springframework.dao.DataIntegrityViolationException;
 import com.itic.paris.platform.company.service.CompanyAccessService;
 import com.itic.paris.platform.company.service.CompanyAccessService.AccessForm;
 import com.itic.paris.platform.company.service.CompanyAccessService.AccessInfo;
@@ -122,7 +123,13 @@ public class PublicCompanySpaceController {
     public ResponseEntity<Void> requestAccess(@RequestBody AccessForm form, @RequestParam(name = "cle", required = false) String key,
                                               HttpServletRequest request) {
         feature.requirePublicAccess();
-        accessService.submit(form, key, ClientIpResolver.resolve(request));
+        String ip = ClientIpResolver.resolve(request);
+        try {
+            accessService.submit(form, key, ip);
+        } catch (DataIntegrityViolationException sameEmailAtTheSameTime) {
+            // Deux envois simultanés pour une nouvelle adresse : le premier a créé la fiche, le second la retrouve.
+            accessService.submit(form, key, ip);
+        }
         return ResponseEntity.accepted().header("X-Robots-Tag", NOINDEX).build();
     }
 
