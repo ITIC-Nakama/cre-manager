@@ -5,12 +5,9 @@ import {
     fetchCVStatuts,
     updateCVStatus,
     updateCVStatutConfig,
-    addCVComment,
-    fetchCVComments,
-    deleteCVComment,
+    sendCVFeedback,
     fetchCVStats,
     fetchMyCV,
-    fetchMyComments,
     uploadMyCV,
     fetchCVByStudent, type CVStatsFilters
 } from '../api-s/requests/CVRequest';
@@ -36,14 +33,6 @@ export function useCVStatuts() {
     });
 }
 
-export function useCVComments(cvId: string | null) {
-    return useQuery({
-        queryKey: ['cv-comments', cvId],
-        queryFn: () => fetchCVComments(cvId!),
-        enabled: !!cvId,
-    });
-}
-
 export function useUpdateCVStatus() {
     const queryClient = useQueryClient();
     return useMutation({
@@ -58,24 +47,19 @@ export function useUpdateCVStatus() {
     });
 }
 
-export function useAddCVComment() {
+/**
+ * Retour sur un CV, envoyé dans la messagerie de l'étudiant (« Retour sur ton CV ») : le fil de l'étudiant et la
+ * liste des conversations de l'équipe sont redemandés.
+ */
+export function useSendCVFeedback() {
     const queryClient = useQueryClient();
     return useMutation({
-        mutationFn: ({ cvId, contenu }: { cvId: string; contenu: string }) =>
-            addCVComment(cvId, contenu),
-        onSuccess: (_data, variables) =>
-            queryClient.invalidateQueries({ queryKey: ['cv-comments', variables.cvId] }),
-    });
-}
-
-
-export function useDeleteCVComment() {
-    const queryClient = useQueryClient();
-    return useMutation({
-        mutationFn: (variables: { cvId: string; commentId: string }) =>
-            deleteCVComment(variables.commentId),
-        onSuccess: (_data, variables) =>
-            queryClient.invalidateQueries({ queryKey: ['cv-comments', variables.cvId] }),
+        mutationFn: ({ cvId, contenu, section }: { cvId: string; studentId: string; contenu: string; section: string | null }) =>
+            sendCVFeedback(cvId, contenu, section),
+        onSuccess: (_data, variables) => {
+            void queryClient.invalidateQueries({ queryKey: ['conversations', 'thread', variables.studentId] });
+            void queryClient.invalidateQueries({ queryKey: ['conversations', 'list'] });
+        },
     });
 }
 
@@ -102,16 +86,6 @@ export function useMyCV() {
     return useQuery({
         queryKey: ['my-cv'],
         queryFn: fetchMyCV,
-        retry: retryUnlessClientError,
-    });
-}
-
-/** Commentaires du conseiller ; à n'activer que si l'étudiant a un CV (sinon la route répond 404, lue comme []). */
-export function useMyComments(enabled = true) {
-    return useQuery({
-        queryKey: ['my-cv-comments'],
-        queryFn: fetchMyComments,
-        enabled,
         retry: retryUnlessClientError,
     });
 }

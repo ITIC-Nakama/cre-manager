@@ -1,0 +1,46 @@
+import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
+import { ArrowRight, FileText } from 'lucide-react';
+import type { ConversationMessage } from '../../types/models/Conversation';
+import { CV_FORM_SECTION_LABELS, cvSectionAnchor, isCvFormSectionKey } from '../../types/models/CVBuilder';
+
+/** Assistant de CV de l'étudiant : un lien …#cv-section-<clé> y ouvre la section visée. */
+const CV_BUILDER_PATH = '/student/cv/assistant';
+const CV_PAGE_PATH = '/student/cv';
+
+interface Props {
+  message: ConversationMessage;
+  /** L'étudiant (tutoiement, lien vers son CV) ou l'équipe (nom de la section, sans lien). */
+  audience: 'staff' | 'student';
+}
+
+/**
+ * Contenu d'un message « Retour sur ton CV » : l'étiquette (avec la section visée s'il y en a une), le texte, et pour
+ * l'étudiant un lien vers la section dans l'assistant de CV, ou vers son CV entier (CV déposé en PDF, pas de section).
+ */
+export default function CvFeedbackContent({ message, audience }: Props) {
+  const { t } = useTranslation();
+  const section = isCvFormSectionKey(message.cvSection) ? message.cvSection : null;
+  const sectionLabel = section ? t(`studentCvBuilder.sections.${section}.title`, CV_FORM_SECTION_LABELS[section]) : null;
+  const tag = audience === 'student'
+    ? t('conversation.cv_feedback.tag_student', 'Retour sur ton CV')
+    : t('conversation.cv_feedback.tag_staff', 'Retour sur le CV');
+
+  return (
+    <>
+      <span data-testid="cv-feedback-tag"
+        className="self-start inline-flex items-center gap-1 max-w-full px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 dark:bg-amber-900/60 text-amber-900 dark:text-amber-100">
+        <FileText className="h-3 w-3 shrink-0" aria-hidden="true" />
+        <span className="truncate">{sectionLabel ? `${tag} · ${sectionLabel}` : tag}</span>
+      </span>
+      <p className="whitespace-pre-wrap">{message.body}</p>
+      {audience === 'student' && (
+        <Link to={section ? `${CV_BUILDER_PATH}#${cvSectionAnchor(section)}` : CV_PAGE_PATH}
+          className="self-start inline-flex items-center gap-1 text-xs font-semibold text-amber-800 dark:text-amber-300 underline underline-offset-2 hover:text-amber-950 dark:hover:text-amber-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 rounded">
+          {section ? t('conversation.cv_feedback.see_section', 'Voir la section') : t('conversation.cv_feedback.see_cv', 'Voir mon CV')}
+          <ArrowRight className="h-3 w-3" aria-hidden="true" />
+        </Link>
+      )}
+    </>
+  );
+}

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CheckCheck, Loader2 } from 'lucide-react';
 import type { ConversationMessage } from '../../types/models/Conversation';
+import CvFeedbackContent from './CvFeedbackContent';
 
 interface Props {
   messages: ConversationMessage[];
@@ -74,6 +75,8 @@ export default function MessageList({
     : null;
 
   const authorLabel = (m: ConversationMessage) => {
+    // Retour sur le CV dont l'auteur n'existe plus (anciens retours repris compris) : signé « Équipe ITIC ».
+    if (m.formerStaff && m.kind === 'CV_FEEDBACK') return t('conversation.cv_feedback.team', 'Équipe ITIC');
     if (m.formerStaff) return t('conversation.common.former_staff', 'Compte supprimé');
     const name = [m.authorFirstName, m.authorLastName].filter(Boolean).join(' ');
     if (audience === 'student' && !m.fromStudent) {
@@ -103,6 +106,8 @@ export default function MessageList({
             const newDay = !previous || !sameDay(new Date(previous.createdAt), date);
             const ours = audience === 'staff' ? !m.fromStudent : m.fromStudent;
             const showAuthor = !m.mine && (!previous || previous.authorId !== m.authorId || previous.fromStudent !== m.fromStudent || newDay);
+            // « Retour sur ton CV » : même place qu'un message, couleur ambre distincte (clair et sombre), étiquette et lien.
+            const cvFeedback = m.kind === 'CV_FEEDBACK';
             return (
               <li key={m.id} className="flex flex-col">
                 {newDay && (
@@ -125,14 +130,17 @@ export default function MessageList({
                   {showAuthor && (
                     <span className="px-1 mb-0.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">{authorLabel(m)}</span>
                   )}
-                  <div className={`px-3.5 py-2 rounded-2xl text-sm leading-relaxed whitespace-pre-wrap break-words [overflow-wrap:anywhere] ${
-                    m.mine
-                      ? 'bg-[#3f74ff] text-white rounded-br-md'
-                      : ours
-                        ? 'bg-indigo-50 dark:bg-indigo-950/50 text-slate-800 dark:text-slate-100 rounded-br-md'
-                        : 'bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-bl-md'
+                  <div data-kind={cvFeedback ? 'cv-feedback' : undefined}
+                    className={`px-3.5 py-2 rounded-2xl text-sm leading-relaxed break-words [overflow-wrap:anywhere] ${
+                    cvFeedback
+                      ? `flex flex-col gap-1.5 bg-amber-50 dark:bg-amber-950/40 text-slate-800 dark:text-slate-100 border border-amber-300 dark:border-amber-700/70 ${ours ? 'rounded-br-md' : 'rounded-bl-md'}`
+                      : m.mine
+                        ? 'whitespace-pre-wrap bg-[#3f74ff] text-white rounded-br-md'
+                        : ours
+                          ? 'whitespace-pre-wrap bg-indigo-50 dark:bg-indigo-950/50 text-slate-800 dark:text-slate-100 rounded-br-md'
+                          : 'whitespace-pre-wrap bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-bl-md'
                   }`}>
-                    {m.body}
+                    {cvFeedback ? <CvFeedbackContent message={m} audience={audience} /> : m.body}
                   </div>
                   <span className="px-1 mt-0.5 inline-flex items-center gap-1 text-[10px] text-slate-400">
                     <time dateTime={m.createdAt}>{formatTime(date)}</time>

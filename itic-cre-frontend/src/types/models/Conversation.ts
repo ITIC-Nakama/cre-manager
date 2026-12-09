@@ -16,9 +16,15 @@ export interface ConversationMessage {
   authorFirstName: string | null;
   authorLastName: string | null;
   authorRole: 'STUDENT' | 'ADVISOR' | 'ADMIN' | null;
-  /** Compte de l'équipe supprimé : « Compte supprimé ». */
+  /** Compte de l'équipe supprimé : « Compte supprimé » (« Équipe ITIC » pour un retour sur le CV). */
   formerStaff: boolean;
+  /** MESSAGE (ordinaire) ou CV_FEEDBACK (« Retour sur ton CV ») ; absent sur une ancienne API = MESSAGE. */
+  kind?: ConversationMessageKind;
+  /** Retour sur le CV : section visée (clé de l'assistant de CV) ; null = le CV entier. */
+  cvSection?: string | null;
 }
+
+export type ConversationMessageKind = 'MESSAGE' | 'CV_FEEDBACK';
 
 export interface ConversationThread {
   /** null tant qu'aucun message n'a été écrit. */

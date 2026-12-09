@@ -1,6 +1,7 @@
 import { apiClient } from '../AxiosApiClient';
 import { unwrap } from '../unwrap';
-import type { CVRow, CVStatut, CVComment, CVResponse, CVPage, CVListParams, CVStatCount } from '../../types/models/CV';
+import type { CVRow, CVStatut, CVResponse, CVPage, CVListParams, CVStatCount } from '../../types/models/CV';
+import type { ConversationMessage } from '../../types/models/Conversation';
 
 
 /** GET /cv — lister tous les CV avec pagination (conseiller) */
@@ -31,19 +32,12 @@ export function updateCVStatus(cvId: string, statutId: string): Promise<CVRow> {
     return apiClient.put(`/cv/${cvId}/status`, { statutId }).then((r) => unwrap<CVRow>(r));
 }
 
-/** POST /cv/{cvId}/comments — ajouter un commentaire sur un CV */
-export function addCVComment(cvId: string, contenu: string): Promise<CVComment> {
-    return apiClient.post(`/cv/${cvId}/comments`, { contenu }).then((r) => unwrap<CVComment>(r));
-}
-
-/** GET /cv/{cvId}/comments — lister les commentaires sur un CV */
-export function fetchCVComments(cvId: string): Promise<CVComment[]> {
-    return apiClient.get(`/cv/${cvId}/comments`).then((r) => unwrap<CVComment[]>(r));
-}
-
-/** DELETE /cv/comments/{commentId} — supprimer un commentaire */
-export function deleteCVComment(commentId: string): Promise<void> {
-    return apiClient.delete(`/cv/comments/${commentId}`).then(() => undefined);
+/**
+ * POST /cv/{cvId}/comments — retour de l'équipe sur un CV : il part dans la messagerie de l'étudiant (message
+ * « Retour sur ton CV »), avec la section visée (facultative ; ignorée pour un CV déposé en PDF).
+ */
+export function sendCVFeedback(cvId: string, contenu: string, section: string | null): Promise<ConversationMessage> {
+    return apiClient.post(`/cv/${cvId}/comments`, { contenu, section }).then((r) => unwrap<ConversationMessage>(r));
 }
 
 /** Filtres de la liste repris par les puces (GET /cv/stats), pour qu'une puce affiche le nombre de lignes de la liste. */
@@ -86,14 +80,6 @@ export function fetchMyCV(): Promise<CVResponse | null> {
     // 204 (corps vide) depuis le 13/11/2026 ; 404 sur les anciennes versions de l'API : dans les deux cas, pas de CV.
     return apiClient.get('/cv/me').then((r) => unwrap<CVResponse | ''>(r) || null).catch((error) => {
         if (isNotFound(error)) return null;
-        throw error;
-    });
-}
-
-/** GET /cv/me/comments — commentaires sur le CV de l'étudiant connecté ; liste vide s'il n'a pas de CV (404). */
-export function fetchMyComments(): Promise<CVComment[]> {
-    return apiClient.get('/cv/me/comments').then((r) => unwrap<CVComment[]>(r)).catch((error) => {
-        if (isNotFound(error)) return [];
         throw error;
     });
 }

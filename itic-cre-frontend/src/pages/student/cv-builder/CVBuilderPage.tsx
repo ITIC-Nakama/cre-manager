@@ -7,14 +7,15 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
+import { useLocation } from 'react-router-dom';
 import {
   CV_DRAFT_KEY, useDownloadMyCvPdf, useMyCvDraft, useMyCvScore, useResetMyCvDraft, useSaveMyCvDraft, useSubmitMyCv,
 } from '../../../hooks/useCVBuilder';
-import { useMyCV, useMyComments } from '../../../hooks/useCV';
+import { useMyCV } from '../../../hooks/useCV';
 import { previewMyCv } from '../../../api-s/requests/CVBuilderRequest';
 import { getApiErrorMessage } from '../../../utils/errorHelper';
 import {
-  CV_SECTIONS, CV_TEMPLATE_SECTIONS, type CvBuilderFormValues, type CvDraftPayload, type CvDraftResponse, type CvFormSectionKey,
+  CV_FORM_SECTION_LABELS, CV_SECTIONS, CV_TEMPLATE_SECTIONS, cvSectionAnchor, isCvFormSectionKey, type CvBuilderFormValues, type CvDraftPayload, type CvDraftResponse, type CvFormSectionKey,
   type CvPhotoInfo, type CvSectionKey,
 } from '../../../types/models/CVBuilder';
 import BuilderToolbar, { type SaveStatus } from './components/BuilderToolbar';
@@ -25,7 +26,6 @@ import { useUserStore } from '../../../store/UserStore';
 import SectionCard from './components/SectionCard';
 import CVPreview from './components/CVPreview';
 import CompletenessPanel from './components/CompletenessPanel';
-import CVComments from '../cv/components/CVComments';
 import CVReplaceModal from '../cv/components/CVReplaceModal';
 import IdentiteSection from './components/sections/IdentiteSection';
 import AccrocheSection from './components/sections/AccrocheSection';
@@ -44,15 +44,15 @@ const PREVIEW_DELAY_MS = 600;
 interface SectionDef { title: string; help: string; icon: LucideIcon; Component: ComponentType }
 
 const SECTION_DEFS: Record<CvFormSectionKey, SectionDef> = {
-  identite: { title: 'Identité et contact', help: 'Repris de ton compte : vérifie et complète.', icon: User, Component: IdentiteSection },
-  accroche: { title: 'Accroche', help: 'Le court paragraphe en tête de CV, lu en premier par le recruteur.', icon: Quote, Component: AccrocheSection },
-  experiences: { title: 'Expériences', help: 'Du plus récent au plus ancien : alternance, stages, jobs, bénévolat.', icon: Briefcase, Component: ExperiencesSection },
-  formations: { title: 'Formation', help: 'Ta formation ITIC en premier, puis les diplômes précédents.', icon: GraduationCap, Component: FormationsSection },
-  projets: { title: 'Projets', help: 'Projets d’école ou personnels qui montrent ce que tu sais faire.', icon: FolderGit2, Component: ProjetsSection },
-  competences: { title: 'Compétences', help: 'Des mots-clés précis : ce sont eux que les recruteurs recherchent.', icon: Wrench, Component: CompetencesSection },
-  langues: { title: 'Langues', help: 'Indique toujours un niveau.', icon: Languages, Component: LanguesSection },
-  certifications: { title: 'Certifications', help: 'TOEIC, Voltaire, PIX, certifications techniques…', icon: Award, Component: CertificationsSection },
-  centresInteret: { title: 'Centres d’intérêt', help: 'Facultatif, mais utile pour engager la conversation en entretien.', icon: Heart, Component: CentresInteretSection },
+  identite: { title: CV_FORM_SECTION_LABELS.identite, help: 'Repris de ton compte : vérifie et complète.', icon: User, Component: IdentiteSection },
+  accroche: { title: CV_FORM_SECTION_LABELS.accroche, help: 'Le court paragraphe en tête de CV, lu en premier par le recruteur.', icon: Quote, Component: AccrocheSection },
+  experiences: { title: CV_FORM_SECTION_LABELS.experiences, help: 'Du plus récent au plus ancien : alternance, stages, jobs, bénévolat.', icon: Briefcase, Component: ExperiencesSection },
+  formations: { title: CV_FORM_SECTION_LABELS.formations, help: 'Ta formation ITIC en premier, puis les diplômes précédents.', icon: GraduationCap, Component: FormationsSection },
+  projets: { title: CV_FORM_SECTION_LABELS.projets, help: 'Projets d’école ou personnels qui montrent ce que tu sais faire.', icon: FolderGit2, Component: ProjetsSection },
+  competences: { title: CV_FORM_SECTION_LABELS.competences, help: 'Des mots-clés précis : ce sont eux que les recruteurs recherchent.', icon: Wrench, Component: CompetencesSection },
+  langues: { title: CV_FORM_SECTION_LABELS.langues, help: 'Indique toujours un niveau.', icon: Languages, Component: LanguesSection },
+  certifications: { title: CV_FORM_SECTION_LABELS.certifications, help: 'TOEIC, Voltaire, PIX, certifications techniques…', icon: Award, Component: CertificationsSection },
+  centresInteret: { title: CV_FORM_SECTION_LABELS.centresInteret, help: 'Facultatif, mais utile pour engager la conversation en entretien.', icon: Heart, Component: CentresInteretSection },
 };
 
 /**
@@ -144,7 +144,6 @@ function CVBuilderEditor({ initial, onReload, onResetDone, onSubmitted }: {
   const userId = useUserStore((state) => state.user?.id);
   const [justSubmitted, setJustSubmitted] = useState(false);
   const { data: myCv } = useMyCV();
-  const { data: comments = [] } = useMyComments(!!myCv);
   const { data: completeness, isFetching: scoreLoading } = useMyCvScore(true);
 
   // ─── Enregistrement automatique ───────────────────────────────────────
@@ -266,7 +265,20 @@ function CVBuilderEditor({ initial, onReload, onResetDone, onSubmitted }: {
   }, [saveNow]);
 
   // ─── Sections ─────────────────────────────────────────────────────────
-  const [openSections, setOpenSections] = useState<Set<CvFormSectionKey>>(() => new Set(['identite']));
+  // Lien « Voir la section » d'un retour sur le CV (messagerie) : …/assistant#cv-section-<clé> ouvre cette section.
+  const { hash } = useLocation();
+  const hashKey = hash.startsWith('#cv-section-') ? decodeURIComponent(hash.slice('#cv-section-'.length)) : null;
+  const linkedSection = isCvFormSectionKey(hashKey) ? hashKey : null;
+  const [openSections, setOpenSections] = useState<Set<CvFormSectionKey>>(
+    () => new Set<CvFormSectionKey>(linkedSection ? ['identite', linkedSection] : ['identite']));
+  useEffect(() => {
+    if (!linkedSection) return;
+    const timer = window.setTimeout(() => {
+      const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      document.getElementById(cvSectionAnchor(linkedSection))?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+    }, 150);
+    return () => window.clearTimeout(timer);
+  }, [linkedSection]);
   const [mobileTab, setMobileTab] = useState<'form' | 'preview'>('form');
   const order = useWatch({ control, name: 'data.ordreSections' });
   const hiddenSections = useWatch({ control, name: 'data.sectionsMasquees' });
@@ -489,7 +501,6 @@ function CVBuilderEditor({ initial, onReload, onResetDone, onSubmitted }: {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
           <div className={`${mobileTab === 'form' ? 'flex' : 'hidden'} lg:flex flex-col gap-3 min-w-0`}>
             <CompletenessPanel completeness={completeness} loading={scoreLoading} onOpenSection={openSection} />
-            {comments.length > 0 && <CVComments comments={comments} />}
             {renderSection('identite')}
             {renderSection('accroche')}
             {order.map((key) => renderSection(key))}

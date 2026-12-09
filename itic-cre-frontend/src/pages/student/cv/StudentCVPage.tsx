@@ -1,15 +1,16 @@
 import { lazy, Suspense, useState } from 'react';
-import { useMyCV, useMyComments, useUploadMyCV } from '../../../hooks/useCV';
+import { useMyCV, useUploadMyCV } from '../../../hooks/useCV';
 import CycleStrip from './components/CycleStrip';
 import CVSheet from './components/CVSheet';
 import CVDropzone from './components/CVDropzone';
-import CVComments from './components/CVComments';
+import CVFeedbackReminder from './components/CVFeedbackReminder';
 import CVReplaceModal from './components/CVReplaceModal';
 import { AlertCircle, RefreshCw, FileText, FileUp, Loader2, PenLine } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { renderTitleWithGradient } from '../../../utils/titleUtils';
+import { getApiErrorMessage } from '../../../utils/errorHelper';
 
 // Assistant chargé à la demande (formulaire, aperçu, vignettes) : le bundle principal reste sous la limite PWA.
 const CVBuilderPage = lazy(() => import('../cv-builder/CVBuilderPage'));
@@ -30,7 +31,6 @@ export default function StudentCVPage({ mode = 'auto' }: { mode?: CvPageMode }) 
   // isPending : vrai seulement au tout premier chargement ; un rechargement en arrière-plan ne démonte jamais la page.
   const { data: cvData, isPending: cvLoading, isError, refetch } = useMyCV();
   const cv = cvData ?? null;
-  const { data: comments = [] } = useMyComments(!!cv);
   const uploadMutation = useUploadMyCV();
 
   const [isReplaceOpen, setIsReplaceOpen] = useState(false);
@@ -41,9 +41,8 @@ export default function StudentCVPage({ mode = 'auto' }: { mode?: CvPageMode }) 
     try {
       await uploadMutation.mutateAsync(file);
       toast.success(t('studentCv.toast.sent', 'CV envoyé au conseiller.'));
-    } catch (err: any) {
-      const errMsg = err?.response?.data?.message || t('studentCv.toast.errorSend', "Une erreur est survenue lors de l'envoi.");
-      toast.error(errMsg);
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, t('studentCv.toast.errorSend', "Une erreur est survenue lors de l'envoi.")));
     }
   };
 
@@ -60,9 +59,8 @@ export default function StudentCVPage({ mode = 'auto' }: { mode?: CvPageMode }) 
       toast.success(t('studentCv.toast.replaced', 'CV remplacé — statut réinitialisé.'));
       setIsReplaceOpen(false);
       setSelectedFile(null);
-    } catch (err: any) {
-      const errMsg = err?.response?.data?.message || t('studentCv.toast.errorReplace', "Une erreur est survenue lors du remplacement.");
-      toast.error(errMsg);
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, t('studentCv.toast.errorReplace', "Une erreur est survenue lors du remplacement.")));
     }
   };
 
@@ -167,6 +165,9 @@ export default function StudentCVPage({ mode = 'auto' }: { mode?: CvPageMode }) 
         </button>
       </nav>
 
+      {/* Les retours du conseiller sont dans la messagerie : ici, seulement un rappel avec un lien. */}
+      <CVFeedbackReminder />
+
       {activeTab === 'builder' ? (
         <Suspense fallback={
           <div className="flex items-center justify-center py-24 text-slate-400">
@@ -181,10 +182,9 @@ export default function StudentCVPage({ mode = 'auto' }: { mode?: CvPageMode }) 
           <CVDropzone onFileSelect={handleUpload} isUploading={uploadMutation.isPending} />
         </div>
       ) : (
-        /* État B : CV téléversé, mise en page sur 2 colonnes */
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-          {/* Colonne de gauche - informations du CV & remplacement */}
-          <div className="lg:col-span-2 flex flex-col gap-4">
+        /* État B : CV téléversé (les retours du conseiller sont dans la messagerie) */
+        <div className="max-w-3xl w-full">
+          <div className="flex flex-col gap-4">
             <CVSheet
               cv={cv}
               onReplaceToggle={() => setIsReplaceOpen(!isReplaceOpen)}
@@ -200,11 +200,6 @@ export default function StudentCVPage({ mode = 'auto' }: { mode?: CvPageMode }) 
                 warningText={t('studentCv.replaceModal.warning', "Cette action remplacera votre CV actuel, réinitialisera votre statut de validation de CV et remettra les gains d'XP éligibles en jeu pour ce cycle. Vos commentaires précédents seront conservés pour votre information.")}
               />
             )}
-          </div>
-
-          {/* Colonne de droite - commentaires conseiller */}
-          <div className="lg:col-span-1">
-            <CVComments comments={comments} />
           </div>
         </div>
       )}

@@ -1677,9 +1677,8 @@
       "status_paused": "on hold",
       "toast": {
         "status_updated": "CV status updated!",
-        "comment_added": "Comment added to CV!",
-        "comment_deleted": "Comment deleted!",
-        "error": "Error processing CV."
+        "error": "Error processing CV.",
+        "feedback_sent": "Feedback sent to the student’s messages."
       },
       "detail": {
         "cv_title": "CV Details",
@@ -1692,14 +1691,19 @@
         "updated_at": "Last updated on",
         "view_cv": "View",
         "download_cv": "Download",
-        "comments_label": "Advisor comments",
-        "no_comments": "No comments yet.",
-        "delete_comment": "Delete comment",
-        "add_comment": "Add a comment",
-        "comment_placeholder": "Write advice or correction request...",
-        "send_comment": "Send comment",
         "source": "Origin",
-        "open_student": "Open {{name}}’s profile"
+        "open_student": "Open {{name}}’s profile",
+        "feedback": {
+          "label": "Feedback on the CV",
+          "open_thread": "Open the student’s thread",
+          "hint": "Your feedback is sent to the student’s messages, with the “Feedback on your CV” label. Like any message, it cannot be deleted.",
+          "inactive": "Account deactivated: the student can no longer receive messages.",
+          "section": "Section concerned (optional)",
+          "whole_cv": "Whole CV",
+          "text": "Your feedback",
+          "placeholder": "Advice or a correction to make…",
+          "send": "Send to messages"
+        }
       },
       "filter_all_statuts": "All statuses",
       "table": {
@@ -2092,12 +2096,6 @@
       "fallbackName": "My CV.pdf",
       "editInBuilderBtn": "Edit in the builder"
     },
-    "comments": {
-      "title": "Advisor feedback",
-      "empty": "No comments yet.",
-      "emptyDesc": "Your advisor will post comments here.",
-      "fallbackAdvisor": "Advisor"
-    },
     "replaceModal": {
       "title": "Replace your CV?",
       "body": "You are about to upload the file",
@@ -2131,6 +2129,11 @@
       "builder": "Create with an ITIC template",
       "new": "New",
       "upload": "Upload a file"
+    },
+    "feedbackReminder": {
+      "title": "Your advisor’s feedback is in your messages",
+      "desc": "Each one arrives with the “Feedback on your CV” label and a link to the part of the CV concerned.",
+      "link": "Open my messages"
     }
   },
   "studentCvBuilder": {
@@ -2593,6 +2596,13 @@
       "placeholder": "Write your message…",
       "send_error": "Your message could not be sent, please try again.",
       "staff_author": "{{name}} · career team"
+    },
+    "cv_feedback": {
+      "tag_student": "Feedback on your CV",
+      "tag_staff": "Feedback on the CV",
+      "see_section": "See the section",
+      "see_cv": "See my CV",
+      "team": "ITIC team"
     }
   },
   "drafts": {
