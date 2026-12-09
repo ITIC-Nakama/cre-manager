@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Copy, KeyRound, LayoutGrid, Loader2 } from 'lucide-react';
+import { Copy, KeyRound, LayoutGrid, Link2, Loader2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { fieldClass } from '../../../components/basics/fieldStyles';
@@ -56,6 +56,7 @@ function SettingsForm({ initial, isAdmin, t }: { initial: CompanySpaceSettings; 
         { key: 'notificationEmail', label: t('company_admin.settings.notification_email', 'Adresse prévenue à chaque demande'), hint: t('company_admin.settings.notification_email_hint', 'Vide : seulement le badge du menu.') },
     ];
     const privateLink = `${window.location.origin}/entreprise?cle=${encodeURIComponent(form.accessKey)}`;
+    const validDays = Number.isInteger(form.accessLinkDays) && form.accessLinkDays >= 1 && form.accessLinkDays <= 365;
 
     return (
         <div className="space-y-6 max-w-3xl">
@@ -120,6 +121,27 @@ function SettingsForm({ initial, isAdmin, t }: { initial: CompanySpaceSettings; 
                             hideEmptyPrograms: form.hideEmptyPrograms, levelColorBts: form.levelColorBts,
                             levelColorBachelor: form.levelColorBachelor, levelColorMastere: form.levelColorMastere,
                         })}
+                        className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#3f74ff] text-white text-sm font-semibold hover:bg-[#2f63ee] disabled:opacity-50 cursor-pointer">
+                        {save.isPending && <Loader2 className="h-4 w-4 animate-spin" />}{t('company_admin.form.save', 'Enregistrer')}
+                    </button>
+                ) : <p className="text-xs text-slate-400">{t('company_admin.settings.admin_only', 'Modification réservée aux administrateurs.')}</p>}
+            </section>
+
+            {/* Lot 15.2 : lien d'accès envoyé aux entreprises après le formulaire. */}
+            <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm p-5 space-y-4" data-testid="access-settings">
+                <h2 className="flex items-center gap-2 font-bold text-slate-900 dark:text-white"><Link2 className="h-4 w-4" />{t('company_admin.settings.access_title', 'Accès des entreprises aux profils')}</h2>
+                <p className="text-sm text-slate-500 dark:text-[#9aa0a6]">
+                    {t('company_admin.settings.access_text', 'Sans rien remplir, une entreprise voit des profils anonymes. Après un formulaire court, elle reçoit par e-mail un lien qui ouvre les noms et les CV, sans compte ni mot de passe. Les liens déjà envoyés gardent leur date de fin.')}
+                </p>
+                <label className="block space-y-1.5 max-w-xs">
+                    <span className="block text-sm font-medium text-slate-700 dark:text-slate-300">{t('company_admin.settings.access_days', 'Durée du lien d’accès (jours)')}</span>
+                    <input type="number" min={1} max={365} className={fieldClass(!validDays, false)} value={Number.isNaN(form.accessLinkDays) ? '' : form.accessLinkDays} disabled={!isAdmin}
+                        onChange={(e) => setForm({ ...form, accessLinkDays: e.target.valueAsNumber })} />
+                    <span className="block text-xs text-slate-400">{t('company_admin.settings.access_days_hint', 'De 1 à 365 jours. Par défaut : 30.')}</span>
+                </label>
+                {isAdmin ? (
+                    <button type="button" disabled={save.isPending || !validDays} data-testid="save-access"
+                        onClick={() => save.mutate({ accessLinkDays: form.accessLinkDays })}
                         className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#3f74ff] text-white text-sm font-semibold hover:bg-[#2f63ee] disabled:opacity-50 cursor-pointer">
                         {save.isPending && <Loader2 className="h-4 w-4 animate-spin" />}{t('company_admin.form.save', 'Enregistrer')}
                     </button>

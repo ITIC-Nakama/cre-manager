@@ -43,7 +43,11 @@ public class SecurityConfig {
             "/auth/logout",
             "/public/alumni",
             "/public/email-preferences/unsubscribe",
-            "/public/entreprise/demandes"
+            "/public/entreprise/demandes",
+            // Lot 15.2 : formulaire d'accès, ouverture du lien reçu par e-mail, oubli de l'accès sur ce navigateur.
+            "/public/entreprise/acces",
+            "/public/entreprise/acces/ouvrir",
+            "/public/entreprise/acces/quitter"
     );
 
     private static final Set<String> PUBLIC_DOC_PREFIXES = Set.of(

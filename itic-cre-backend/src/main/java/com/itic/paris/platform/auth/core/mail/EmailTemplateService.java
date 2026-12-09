@@ -136,6 +136,21 @@ public class EmailTemplateService {
         return templateEngine.process("email/company-space-request", context);
     }
 
+    /** Lot 15.2 : lien d'accès (« lien magique ») envoyé à une entreprise après le formulaire de l'Espace entreprise. */
+    public String renderCompanySpaceAccessEmail(String contactName, String companyName, String accessUrl, String expiresOn,
+                                                String offerTitle) {
+        Context context = new Context();
+        context.setVariable("lang", "fr");
+        context.setVariable("contactName", contactName);
+        context.setVariable("companyName", companyName);
+        context.setVariable("accessUrl", accessUrl);
+        context.setVariable("expiresOn", expiresOn);
+        context.setVariable("offerTitle", offerTitle);
+        context.setVariable("privacyUrl", frontendUrl + "/privacy");
+        context.setVariable("brandName", brandName);
+        return templateEngine.process("email/company-space-access", context);
+    }
+
     public String renderInstantOffersEmail(String lang, String firstName, String programName,
                                            java.util.List<com.itic.paris.platform.alerts.service.OfferAlertMailer.AlertLine> offers,
                                            String allOffersUrl, String unsubscribeUrl) {

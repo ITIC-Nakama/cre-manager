@@ -103,6 +103,7 @@ public class GdprService {
             userProfile.setAddressLine2(student.getAddressLine2());
             userProfile.setCity(student.getCity());
             userProfile.setPortfolioUrl(student.getPortfolioUrl());
+            userProfile.setKeySkills(com.itic.paris.platform.company.service.CompanySpaceService.splitSkills(student.getKeySkills()));
             userProfile.setXpTotal(student.getXpTotal());
 
             // CV

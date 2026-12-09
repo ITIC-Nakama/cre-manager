@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useSearchParams } from 'react-router-dom';
-import { MapPin, Phone, Send } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { BadgeCheck, MapPin, Phone, Send } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import logoDark from '../../../assets/itic-paris-logo-dark.svg';
 import logoWhite from '../../../assets/itic-paris-logo-white.svg';
 import AuthControls from '../../../components/common/AuthControls';
 import CompanyRequestModal from '../../../components/company/CompanyRequestModal';
-import { rememberCompanySpaceKey } from '../../../api-s/requests/CompanySpaceRequest';
+import { leaveCompanyAccess, rememberCompanySpaceKey } from '../../../api-s/requests/CompanySpaceRequest';
+import { COMPANY_ACCESS_KEY, useCompanyAccess } from '../../../components/company/useCompanyAccess';
 import { useCompanyDirectory } from './useCompanyDirectory';
 
 /** Numéro du Pôle Entreprises affiché sur le Google Sites (repris tel quel). */
@@ -41,6 +43,9 @@ export default function CompanyLayout() {
     const { data, isError } = useCompanyDirectory();
     const [contactOpen, setContactOpen] = useState(false);
     const texts = data?.texts;
+    const queryClient = useQueryClient();
+    const { data: access } = useCompanyAccess(ready && !isError);
+    const leave = () => leaveCompanyAccess().finally(() => queryClient.invalidateQueries({ queryKey: COMPANY_ACCESS_KEY }));
 
     const navClass = ({ isActive }: { isActive: boolean }) =>
         `px-3 py-2 rounded-xl text-sm font-semibold transition-colors ${isActive
@@ -66,6 +71,19 @@ export default function CompanyLayout() {
                         <AuthControls className="flex items-center gap-1 bg-white dark:bg-[#15171f] rounded-xl p-1 shadow-sm border border-slate-200/60 dark:border-slate-800" />
                     </div>
                 </header>
+
+                {access?.active && (
+                    <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/50 text-emerald-800 dark:text-emerald-300 rounded-xl px-4 py-2.5" data-testid="access-banner">
+                        <BadgeCheck className="h-4 w-4 shrink-0" />
+                        <span className="font-semibold">
+                            {t('company.access_banner', 'Accès aux profils complets : {{company}}', { company: access.companyName ?? '' })}
+                            {access.expiresAt && ` · ${t('company.access_until', 'jusqu’au {{date}}', { date: new Date(access.expiresAt).toLocaleDateString('fr-FR') })}`}
+                        </span>
+                        <button type="button" onClick={leave} className="ml-auto text-xs font-semibold underline hover:no-underline cursor-pointer">
+                            {t('company.access_leave', 'Oublier sur cet appareil')}
+                        </button>
+                    </p>
+                )}
 
                 <main>
                     {ready && isError ? (

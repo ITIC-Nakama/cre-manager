@@ -5,27 +5,44 @@ import { useTranslation } from 'react-i18next';
 import { useModalLayer } from '../../hooks/useModalLayer';
 import { fieldClass } from '../basics/fieldStyles';
 import { submitCompanyRequest } from '../../api-s/requests/CompanySpaceRequest';
-import type { CompanyCandidate } from '../../api-s/requests/CompanySpaceRequest';
 import { getApiErrorMessage } from '../../utils/errorHelper';
+import { useCompanyAccess } from './useCompanyAccess';
+
+/** Profil choisi depuis le profil complet (lot 15.2 : le nom n'est connu qu'avec un accès). */
+export interface InterestedCandidate { id: string; name: string; formation: string }
 
 interface Props {
     /** Profil choisi (« Ce profil m'intéresse ») ; absent : « Contactez-nous ». */
-    candidate?: CompanyCandidate | null;
+    candidate?: InterestedCandidate | null;
     slug?: string | null;
     onClose: () => void;
 }
 
-/** Demande d'une entreprise (vouvoiement). Champ « website » caché : piège à robots, jamais vu par une personne. */
+/**
+ * Demande d'une entreprise (vouvoiement). Champ « website » caché : piège à robots, jamais vu par une personne.
+ * Lot 15.2 : avec un accès, entreprise, nom, e-mail et téléphone se remplissent tout seuls (modifiables).
+ */
 export default function CompanyRequestModal({ candidate, slug, onClose }: Props) {
     const { t } = useTranslation();
     useModalLayer();
-    const [company, setCompany] = useState('');
-    const [contactName, setContactName] = useState('');
-    const [email, setEmail] = useState('');
-    const [phone, setPhone] = useState('');
+    const { data: access } = useCompanyAccess();
+    const known = access?.active ? access : null;
+    const [company, setCompany] = useState(known?.companyName ?? '');
+    const [contactName, setContactName] = useState(known?.contactName ?? '');
+    const [email, setEmail] = useState(known?.email ?? '');
+    const [phone, setPhone] = useState(known?.phone ?? '');
+    const [prefilled, setPrefilled] = useState(!!known);
+    // L'accès peut arriver après l'ouverture (requête en cours) : préremplissage une seule fois, sans écraser la saisie.
+    if (known && !prefilled) {
+        setPrefilled(true);
+        if (!company) setCompany(known.companyName ?? '');
+        if (!contactName) setContactName(known.contactName ?? '');
+        if (!email) setEmail(known.email ?? '');
+        if (!phone) setPhone(known.phone ?? '');
+    }
     const [message, setMessage] = useState(candidate
         ? t('company.request.default_message', 'Bonjour, le profil de {{name}} ({{formation}}) nous intéresse. Pouvez-vous nous mettre en relation ?',
-            { name: `${candidate.firstName} ${candidate.lastName}`, formation: candidate.formation })
+            { name: candidate.name, formation: candidate.formation })
         : '');
     const [website, setWebsite] = useState('');
     const [sending, setSending] = useState(false);
@@ -65,7 +82,7 @@ export default function CompanyRequestModal({ candidate, slug, onClose }: Props)
                         <h2 className="text-lg font-bold text-slate-900 dark:text-white">{title}</h2>
                         {candidate && (
                             <p className="text-sm text-slate-500 dark:text-[#9aa0a6] mt-0.5">
-                                {candidate.firstName} {candidate.lastName} · {candidate.formation}
+                                {candidate.name} · {candidate.formation}
                             </p>
                         )}
                     </div>

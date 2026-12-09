@@ -28,6 +28,7 @@ const CompanySpaceGate = lazy(() => import('./pages/public/entreprise/CompanySpa
 const CompanyHomePage = lazy(() => import('./pages/public/entreprise/CompanyHomePage'))
 const CompanyDirectoryPage = lazy(() => import('./pages/public/entreprise/CompanyDirectoryPage'))
 const CompanyProgramPage = lazy(() => import('./pages/public/entreprise/CompanyProgramPage'))
+const CompanyAccessPage = lazy(() => import('./pages/public/entreprise/CompanyAccessPage'))
 const CompanySpacePage = lazy(() => import('./pages/advisor/espace-entreprise/CompanySpacePage'))
 const CartePage = lazy(() => import('./pages/advisor/carte/CartePage'))
 const SkillTreePage = lazy(() => import('./pages/student/connaissances/SkillTreePage'))
@@ -129,6 +130,8 @@ function App() {
           <Route path="/entreprise" element={<CompanyHomePage />} />
           <Route path="/entreprise/candidats" element={<CompanyDirectoryPage />} />
           <Route path="/entreprise/candidats/:slug" element={<CompanyProgramPage />} />
+          {/* Lot 15.2 : lien d'accès reçu par e-mail (lien magique). */}
+          <Route path="/entreprise/acces" element={<CompanyAccessPage />} />
         </Route>
 
         {/* Root dashboard redirection */}

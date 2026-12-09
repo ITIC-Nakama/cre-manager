@@ -19,7 +19,23 @@ export interface DirectoryLevel { level: 'BTS' | 'BACHELOR' | 'MASTERE'; domains
 /** levelColors (lot 15.1) : couleur de chaque niveau (#rrggbb), réglable dans le back-office. */
 export interface CompanyDirectory { texts: CompanySpaceTexts; levels: DirectoryLevel[]; levelColors?: Record<string, string> }
 
+/**
+ * Lot 15.2 : carte anonymisée, montrée à tous sans identification. Le serveur n'envoie ni nom, ni CV, ni portfolio,
+ * ni contact : initiales, formation, rythme, date de début possible, zone (département) et 3 compétences clés.
+ */
 export interface CompanyCandidate {
+    id: string;
+    initials: string;
+    formation: string;
+    rhythm: string | null;
+    availability: string | null;
+    /** « Paris (75) » : le département, jamais la ville. */
+    zone: string | null;
+    skills: string[];
+}
+
+/** Lot 15.2 : profil complet, seulement avec un accès valable (consultation enregistrée côté serveur). */
+export interface CompanyFullProfile {
     id: string;
     firstName: string;
     lastName: string;
@@ -27,9 +43,52 @@ export interface CompanyCandidate {
     promotion: string | null;
     rhythm: string | null;
     availability: string | null;
+    zone: string | null;
+    skills: string[];
+    /** Lien signé vers le PDF, valable 15 minutes. */
     cvToken: string;
     /** Lot 14 : lien vers le portfolio de l'étudiant (http ou https), null s'il n'en a pas donné. */
-    portfolioUrl?: string | null;
+    portfolioUrl: string | null;
+    linkExpiresAt: string;
+}
+
+/** Lot 15.2 : accès de ce navigateur (cookie HttpOnly posé par le lien reçu par e-mail). */
+export interface CompanyAccess {
+    active: boolean;
+    companyName: string | null;
+    contactName: string | null;
+    email: string | null;
+    phone: string | null;
+    expiresAt: string | null;
+}
+
+/** Lot 15.2 : formulaire à deux choix. offer* : seulement pour « J'ai un poste à pourvoir ». */
+export interface CompanyAccessForm {
+    choice: 'OFFER' | 'PROFILES';
+    company: string;
+    siret?: string;
+    headcount?: string;
+    nafCode?: string;
+    idcc?: string;
+    contactName: string;
+    email: string;
+    phone?: string;
+    termsAccepted: boolean;
+    website?: string;
+    offerTitle?: string;
+    offerProgramSlug?: string;
+    offerStartDate?: string;
+    offerLocation?: string;
+}
+
+/** Lot 15.2 : résultat de l'API publique « Recherche d'entreprises » (côté serveur). */
+export interface CompanyMatch {
+    name: string;
+    siret: string | null;
+    city: string | null;
+    headcount: string | null;
+    nafCode: string | null;
+    idcc: string | null;
 }
 
 export interface CompanyProgramPage {
@@ -41,7 +100,6 @@ export interface CompanyProgramPage {
     displayName: string;
     intro: string;
     candidates: CompanyCandidate[];
-    linksExpireAt: string;
 }
 
 export interface CompanyRequestForm {
@@ -95,6 +153,34 @@ export function fetchCompanyProgram(slug: string): Promise<CompanyProgramPage> {
 export function companyCvPath(token: string): string {
     const cle = companySpaceKey();
     return `/public/entreprise/cv/${token}${cle ? `?cle=${encodeURIComponent(cle)}` : ''}`;
+}
+
+// ─── Lot 15.2 : accès aux profils complets ──────────────────────────────────────────
+
+export function fetchCompanyProfile(slug: string, studentId: string): Promise<CompanyFullProfile> {
+    return apiClient.get(`/public/entreprise/profils/${encodeURIComponent(studentId)}`, { params: { formation: slug, ...keyParams() } })
+        .then((r) => unwrap<CompanyFullProfile>(r));
+}
+
+export function fetchCompanyAccess(): Promise<CompanyAccess> {
+    return apiClient.get('/public/entreprise/acces/moi', { params: keyParams() }).then((r) => unwrap<CompanyAccess>(r));
+}
+
+export function submitCompanyAccess(form: CompanyAccessForm): Promise<void> {
+    return apiClient.post('/public/entreprise/acces', form, { params: keyParams() }).then(() => undefined);
+}
+
+export function openCompanyAccess(token: string): Promise<CompanyAccess> {
+    return apiClient.post('/public/entreprise/acces/ouvrir', { token }, { params: keyParams() }).then((r) => unwrap<CompanyAccess>(r));
+}
+
+export function leaveCompanyAccess(): Promise<void> {
+    return apiClient.post('/public/entreprise/acces/quitter').then(() => undefined);
+}
+
+export function searchCompanies(q: string): Promise<CompanyMatch[]> {
+    return apiClient.get('/public/entreprise/recherche-entreprises', { params: { q, ...keyParams() } })
+        .then((r) => unwrap<CompanyMatch[]>(r));
 }
 
 export function submitCompanyRequest(form: CompanyRequestForm): Promise<void> {
@@ -204,7 +290,37 @@ export interface CompanySpaceSettings {
     levelColorBts: string;
     levelColorBachelor: string;
     levelColorMastere: string;
+    /** Lot 15.2 : durée de validité (jours) du lien d'accès envoyé aux entreprises. */
+    accessLinkDays: number;
 }
+
+/** Lot 15.2 : entreprise qui a demandé un accès aux profils (écran complet au lot 15.4). */
+export interface AdminCompany {
+    id: string;
+    companyName: string;
+    contactName: string;
+    email: string;
+    phone: string | null;
+    siret: string | null;
+    headcount: string | null;
+    nafCode: string | null;
+    idcc: string | null;
+    createdAt: string;
+    lastVisitAt: string | null;
+    /** Fin de l'accès encore valable le plus long ; null : aucun accès en cours (expiré ou retiré). */
+    accessExpiresAt: string | null;
+    profileViews: number;
+    cvViews: number;
+    offers: number;
+}
+
+export interface AdminCompanyView { viewedAt: string; kind: 'PROFILE' | 'CV'; studentId: string; studentName: string; promotion: string | null }
+
+export const fetchCompanies = () => apiClient.get('/company-space/companies').then((r) => unwrap<AdminCompany[]>(r));
+export const fetchCompanyViews = (id: string) =>
+    apiClient.get(`/company-space/companies/${id}/views`).then((r) => unwrap<AdminCompanyView[]>(r));
+export const revokeCompanyAccess = (id: string) =>
+    apiClient.post(`/company-space/companies/${id}/revoke`).then((r) => unwrap<{ revoked: number }>(r).revoked);
 
 export const fetchAdminPrograms = () => apiClient.get('/company-space/programs').then((r) => unwrap<AdminProgram[]>(r));
 export const createProgram = (form: ProgramForm) => apiClient.post('/company-space/programs', form).then(() => undefined);
@@ -234,6 +350,11 @@ export function companyProgramUrl(slug: string, settings?: Pick<CompanySpaceSett
 
 // ─── Étudiant ───────────────────────────────────────────────────────────────────────
 
-export const fetchMyCompanySpace = () => apiClient.get('/me/company-space').then((r) => unwrap<{ visible: boolean }>(r));
+/** keySkills (lot 15.2) : 3 compétences clés au plus, montrées sur la carte anonymisée si le CV vient d'un dépôt. */
+export interface MyCompanySpace { visible: boolean; keySkills: string[] }
+
+export const fetchMyCompanySpace = () => apiClient.get('/me/company-space').then((r) => unwrap<MyCompanySpace>(r));
 export const updateMyCompanySpace = (visible: boolean) =>
-    apiClient.put('/me/company-space', { visible }).then((r) => unwrap<{ visible: boolean }>(r));
+    apiClient.put('/me/company-space', { visible }).then((r) => unwrap<MyCompanySpace>(r));
+export const updateMyKeySkills = (keySkills: string[]) =>
+    apiClient.put('/me/company-space', { keySkills }).then((r) => unwrap<MyCompanySpace>(r));

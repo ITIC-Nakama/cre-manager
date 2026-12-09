@@ -49,6 +49,13 @@ public class CvDraft {
     @Column(name = "last_submitted_at")
     private Instant lastSubmittedAt;
 
+    /**
+     * Lot 15.2 : 3 premières compétences techniques au moment de l'envoi au conseiller (une par ligne). La carte de
+     * l'Espace entreprise montre ce qui a été validé, jamais un brouillon modifié depuis.
+     */
+    @Column(name = "submitted_skills", length = 500)
+    private String submittedSkills;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;

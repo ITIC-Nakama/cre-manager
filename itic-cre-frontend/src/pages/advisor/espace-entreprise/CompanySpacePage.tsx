@@ -1,5 +1,5 @@
 import { useSearchParams } from 'react-router-dom';
-import { BarChart3, Building2, ExternalLink, GraduationCap, Inbox, Settings2 } from 'lucide-react';
+import { BarChart3, Briefcase, Building2, ExternalLink, GraduationCap, Inbox, Settings2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useUserStore } from '../../../store/UserStore';
 import { Role } from '../../../types/models/Auth';
@@ -10,8 +10,9 @@ import ProgramsTab from './ProgramsTab';
 import RequestsTab from './RequestsTab';
 import StatsTab from './StatsTab';
 import SettingsTab from './SettingsTab';
+import CompaniesTab from './CompaniesTab';
 
-type Tab = 'formations' | 'demandes' | 'statistiques' | 'reglages';
+type Tab = 'formations' | 'demandes' | 'entreprises' | 'statistiques' | 'reglages';
 
 /** /supervisor/espace-entreprise : back-office de l'Espace entreprise (vouvoiement). */
 export default function CompanySpacePage() {
@@ -27,6 +28,8 @@ export default function CompanySpacePage() {
     const tabs: { key: Tab; label: string; icon: React.ReactNode; badge?: number }[] = [
         { key: 'formations', label: t('company_admin.tabs.programs', 'Formations de la CVthèque'), icon: <GraduationCap className="h-4 w-4" /> },
         { key: 'demandes', label: t('company_admin.tabs.requests', 'Demandes'), icon: <Inbox className="h-4 w-4" />, badge: newCount },
+        // Lot 15.2 : entreprises qui ont demandé un accès aux profils complets.
+        { key: 'entreprises', label: t('company_admin.tabs.companies', 'Entreprises'), icon: <Briefcase className="h-4 w-4" /> },
         { key: 'statistiques', label: t('company_admin.tabs.stats', 'Statistiques'), icon: <BarChart3 className="h-4 w-4" /> },
         { key: 'reglages', label: t('company_admin.tabs.settings', 'Réglages'), icon: <Settings2 className="h-4 w-4" /> },
     ];
@@ -71,6 +74,7 @@ export default function CompanySpacePage() {
 
             {tab === 'formations' && <ProgramsTab isAdmin={isAdmin} />}
             {tab === 'demandes' && <RequestsTab />}
+            {tab === 'entreprises' && <CompaniesTab />}
             {tab === 'statistiques' && <StatsTab />}
             {tab === 'reglages' && <SettingsTab isAdmin={isAdmin} />}
         </div>

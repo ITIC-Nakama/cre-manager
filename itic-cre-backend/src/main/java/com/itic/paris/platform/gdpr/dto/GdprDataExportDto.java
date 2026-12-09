@@ -53,6 +53,8 @@ public class GdprDataExportDto {
         private String city;
         /** Lien vers le portfolio (V66, lot 14). */
         private String portfolioUrl;
+        /** 3 compétences clés montrées sur la carte de l'Espace entreprise (V68, lot 15.2). */
+        private java.util.List<String> keySkills;
         private Integer xpTotal;
         private boolean privacyAccepted;
         private Instant privacyAcceptedAt;
@@ -177,6 +179,19 @@ public class GdprDataExportDto {
         /** « Apparaître dans l'Espace entreprise ». */
         private boolean visible;
         private List<CompanySpaceRequestData> requests;
+        /** Lot 15.2 : consultations de ton profil complet ou de ton CV par des entreprises. */
+        private List<CompanySpaceViewData> consultations;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class CompanySpaceViewData {
+        private Instant date;
+        private String company;
+        /** PROFILE (profil complet) ou CV. */
+        private String kind;
     }
 
     @Data

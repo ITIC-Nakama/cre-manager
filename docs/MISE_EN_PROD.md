@@ -406,6 +406,17 @@ Le `.env` du serveur est **réécrit à chaque déploiement** depuis le secret `
 | `scripts/prod/plafond_admins.sh` | lot 10, après « go » seulement : ADMIN_MAX_ACTIVE=4 sur le serveur, redémarrage, vérification |
 | `scripts/prod/verif_deploiement.sh` | lecture seule : service, Flyway, journal du lancement en cours |
 
+## 12. Lot 15.2 : accès des entreprises aux profils (V68)
+- **Livraison groupée** : ce lot part dans la branche d'intégration `integration/espace-entreprise-v2` (avec le 15.1, puis 15.3 et 15.4), **une seule fusion vers `main` fin décembre ou début janvier**, sur le « go merge » de Samuel.
+- **Migration V68** : 1 colonne avec défaut (`company_space_settings.access_link_days` = 30), 2 colonnes nullables (`students.key_skills`, `cv_drafts.submitted_skills`), 4 tables neuves (`company_space_companies`, `company_space_access_tokens`, `company_space_profile_views`, `company_space_offers`), 1 colonne nullable (`company_space_requests.company_id`). Aucune donnée modifiée, script en ASCII seul. La base de prod est en SQL_ASCII : `varchar(n)` y compte des **octets** (un « é » en vaut 2), d'où des colonnes de texte élargies (nom d'entreprise et contact 600, effectif 240, compétences 500). Répétée (dernière version du script) sur une copie SQL_ASCII neuve de l'état V67 et passée par Flyway + validation Hibernate sur PostgreSQL. Contrôle : `verif_deploiement.sh` (Flyway 68).
+- **Ce qui change au déploiement** (seulement si l'Espace entreprise est allumé) : les cartes deviennent anonymes pour tout le monde ; nom, CV et portfolio ne s'affichent qu'après le formulaire d'accès. Les liens d'accès partent par le SMTP déjà configuré. Aucune variable nouvelle obligatoire.
+- **Sortie réseau** : le serveur appelle `https://recherche-entreprises.api.gouv.fr` (autocomplétion : 1 s de connexion, 2 s de réponse, pause d'une minute après une panne). Si le pare-feu la bloque, le formulaire marche quand même en saisie libre ; rien à ouvrir côté CSP (appel fait par le serveur).
+- **Cookie** : `cre_entreprise` porte l'attribut `Secure` comme les cookies de session (`COOKIE_SECURE`, même réglage, rien à changer).
+- **Réglages** : durée du lien (Réglages → « Accès des entreprises aux profils », admins). Limites anti-abus réglables sans redéploiement de code : `app.company-space.access-rate-limit.per-ip|per-email|global|global-per-day|open-per-ip`, `app.company-space.lookup.rate-limit.per-ip`, `app.company-space.lookup.timeout-ms`.
+- **Clé du lien privé** : les liens d'accès contiennent `?cle=…` quand l'accès privé est activé. Régénérer la clé rend ces liens inutilisables (404) : l'entreprise doit en redemander un.
+- **Version de test** : figée (pas de 15.x sans « go ») ; quand elle sera reconstruite, V68 s'appliquera après V67.
+- **Retour arrière** : retour au jar précédent ; les tables et colonnes V68 sont ignorées par l'ancien jar (les cartes redeviennent nominatives : à décider avant tout retour arrière).
+
 ## 11. Lot 15.1 : annuaire de la CVthèque (V67)
 - **Migration V67** : 4 colonnes avec valeur par défaut sur `company_space_settings` (`hide_empty_programs` vrai, 3 couleurs de niveau), aucun texte accentué, aucune donnée modifiée. La prod est en Flyway 66 : elle passe à 67. Contrôle : `verif_deploiement.sh` (Flyway 67).
 - **Le lot 13 n'est pas livré et ne le sera pas sous cette forme** : son masquage par liste fixe est remplacé par le masquage automatique des formations sans CV. Sa migration V65 n'existe pas dans `main` (la version de test, elle, l'a déjà jouée : voir ci-dessous).
