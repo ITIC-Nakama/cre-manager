@@ -33,6 +33,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -139,14 +140,21 @@ public class ConversationService {
         }
 
         List<UUID> ids = page.getContent().stream().map(Conversation::getId).toList();
-        List<Long> lastIds = page.getContent().stream().map(Conversation::lastMessageId).filter(id -> id > 0).toList();
+        // Apercu : le dernier message, sauf un ancien retour repris (V66_2) qui ne remplace jamais le dernier vrai
+        // message (une question de l'etudiant restee sans reponse reste visible) ; fil sans autre message : le retour.
+        Map<UUID, Long> previewIds = new HashMap<>();
+        for (Object[] row : messageRepository.findLastNotImportedIds(ids)) {
+            previewIds.put((UUID) row[0], ((Number) row[1]).longValue());
+        }
+        page.getContent().forEach(c -> previewIds.putIfAbsent(c.getId(), c.lastMessageId()));
+        List<Long> lastIds = previewIds.values().stream().filter(id -> id > 0).toList();
         Map<Long, ConversationMessage> lastMessages = messageRepository.findAllWithAuthorByIdIn(lastIds).stream()
                 .collect(Collectors.toMap(ConversationMessage::getId, Function.identity()));
         Map<UUID, Long> unread = new HashMap<>();
         for (Object[] row : messageRepository.countUnreadFromStudent(ids, me)) {
             unread.put((UUID) row[0], ((Number) row[1]).longValue());
         }
-        return page.map(c -> summary(c, me, lastMessages.get(c.lastMessageId()), unread.getOrDefault(c.getId(), 0L)));
+        return page.map(c -> summary(c, me, lastMessages.get(previewIds.get(c.getId())), unread.getOrDefault(c.getId(), 0L)));
     }
 
     /** Compteurs de fils non lus : badge du menu (mes etudiants + sans referent), « Mes etudiants », « Tous ». */
@@ -179,7 +187,7 @@ public class ConversationService {
     /**
      * Retour de l'equipe sur le CV de l'etudiant : un message de son fil, de type CV_FEEDBACK (etiquette « Retour sur
      * ton CV »), avec la section visee (null : le CV entier). Memes regles qu'un message de l'equipe : tout conseiller
-     * ou admin, 4000 caracteres au plus, compte desactive ou anonymise refuse (409), avis par e-mail habituel de la
+     * ou admin, 4000 caracteres et 4000 octets au plus, compte desactive ou anonymise refuse (409), avis par e-mail habituel de la
      * messagerie (aucun e-mail immediat). Les droits sur la route sont verifies par l'appelant (CVService).
      */
     @Transactional
@@ -299,7 +307,11 @@ public class ConversationService {
         return message;
     }
 
-    /** Fins de ligne unifiees, espaces de debut et de fin retires ; vide ou trop long : refuse. */
+    /**
+     * Fins de ligne unifiees, espaces de debut et de fin retires ; vide ou trop long : refuse. Deux limites : 4000
+     * caracteres, et 4000 octets UTF-8 (base de production en SQL_ASCII, ou varchar(4000) compte des octets : sans ce
+     * controle, un texte accentue de 3 000 caracteres echouait en erreur 500).
+     */
     static String normalize(String raw) {
         String body = raw == null ? "" : raw.replace("\r\n", "\n").replace('\r', '\n').strip();
         if (body.isEmpty()) {
@@ -307,6 +319,9 @@ public class ConversationService {
         }
         if (body.codePointCount(0, body.length()) > ConversationMessage.MAX_LENGTH) {
             throw new AppException(HttpStatus.BAD_REQUEST, MessageKey.CONVERSATION_MESSAGE_TOO_LONG);
+        }
+        if (body.getBytes(StandardCharsets.UTF_8).length > ConversationMessage.MAX_BYTES) {
+            throw new AppException(HttpStatus.BAD_REQUEST, MessageKey.CONVERSATION_MESSAGE_TOO_LONG_BYTES);
         }
         return body;
     }

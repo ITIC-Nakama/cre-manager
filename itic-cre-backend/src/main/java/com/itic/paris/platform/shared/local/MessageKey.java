@@ -284,6 +284,9 @@ public enum MessageKey {
     CONVERSATION_MESSAGE_TOO_LONG("conversation-message-too-long",
             "Le message dépasse 4000 caractères.",
             "The message is longer than 4,000 characters."),
+    CONVERSATION_MESSAGE_TOO_LONG_BYTES("conversation-message-too-long-bytes",
+            "Le message est trop long : les lettres accentuées et les emojis prennent plus de place qu'une lettre simple. Raccourcissez-le un peu.",
+            "The message is too long: accented letters and emojis take more room than a plain letter. Please shorten it."),
     // Alumni
     ALUMNI_CONTACT_NOT_FOUND("alumni-contact-not-found", "Fiche alumni introuvable", "Alumni record not found"),
     ALUMNI_EXIT_YEAR_INVALID("alumni-exit-year-invalid",

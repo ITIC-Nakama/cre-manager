@@ -23,6 +23,8 @@ import com.itic.paris.platform.cv.repository.CVCommentaireRepository;
 import com.itic.paris.platform.cv.repository.CVRepository;
 import com.itic.paris.platform.jobboard.repository.JobApplicationRepository;
 import com.itic.paris.platform.jobboard.repository.JobOfferRepository;
+import com.itic.paris.platform.messaging.model.ConversationMessageKind;
+import com.itic.paris.platform.messaging.repository.ConversationMessageRepository;
 import com.itic.paris.platform.shared.notification.NotificationEmailService;
 import com.itic.paris.platform.skill.repository.ArticleRepository;
 import com.itic.paris.platform.skill.repository.SkillCategoryRepository;
@@ -64,6 +66,7 @@ public class UserProfileService {
     private final ICloudStorage cloudStorage;
     private final NotificationEmailService notificationEmailService;
     private final CVCommentaireRepository cvCommentaireRepository;
+    private final ConversationMessageRepository conversationMessageRepository;
     private final JobOfferRepository jobOfferRepository;
     private final ArticleRepository articleRepository;
     private final SkillCategoryRepository skillCategoryRepository;
@@ -308,7 +311,10 @@ public class UserProfileService {
             throw new AppException(HttpStatus.FORBIDDEN, MessageKey.ADMIN_CANNOT_BE_DELETED);
         }
 
+        // Retours sur le CV : anciens commentaires, ou retours envoyes dans la messagerie (V66.1). Les messages
+        // ordinaires ne comptent pas : leur auteur supprime, ils restent signes « Ancien conseiller » (lot 10).
         boolean hasLinkedContent = cvCommentaireRepository.existsByAdvisorId(id)
+                || conversationMessageRepository.existsByAuthorIdAndKind(id, ConversationMessageKind.CV_FEEDBACK)
                 || jobOfferRepository.existsByCreatedById(id)
                 || articleRepository.existsByCreatedById(id)
                 || skillCategoryRepository.existsByCreatedById(id)

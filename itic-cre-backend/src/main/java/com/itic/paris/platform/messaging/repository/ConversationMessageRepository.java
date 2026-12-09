@@ -1,6 +1,7 @@
 package com.itic.paris.platform.messaging.repository;
 
 import com.itic.paris.platform.messaging.model.ConversationMessage;
+import com.itic.paris.platform.messaging.model.ConversationMessageKind;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -36,6 +37,17 @@ public interface ConversationMessageRepository extends JpaRepository<Conversatio
     long countFromSideAfter(@Param("conversationId") UUID conversationId,
                             @Param("fromStudent") boolean fromStudent,
                             @Param("afterId") long afterId);
+
+    /**
+     * Apercu de la liste : dernier message de chaque fil qui n'est pas un ancien retour repris (V66_2), par fil :
+     * [conversationId, id]. Un fil qui n'a que des retours repris est absent.
+     */
+    @Query("SELECT m.conversation.id, MAX(m.id) FROM ConversationMessage m "
+            + "WHERE m.conversation.id IN :conversationIds AND m.imported = false GROUP BY m.conversation.id")
+    List<Object[]> findLastNotImportedIds(@Param("conversationIds") Collection<UUID> conversationIds);
+
+    /** Retours sur le CV ecrits par cet auteur (suppression d'un compte de l'equipe : desactive au lieu de supprime). */
+    boolean existsByAuthorIdAndKind(UUID authorId, ConversationMessageKind kind);
 
     /** Apercu de la liste : les derniers messages des fils affiches. */
     @Query("SELECT m FROM ConversationMessage m LEFT JOIN FETCH m.author WHERE m.id IN :ids")

@@ -23,6 +23,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import com.jayway.jsonpath.JsonPath;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -46,16 +48,22 @@ import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
  * V66_2 : chaque ancien retour sur un CV (cv_commentaires) devient un message « Retour sur ton CV » de l'équipe dans
- * le fil de l'étudiant (auteur et date d'origine, « Équipe ITIC » si l'auteur a été supprimé), découpé en morceaux de
- * 3 900 octets au plus s'il est long. Aucun doublon si la reprise est rejouée, rien de supprimé, aucun e-mail.
+ * le fil de l'étudiant (auteur d'origine, « Équipe ITIC » si l'auteur a été supprimé), daté de la reprise avec sa date
+ * d'origine en tête du texte, découpé en morceaux de 3 900 octets au plus s'il est long. Lu si l'étudiant avait tout lu.
+ * Aucun doublon si la reprise est rejouée, rien de supprimé, aucun e-mail au déploiement ; un nouveau message de
+ * l'équipe donne ensuite un avis, une fois, après le délai normal. Aperçu de la liste de l'équipe inchangé.
  * La migration Java V66_2 appelle exactement {@link CvFeedbackTransfer} (les tests tournent sur H2, sans Flyway).
  */
 @SpringBootTest
@@ -101,17 +109,22 @@ class CvFeedbackTransferMigrationIntegrationTest {
     }
 
     @Test
-    @DisplayName("Un message par retour : texte, date et auteur d'origine, de l'équipe, type CV_FEEDBACK, sans section ; retour marqué repris et gardé")
+    @DisplayName("Un message par retour : « Retour sur ton CV du JJ/MM/AAAA : » (date d'origine, heure de Paris) puis le texte, "
+            + "daté de la reprise, auteur d'origine, de l'équipe, type CV_FEEDBACK, repris, sans section ; retour marqué repris et gardé")
     void eachCommentBecomesOneMessage() {
         UUID c1 = comment(inesCv, referent, "Ajoute tes compétences en SQL.", OCT_26);
+        UUID c2 = comment(inesCv, referent, "Vu tard le soir.", Instant.parse("2026-10-31T23:30:00Z")); // 1er novembre à Paris
+        Instant before = Instant.now().truncatedTo(ChronoUnit.SECONDS);
 
         CvFeedbackTransfer.Result result = CvFeedbackTransfer.run(jdbc);
-        assertThat(result.comments()).isEqualTo(1);
-        assertThat(result.messages()).isEqualTo(1);
+        assertThat(result.comments()).isEqualTo(2);
+        assertThat(result.messages()).isEqualTo(2);
 
         Map<String, Object> m = messageOf(c1);
-        assertThat(m.get("body")).isEqualTo("Ajoute tes compétences en SQL.");
-        assertThat(instant(m.get("created_at"))).isEqualTo(OCT_26);
+        assertThat(m.get("body")).isEqualTo("Retour sur ton CV du 26/10/2026 :\nAjoute tes compétences en SQL.");
+        assertThat(messageOf(c2).get("body")).isEqualTo("Retour sur ton CV du 01/11/2026 :\nVu tard le soir.");
+        assertThat(instant(m.get("created_at"))).as("daté de la reprise, pas d'octobre").isAfterOrEqualTo(before);
+        assertThat(m.get("imported")).isEqualTo(true);
         assertThat(m.get("from_student")).isEqualTo(false);
         assertThat(m.get("author_id")).isEqualTo(referent.getId());
         assertThat(m.get("kind")).isEqualTo("CV_FEEDBACK");
@@ -125,21 +138,24 @@ class CvFeedbackTransferMigrationIntegrationTest {
     }
 
     @Test
-    @DisplayName("Fil créé s'il n'existe pas, réutilisé sinon (sans changer sa date de dernier message si le retour est plus ancien)")
+    @DisplayName("Fil créé s'il n'existe pas (à la date d'origine du retour le plus récent), réutilisé sinon : sa date de "
+            + "dernier message ne bouge pas, même pour un retour plus récent (l'ordre de la liste de l'équipe reste le même)")
     void conversationIsCreatedOrReused() {
         UUID existing = UUID.randomUUID();
         jdbc.update("INSERT INTO conversations (id, student_id, created_at, last_message_at) VALUES (?, ?, ?, ?)",
-                existing, ines.getId(), Timestamp.from(NOV_03), Timestamp.from(NOV_03));
-        UUID onExisting = comment(inesCv, referent, "Sur un fil existant", OCT_26);
+                existing, ines.getId(), Timestamp.from(OCT_26), Timestamp.from(OCT_26));
+        UUID onExisting = comment(inesCv, referent, "Sur un fil existant, plus récent que son dernier message", NOV_03);
         comment(samiCv, referent, "Sans fil", SEP_15);
+        comment(samiCv, referent, "Sans fil, plus tard", OCT_26);
 
         CvFeedbackTransfer.run(jdbc);
 
         assertThat(messageOf(onExisting).get("conversation_id")).isEqualTo(existing);
         assertThat(jdbc.queryForObject("SELECT last_message_at FROM conversations WHERE id = ?", Timestamp.class, existing).toInstant())
-                .isEqualTo(NOV_03);
+                .isEqualTo(OCT_26);
         Map<String, Object> created = jdbc.queryForMap("SELECT created_at, last_message_at FROM conversations WHERE student_id = ?", sami.getId());
         assertThat(instant(created.get("created_at"))).isEqualTo(SEP_15);
+        assertThat(instant(created.get("last_message_at"))).isEqualTo(OCT_26);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM conversations", Long.class)).isEqualTo(2L);
     }
 
@@ -177,11 +193,12 @@ class CvFeedbackTransferMigrationIntegrationTest {
         List<Map<String, Object>> parts = jdbc.queryForList(
                 "SELECT id, body, created_at, kind FROM conversation_messages ORDER BY id");
         assertThat(parts).hasSize(result.messages());
+        assertThat((String) parts.get(0).get("body")).startsWith("Retour sur ton CV du 26/10/2026 :\nTrès bien");
         for (int i = 0; i < parts.size(); i++) {
             String body = (String) parts.get(i).get("body");
             assertThat(CvFeedbackTransfer.utf8Length(body)).isLessThanOrEqualTo(3900);
             assertThat(body).endsWith("(" + (i + 1) + "/" + parts.size() + ")").doesNotContain("�");
-            assertThat(instant(parts.get(i).get("created_at"))).isEqualTo(OCT_26);
+            assertThat(instant(parts.get(i).get("created_at"))).isEqualTo(instant(parts.get(0).get("created_at")));
             assertThat(parts.get(i).get("kind")).isEqualTo("CV_FEEDBACK");
         }
         assertThat(((Number) jdbc.queryForObject("SELECT transferred_message_id FROM cv_commentaires WHERE id = ?", Long.class, c)).longValue())
@@ -201,7 +218,8 @@ class CvFeedbackTransferMigrationIntegrationTest {
                 .andExpect(jsonPath("$.data.messages[0].kind").value("CV_FEEDBACK"))
                 .andExpect(jsonPath("$.data.messages[0].formerStaff").value(true))
                 .andExpect(jsonPath("$.data.messages[0].authorId").value(nullValue()))
-                .andExpect(jsonPath("$.data.unreadCount").value(1));
+                .andExpect(jsonPath("$.data.unreadCount").value(0)) // lu : elle l'avait déjà sur sa page CV
+                .andExpect(status().isOk());
         perform(get("/gdpr/export"), ines)
                 .andExpect(jsonPath("$.data.conversation[0].author").value("Équipe ITIC"))
                 .andExpect(jsonPath("$.data.conversation[0].label").value("Retour sur ton CV"));
@@ -236,6 +254,186 @@ class CvFeedbackTransferMigrationIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM conversations WHERE student_id = ?", Long.class, gone.getId())).isZero();
     }
 
+    // ─── Avis par e-mail après la reprise ───────────────────────────────────────────
+
+    @Test
+    @DisplayName("Étudiante déjà prévenue par e-mail une fois puis qui a lu (avis non nul) : retours repris lus ; "
+            + "un nouveau message de l'équipe donne UN avis, après le délai, et un seul")
+    void afterTransferNewMessageNotifiesOnceAfterDelayWhenAlreadyNotified() throws Exception {
+        long m1 = sendTo(ines, referent, "Bonjour Inès");
+        age(m1, OCT_26);
+        UUID conversation = conversationId(ines);
+        assertThat(notificationService.notifyIfDue(conversation, Instant.now())).as("avis d'octobre").isEqualTo(1);
+        read(ines, m1);
+        clearInvocations(emailService);
+        comment(inesCv, referent, "Ancien retour", SEP_15);
+
+        transfer();
+
+        assertThat(conversationRepository.findById(conversation).orElseThrow().getStudentNotifiedAt())
+                .as("série traitée sans e-mail").isNull();
+        perform(get("/conversation/me"), ines).andExpect(jsonPath("$.data.unreadCount").value(0));
+        assertNewStaffMessageNotifiedOnceAfterDelay(conversation);
+    }
+
+    @Test
+    @DisplayName("Fil lu, série traitée sans e-mail (avis nul) : le retour repris d'octobre ne fait pas partir l'avis d'un "
+            + "nouveau message avant le délai")
+    void afterTransferNewMessageWaitsForTheDelayWhenNeverNotified() throws Exception {
+        long m1 = sendTo(ines, referent, "Bonjour Inès");
+        read(ines, m1);
+        UUID conversation = conversationId(ines);
+        assertThat(notificationService.notifyIfDue(conversation, Instant.now().plus(Duration.ofHours(2)))).isZero();
+        comment(inesCv, referent, "Ancien retour", OCT_26);
+
+        transfer();
+
+        perform(get("/conversation/me"), ines).andExpect(jsonPath("$.data.unreadCount").value(0));
+        assertNewStaffMessageNotifiedOnceAfterDelay(conversation);
+    }
+
+    @Test
+    @DisplayName("Série déjà en attente d'avis (message non lu de 10 min) : l'avis part à l'heure prévue (pas tout de suite "
+            + "à cause d'un retour d'octobre), une seule fois ; non lus : le vrai message ET le retour repris (lecture inchangée)")
+    void pendingSeriesKeepsItsScheduleAndTheReadMarkDoesNotMove() throws Exception {
+        long m1 = sendTo(ines, referent, "Tu as eu l'entreprise ?");
+        Instant t = Instant.now();
+        age(m1, t.minus(Duration.ofMinutes(10)));
+        UUID conversation = conversationId(ines);
+        comment(inesCv, referent, "Ancien retour", OCT_26);
+
+        transfer();
+
+        perform(get("/conversation/me"), ines)
+                .andExpect(jsonPath("$.data.unreadCount").value(2))
+                .andExpect(jsonPath("$.data.lastReadMessageId").value(0));
+        assertThat(notificationService.notifyIfDue(conversation, t)).as("au déploiement").isZero();
+        assertThat(notificationService.notifyIfDue(conversation, t.plus(Duration.ofMinutes(49)))).isZero();
+        assertThat(notificationService.notifyIfDue(conversation, t.plus(Duration.ofMinutes(51)))).isEqualTo(1);
+        assertThat(notificationService.notifyIfDue(conversation, t.plus(Duration.ofHours(5)))).isZero();
+        verify(emailService, times(1)).sendConversationMessageNotification(anyString(), anyString(), anyString(), any(), anyString(), anyBoolean());
+    }
+
+    @Test
+    @DisplayName("Lecture plus récente que les repris : jamais reculée")
+    void readMarkNeverMovesBack() throws Exception {
+        long m1 = sendTo(ines, referent, "Bonjour Inès");
+        read(ines, m1);
+        comment(inesCv, referent, "Ancien retour", OCT_26);
+        transfer();
+        long repris = ((Number) messageOf(jdbc.queryForObject("SELECT id FROM cv_commentaires", UUID.class)).get("id")).longValue();
+
+        perform(get("/conversation/me"), ines).andExpect(jsonPath("$.data.lastReadMessageId").value(repris));
+        jdbc.update("UPDATE cv_commentaires SET transferred_at = NULL");
+        jdbc.update("UPDATE conversation_reads SET last_read_message_id = ?", repris + 1000);
+        transfer();
+        assertThat(jdbc.queryForObject("SELECT last_read_message_id FROM conversation_reads", Long.class)).isEqualTo(repris + 1000);
+    }
+
+    // ─── Liste des fils de l'équipe ─────────────────────────────────────────────────
+
+    @Test
+    @DisplayName("Liste de l'équipe : une question de l'étudiante restée sans réponse reste l'aperçu (« de l'étudiant ») ; "
+            + "un fil créé par la reprise montre le retour")
+    void listPreviewKeepsAnUnansweredStudentQuestion() throws Exception {
+        sendTo(ines, referent, "Bonjour Inès");
+        send(ines, "J'ai une question sur ma convention de stage.");
+        comment(inesCv, referent, "Ancien retour", OCT_26);
+        comment(samiCv, referent, "Retour pour Sami", SEP_15);
+
+        transfer();
+
+        perform(get("/dashboard/conversations?q=reprisecv"), referent)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[?(@.studentFirstName == 'Inès')].lastMessagePreview")
+                        .value("J'ai une question sur ma convention de stage."))
+                .andExpect(jsonPath("$.data.content[?(@.studentFirstName == 'Inès')].lastMessageFromStudent").value(true))
+                .andExpect(jsonPath("$.data.content[?(@.studentFirstName == 'Inès')].unreadCount").value(1))
+                .andExpect(jsonPath("$.data.content[?(@.studentFirstName == 'Sami')].lastMessagePreview")
+                        .value("Retour sur ton CV du 15/09/2026 : Retour pour Sami"))
+                .andExpect(jsonPath("$.data.content[?(@.studentFirstName == 'Sami')].lastMessageFromStudent").value(false));
+
+        // Une vraie réponse de l'équipe redevient l'aperçu.
+        sendTo(ines, referent, "Je regarde ta convention.");
+        perform(get("/dashboard/conversations?q=ines.reprisecv"), referent)
+                .andExpect(jsonPath("$.data.content[0].lastMessagePreview").value("Je regarde ta convention."));
+    }
+
+    // ─── RGPD ───────────────────────────────────────────────────────────────────────
+
+    @Test
+    @DisplayName("Export RGPD : un retour repris n'apparaît qu'une fois (dans « conversation ») ; un retour non repris reste dans « cv.commentes »")
+    void gdprExportHasTransferredFeedbackOnce() throws Exception {
+        comment(inesCv, referent, "Retour repris", OCT_26);
+        transfer();
+        comment(inesCv, referent, "Retour pas encore repris", NOV_03);
+
+        perform(get("/gdpr/export"), ines)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.cv.commentes", hasSize(1)))
+                .andExpect(jsonPath("$.data.cv.commentes[0]").value("Retour pas encore repris"))
+                .andExpect(jsonPath("$.data.conversation", hasSize(1)))
+                .andExpect(jsonPath("$.data.conversation[0].message").value("Retour sur ton CV du 26/10/2026 :\nRetour repris"));
+    }
+
+    /** Après la reprise : un nouveau message de l'équipe, rien avant le délai, un avis après, puis plus rien. */
+    private void assertNewStaffMessageNotifiedOnceAfterDelay(UUID conversation) throws Exception {
+        Instant t = Instant.now();
+        assertThat(notificationService.notifyIfDue(conversation, t)).as("au déploiement").isZero();
+        sendTo(ines, referent, "Nouveau message après la reprise");
+        assertThat(notificationService.notifyIfDue(conversation, t.plus(Duration.ofMinutes(59)))).as("avant le délai").isZero();
+        assertThat(notificationService.notifyIfDue(conversation, t.plus(Duration.ofMinutes(62)))).as("après le délai").isEqualTo(1);
+        assertThat(notificationService.notifyIfDue(conversation, t.plus(Duration.ofHours(5)))).as("pas de relance").isZero();
+        verify(emailService, times(1)).sendConversationMessageNotification(eq("ines.reprisecv@itic.fr"), anyString(), anyString(),
+                eq("Romain Référent"), anyString(), eq(true));
+        verify(emailService, times(1)).sendConversationMessageNotification(anyString(), anyString(), anyString(), any(), anyString(), anyBoolean());
+    }
+
+    /** La reprise tourne en JDBC : l'état JPA est écrit avant, et oublié après (sinon il écraserait la reprise). */
+    private void transfer() {
+        entityManager.flush();
+        CvFeedbackTransfer.run(jdbc);
+        entityManager.clear();
+    }
+
+    private void age(long messageId, Instant createdAt) {
+        entityManager.flush();
+        jdbc.update("UPDATE conversation_messages SET created_at = ? WHERE id = ?", Timestamp.from(createdAt), messageId);
+    }
+
+    private void read(Student s, long lastMessageId) throws Exception {
+        perform(post("/conversation/me/read").contentType(MediaType.APPLICATION_JSON).content("{\"lastMessageId\":" + lastMessageId + "}"), s)
+                .andExpect(status().isNoContent());
+    }
+
+    private UUID conversationId(Student s) {
+        entityManager.flush();
+        return jdbc.queryForObject("SELECT id FROM conversations WHERE student_id = ?", UUID.class, s.getId());
+    }
+
+    private long send(Student author, String body) throws Exception {
+        return id(perform(post("/conversation/me/messages").contentType(MediaType.APPLICATION_JSON).content(json(body)), author)
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+    }
+
+    private long sendTo(Student target, User staff, String body) throws Exception {
+        return id(perform(post("/dashboard/conversations/students/" + target.getId() + "/messages")
+                .contentType(MediaType.APPLICATION_JSON).content(json(body)), staff)
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+    }
+
+    private static long id(String response) {
+        return ((Number) JsonPath.read(response, "$.data.id")).longValue();
+    }
+
+    private static String json(String body) {
+        try {
+            return new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(Map.of("body", body));
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     // ─── Outils ─────────────────────────────────────────────────────────────────────
 
     /** H2 renvoie un OffsetDateTime pour « timestamp with time zone », PostgreSQL un Timestamp. */
@@ -252,7 +450,7 @@ class CvFeedbackTransferMigrationIntegrationTest {
 
     private Map<String, Object> messageOf(UUID commentId) {
         Long messageId = jdbc.queryForObject("SELECT transferred_message_id FROM cv_commentaires WHERE id = ?", Long.class, commentId);
-        return jdbc.queryForMap("SELECT id, conversation_id, author_id, from_student, body, created_at, kind, cv_section "
+        return jdbc.queryForMap("SELECT id, conversation_id, author_id, from_student, body, created_at, kind, cv_section, imported "
                 + "FROM conversation_messages WHERE id = ?", messageId);
     }
 

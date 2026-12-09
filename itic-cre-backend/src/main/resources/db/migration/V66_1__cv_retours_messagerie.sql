@@ -12,6 +12,11 @@ ALTER TABLE conversation_messages ADD COLUMN kind varchar(32) NOT NULL DEFAULT '
 -- section, ou pour un CV depose en PDF, le lien mene au CV entier.
 ALTER TABLE conversation_messages ADD COLUMN cv_section varchar(64);
 
+-- Message repris d'un ancien retour (migration Java V66_2). Sert a l'apercu de la liste des fils de l'equipe :
+-- un message repris n'y remplace jamais le dernier vrai message (une question de l'etudiant restee sans reponse
+-- reste visible). false pour tous les autres messages.
+ALTER TABLE conversation_messages ADD COLUMN imported boolean NOT NULL DEFAULT false;
+
 -- Reprise des anciens retours (migration Java V66_2) : date de la reprise et premier message cree. Un retour deja
 -- repris n'est jamais repris une seconde fois. La table cv_commentaires est gardee telle quelle (rien n'est supprime).
 ALTER TABLE cv_commentaires ADD COLUMN transferred_at timestamptz;

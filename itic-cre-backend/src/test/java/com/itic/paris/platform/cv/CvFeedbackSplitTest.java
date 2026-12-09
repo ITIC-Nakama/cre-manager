@@ -79,6 +79,26 @@ class CvFeedbackSplitTest {
         assertThat(rebuilt.toString()).isEqualTo(text);
     }
 
+    @Test
+    @DisplayName("Un seul caractère visible plus gros que la limite (lettre + 3 000 accents combinants, 6 001 octets) : coupé entre "
+            + "ses points de code, chaque morceau ≤ 3 900 octets et en UTF-8 valide (sinon la migration échouerait au démarrage)")
+    void oversizedGraphemeFallsBackToCodePoints() throws Exception {
+        String zalgo = "e" + "́".repeat(3000);
+        String text = "Avant " + zalgo + " après";
+        List<String> parts = CvFeedbackTransfer.split(text);
+
+        assertThat(parts).hasSizeGreaterThan(1);
+        StringBuilder rebuilt = new StringBuilder();
+        for (int i = 0; i < parts.size(); i++) {
+            String part = parts.get(i);
+            assertThat(CvFeedbackTransfer.utf8Length(part)).isLessThanOrEqualTo(CvFeedbackTransfer.MAX_BYTES);
+            assertValidUtf8(part);
+            String suffix = "\n\n(" + (i + 1) + "/" + parts.size() + ")";
+            rebuilt.append(part, 0, part.length() - suffix.length());
+        }
+        assertThat(rebuilt.toString().replaceAll("\\s", "")).isEqualTo(text.replaceAll("\\s", ""));
+    }
+
     private static void assertValidUtf8(String part) throws CharacterCodingException {
         byte[] bytes = part.getBytes(StandardCharsets.UTF_8);
         String decoded = StandardCharsets.UTF_8.newDecoder()

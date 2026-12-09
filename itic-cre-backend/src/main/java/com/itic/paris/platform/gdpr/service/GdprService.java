@@ -116,7 +116,10 @@ public class GdprService {
                         .statut(cv.getStatut() != null ? cv.getStatut().getNom() : null)
                         .uploadedAt(cv.getUploadedAt())
                         .updatedAt(cv.getUpdatedAt())
-                        .commentes(comments.stream().map(CVCommentaire::getContenu).collect(Collectors.toList()))
+                        // Anciens retours deja repris dans la messagerie (V66_2) : ils figurent dans « conversation »,
+                        // pas ici une seconde fois. Restent ceux qui n'ont pas ete repris.
+                        .commentes(comments.stream().filter(c -> c.getTransferredAt() == null)
+                                .map(CVCommentaire::getContenu).collect(Collectors.toList()))
                         .build();
             }
 

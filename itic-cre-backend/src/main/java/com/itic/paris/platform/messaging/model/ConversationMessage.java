@@ -33,6 +33,12 @@ public class ConversationMessage {
     /** Longueur maximale d'un message (la fenetre « Envoyer un message » acceptait deja 4000 caracteres). */
     public static final int MAX_LENGTH = 4000;
 
+    /**
+     * Taille maximale d'un message en octets UTF-8 : la base de production est en SQL_ASCII, ou {@code varchar(4000)}
+     * compte des octets (une lettre accentuee en prend 2, un emoji 4). Au-dela, l'insertion echouerait.
+     */
+    public static final int MAX_BYTES = 4000;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -73,4 +79,12 @@ public class ConversationMessage {
     /** Retour sur le CV : cle de la section visee (assistant de CV), null pour le CV entier. */
     @Column(name = "cv_section", length = 64)
     private String cvSection;
+
+    /**
+     * Message repris d'un ancien retour sur le CV (reprise V66_2). Il ne remplace jamais le dernier vrai message dans
+     * l'apercu de la liste des fils de l'equipe : une question de l'etudiant restee sans reponse y reste visible.
+     */
+    @ColumnDefault("false")
+    @Column(nullable = false)
+    private boolean imported;
 }

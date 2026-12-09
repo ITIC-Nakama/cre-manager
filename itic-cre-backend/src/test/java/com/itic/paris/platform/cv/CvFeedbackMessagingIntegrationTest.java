@@ -177,6 +177,60 @@ class CvFeedbackMessagingIntegrationTest {
     }
 
     @Test
+    @DisplayName("Limite en octets (base de production en SQL_ASCII) : 2 000 « é » (4 000 octets) passent ; 2 001 « é » (4 002 octets, "
+            + "2 001 caractères) : 400 clair, pour un retour comme pour un message ordinaire de l'équipe ou de l'étudiant")
+    void byteLimitForEveryMessage() throws Exception {
+        String atLimit = "é".repeat(2000);
+        String overLimit = "é".repeat(2001);
+        String staffMessages = "/dashboard/conversations/students/" + student.getId() + "/messages";
+
+        perform(feedback(builderCv, overLimit, null), referent)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.messageKey").value("conversation-message-too-long-bytes"));
+        perform(post(staffMessages).contentType(MediaType.APPLICATION_JSON).content(body(overLimit)), referent)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.messageKey").value("conversation-message-too-long-bytes"));
+        perform(post("/conversation/me/messages").contentType(MediaType.APPLICATION_JSON).content(body("👍".repeat(1001))), student)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.messageKey").value("conversation-message-too-long-bytes"));
+        assertThat(messageRepository.count()).isZero();
+
+        perform(feedback(builderCv, atLimit, null), referent).andExpect(status().isOk());
+        perform(post(staffMessages).contentType(MediaType.APPLICATION_JSON).content(body(atLimit)), referent)
+                .andExpect(status().isCreated());
+        perform(post("/conversation/me/messages").contentType(MediaType.APPLICATION_JSON).content(body("👍".repeat(1000))), student)
+                .andExpect(status().isCreated());
+        assertThat(messageRepository.count()).isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("Suppression d'un conseiller qui n'a fait que des retours dans la messagerie : désactivé, pas supprimé ; "
+            + "un conseiller qui n'a écrit que des messages ordinaires reste supprimable (ses messages : « Ancien conseiller »)")
+    void advisorWithCvFeedbackIsDeactivatedNotDeleted() throws Exception {
+        perform(feedback(builderCv, "Ajoute tes langues.", "langues"), colleague).andExpect(status().isOk());
+        Advisor chatter = save(new Advisor(), "bavard.retourcv@itic.fr", "Paul", "Bavard", RoleEnum.ADVISOR);
+        perform(post("/dashboard/conversations/students/" + student.getId() + "/messages")
+                .contentType(MediaType.APPLICATION_JSON).content(body("Bonjour Inès")), chatter)
+                .andExpect(status().isCreated());
+        assertThat(commentRepository.count()).as("aucun ancien commentaire").isZero();
+
+        perform(delete("/auth/users/" + colleague.getId()), admin)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.deleted").value(false));
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(userRepository.findById(colleague.getId())).get().extracting(User::isActive).isEqualTo(false);
+
+        perform(delete("/auth/users/" + chatter.getId()), admin)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.deleted").value(true));
+    }
+
+    private String body(String text) throws Exception {
+        return objectMapper.writeValueAsString(java.util.Map.of("body", text));
+    }
+
+    @Test
     @DisplayName("Plus d'e-mail immédiat « nouveau commentaire » : seul l'avis habituel de la messagerie est prévu")
     void noImmediateEmailEvent() throws Exception {
         perform(feedback(builderCv, "Retour", "langues"), referent).andExpect(status().isOk());
