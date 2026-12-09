@@ -79,6 +79,18 @@ export interface CompanyAccessForm {
     offerProgramSlug?: string;
     offerStartDate?: string;
     offerLocation?: string;
+    /** Lot 15.3 : description facultative (3 000 caractères au plus). */
+    offerDescription?: string;
+}
+
+/** Lot 15.3 : « Proposer une offre à ce candidat » (entreprise avec un accès ; relue par l'équipe avant tout envoi). */
+export interface CompanyOfferProposal {
+    slug: string;
+    studentId: string;
+    title: string;
+    startDate: string;
+    location: string;
+    description?: string;
 }
 
 /** Lot 15.2 : résultat de l'API publique « Recherche d'entreprises » (côté serveur). */
@@ -181,6 +193,10 @@ export function leaveCompanyAccess(): Promise<void> {
 export function searchCompanies(q: string): Promise<CompanyMatch[]> {
     return apiClient.get('/public/entreprise/recherche-entreprises', { params: { q, ...keyParams() } })
         .then((r) => unwrap<CompanyMatch[]>(r));
+}
+
+export function proposeCompanyOffer(form: CompanyOfferProposal): Promise<void> {
+    return apiClient.post('/public/entreprise/offres', form, { params: keyParams() }).then(() => undefined);
 }
 
 export function submitCompanyRequest(form: CompanyRequestForm): Promise<void> {
@@ -331,8 +347,13 @@ export const fetchProgramPreview = (id: string) =>
     apiClient.get(`/company-space/programs/${id}/preview`).then((r) => unwrap<CompanyProgramPage>(r));
 export const fetchCompanyRequests = (status: string, page: number) =>
     apiClient.get('/company-space/requests', { params: { status, page, size: 20 } }).then((r) => unwrap<CompanyRequestPage>(r));
+/** Pastilles : demandes nouvelles (count) et, pour un valideur, offres à valider (lot 15.3). */
+export interface CompanySpaceBadges { count: number; offersToValidate: number }
 export const fetchNewCompanyRequestCount = () =>
-    apiClient.get('/company-space/requests/new-count').then((r) => unwrap<{ count: number }>(r).count);
+    apiClient.get('/company-space/requests/new-count').then((r) => {
+        const b = unwrap<Partial<CompanySpaceBadges>>(r);
+        return { count: b.count ?? 0, offersToValidate: b.offersToValidate ?? 0 } as CompanySpaceBadges;
+    });
 export const setCompanyRequestHandled = (id: string, handled: boolean) =>
     apiClient.patch(`/company-space/requests/${id}`, { handled }).then((r) => unwrap<AdminCompanyRequest>(r));
 export const fetchCompanySpaceStats = () => apiClient.get('/company-space/stats').then((r) => unwrap<CompanySpaceStats>(r));
@@ -341,6 +362,68 @@ export const updateCompanySpaceSettings = (form: Partial<CompanySpaceSettings>) 
     apiClient.put('/company-space/settings', form).then((r) => unwrap<CompanySpaceSettings>(r));
 export const regenerateCompanySpaceKey = () =>
     apiClient.post('/company-space/settings/regenerate-key').then((r) => unwrap<CompanySpaceSettings>(r));
+
+// ─── Lot 15.3 : offres des entreprises ──────────────────────────────────────────────
+
+export type CompanyOfferStatus = 'PENDING' | 'APPROVED' | 'REFUSED';
+
+export interface AdminCompanyOffer {
+    id: string;
+    status: CompanyOfferStatus;
+    title: string;
+    description: string | null;
+    location: string;
+    startDate: string;
+    programId: string | null;
+    programName: string | null;
+    companyId: string;
+    companyName: string;
+    contactName: string;
+    email: string;
+    phone: string | null;
+    /** Candidat visé (« Proposer une offre à ce candidat »), null pour une offre du formulaire d'accès. */
+    studentId: string | null;
+    studentName: string | null;
+    studentPromotion: string | null;
+    createdAt: string;
+    decidedAt: string | null;
+    decidedBy: string | null;
+    refusalReason: string | null;
+    jobOfferId: string | null;
+}
+
+export interface CompanyOfferQueue { content: AdminCompanyOffer[]; pendingCount: number; canDecide: boolean }
+
+export interface CompanyOfferEdit { title?: string; description?: string; location?: string; startDate?: string; programId?: string }
+export interface CompanyOfferApproval extends CompanyOfferEdit { contractTypeId: string; applyEmail: string }
+
+export interface StaffMember { id: string; name: string; role: 'ADVISOR' | 'ADMIN'; jobTitle: string | null }
+
+export interface OfferValidationSettings {
+    roles: string[];
+    jobTitles: string[];
+    validatorIds: string[];
+    dailyCap: number;
+    staff: StaffMember[];
+    knownJobTitles: string[];
+    /** Valideurs actuels (règle appliquée) : qui reçoit l'alerte et voit la pastille. */
+    validators: StaffMember[];
+}
+
+export interface OfferValidationForm { roles?: string[]; jobTitles?: string[]; validatorIds?: string[]; dailyCap?: number }
+
+export const fetchCompanyOffers = (status: CompanyOfferStatus) =>
+    apiClient.get('/company-space/offers', { params: { status } }).then((r) => unwrap<CompanyOfferQueue>(r));
+export const updateCompanyOffer = (id: string, form: CompanyOfferEdit) =>
+    apiClient.put(`/company-space/offers/${id}`, form).then((r) => unwrap<AdminCompanyOffer>(r));
+export const approveCompanyOffer = (id: string, form: CompanyOfferApproval) =>
+    apiClient.post(`/company-space/offers/${id}/approve`, form).then((r) => unwrap<AdminCompanyOffer>(r));
+export const refuseCompanyOffer = (id: string, reason: string) =>
+    apiClient.post(`/company-space/offers/${id}/refuse`, { reason }).then((r) => unwrap<AdminCompanyOffer>(r));
+export const fetchOfferValidationSettings = () =>
+    apiClient.get('/company-space/offer-settings').then((r) => unwrap<OfferValidationSettings>(r));
+export const updateOfferValidationSettings = (form: OfferValidationForm) =>
+    apiClient.put('/company-space/offer-settings', form).then((r) => unwrap<OfferValidationSettings>(r));
 
 /** Adresse publique d'une formation (avec la clé si l'accès par lien privé est activé). */
 export function companyProgramUrl(slug: string, settings?: Pick<CompanySpaceSettings, 'privateAccess' | 'accessKey'> | null) {

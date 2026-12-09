@@ -35,6 +35,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import com.itic.paris.platform.company.service.CompanyAccessService;
+import com.itic.paris.platform.company.service.CompanyOfferService;
 import com.itic.paris.platform.company.service.CompanyAccessService.AdminCompany;
 import com.itic.paris.platform.company.service.CompanyAccessService.AdminView;
 
@@ -50,6 +51,7 @@ public class CompanySpaceController {
     private final CompanySpaceService companySpaceService;
     private final CompanySpaceFeature feature;
     private final CompanyAccessService accessService;
+    private final CompanyOfferService offerService;
 
     public record HandledRequest(boolean handled) {
     }
@@ -122,10 +124,11 @@ public class CompanySpaceController {
 
     @GetMapping("/company-space/requests/new-count")
     @PreAuthorize(STAFF)
-    @Operation(summary = "Nombre de demandes nouvelles (badge du menu)")
+    @Operation(summary = "Pastille du menu : demandes nouvelles (count) et offres à valider pour un valideur (offersToValidate)")
     public ResponseEntity<Map<String, Long>> newCount() {
         feature.requireBackOfficeAccess();
-        return ResponseEntity.ok(Map.of("count", adminService.newRequestCount()));
+        return ResponseEntity.ok(Map.of("count", adminService.newRequestCount(),
+                "offersToValidate", offerService.pendingCountForCurrentUser()));
     }
 
     @PatchMapping("/company-space/requests/{id}")
@@ -192,6 +195,60 @@ public class CompanySpaceController {
     public ResponseEntity<Map<String, Integer>> revoke(@PathVariable UUID id) {
         feature.requireBackOfficeAccess();
         return ResponseEntity.ok(Map.of("revoked", accessService.revoke(id)));
+    }
+
+    // ─── Lot 15.3 : offres déposées par les entreprises ───────────────────────────────
+
+    @GetMapping("/company-space/offers")
+    @PreAuthorize(STAFF)
+    @Operation(summary = "Offres des entreprises : à valider (PENDING, par défaut), validées (APPROVED) ou refusées (REFUSED)")
+    public ResponseEntity<CompanyOfferService.Queue> offers(@RequestParam(required = false) String status) {
+        feature.requireBackOfficeAccess();
+        return ResponseEntity.ok(offerService.queue(status));
+    }
+
+    @PutMapping("/company-space/offers/{id}")
+    @PreAuthorize(STAFF)
+    @Operation(summary = "Corriger une offre en attente avant de décider (valideurs ; journal d'audit)")
+    public ResponseEntity<CompanyOfferService.AdminOffer> updateOffer(@PathVariable UUID id,
+                                                                      @RequestBody CompanyOfferService.EditForm form) {
+        feature.requireBackOfficeAccess();
+        return ResponseEntity.ok(offerService.update(id, form));
+    }
+
+    @PostMapping("/company-space/offers/{id}/approve")
+    @PreAuthorize(STAFF)
+    @Operation(summary = "Valider : publiée dans « Offres d'emploi », candidat visé prévenu, e-mail à l'entreprise (valideurs)")
+    public ResponseEntity<CompanyOfferService.AdminOffer> approveOffer(@PathVariable UUID id,
+                                                                       @RequestBody CompanyOfferService.ApproveForm form) {
+        feature.requireBackOfficeAccess();
+        return ResponseEntity.ok(offerService.approve(id, form));
+    }
+
+    @PostMapping("/company-space/offers/{id}/refuse")
+    @PreAuthorize(STAFF)
+    @Operation(summary = "Refuser : jamais publiée, e-mail à l'entreprise avec le motif facultatif (valideurs)")
+    public ResponseEntity<CompanyOfferService.AdminOffer> refuseOffer(@PathVariable UUID id,
+                                                                      @RequestBody(required = false) CompanyOfferService.RefuseForm form) {
+        feature.requireBackOfficeAccess();
+        return ResponseEntity.ok(offerService.refuse(id, form));
+    }
+
+    @GetMapping("/company-space/offer-settings")
+    @PreAuthorize(STAFF)
+    @Operation(summary = "Qui valide les offres (rôles, fonctions, personnes ; vide = toute l'équipe) et plafond par jour")
+    public ResponseEntity<CompanyOfferService.OfferSettings> offerSettings() {
+        feature.requireBackOfficeAccess();
+        return ResponseEntity.ok(offerService.offerSettings());
+    }
+
+    @PutMapping("/company-space/offer-settings")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Modifier les valideurs des offres et le plafond par jour (admin ; journal d'audit)")
+    public ResponseEntity<CompanyOfferService.OfferSettings> updateOfferSettings(
+            @RequestBody CompanyOfferService.OfferSettingsForm form) {
+        feature.requireBackOfficeAccess();
+        return ResponseEntity.ok(offerService.updateOfferSettings(form));
     }
 
     @GetMapping("/me/company-space")

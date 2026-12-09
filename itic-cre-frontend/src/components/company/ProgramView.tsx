@@ -1,9 +1,10 @@
 import { useCallback, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, CalendarClock, GraduationCap, MapPin, Repeat, UserRoundSearch, Users } from 'lucide-react';
+import { AlertTriangle, BriefcaseBusiness, CalendarClock, GraduationCap, MapPin, Repeat, UserRoundSearch, Users } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import AccessRequestModal from './AccessRequestModal';
 import FullProfileModal, { Info, Skills } from './FullProfileModal';
+import ProposeOfferModal, { type OfferCandidate } from './ProposeOfferModal';
 import { COMPANY_ACCESS_KEY, useCompanyAccess } from './useCompanyAccess';
 import type { CompanyCandidate, CompanyProgramPage } from '../../api-s/requests/CompanySpaceRequest';
 
@@ -12,7 +13,8 @@ const LEVEL_LABEL: Record<string, string> = { BTS: 'BTS', BACHELOR: 'Bachelor', 
 /**
  * Page d'une formation. Lot 15.2 : cartes anonymisées pour tous, sans rien remplir (initiales, formation, rythme,
  * début possible, zone, 3 compétences clés). « Voir le profil complet » : avec un accès, le profil (nom, CV, portfolio) ;
- * sans accès, le formulaire court à deux choix. Sert aussi à l'aperçu du back-office (bouton désactivé, aucun appel).
+ * sans accès, le formulaire court à deux choix. Lot 15.3 : « Proposer une offre » (avec un accès ; sinon le même
+ * formulaire). Sert aussi à l'aperçu du back-office (boutons désactivés, aucun appel).
  */
 export default function ProgramView({ page, preview = false }: { page: CompanyProgramPage; preview?: boolean }) {
     const { t } = useTranslation();
@@ -20,14 +22,21 @@ export default function ProgramView({ page, preview = false }: { page: CompanyPr
     const { data: access } = useCompanyAccess(!preview);
     const [profileOf, setProfileOf] = useState<CompanyCandidate | null>(null);
     const [askAccess, setAskAccess] = useState(false);
+    const [offerFor, setOfferFor] = useState<OfferCandidate | null>(null);
 
     // Accès pas encore connu (réponse en route, erreur réseau) : on tente le profil, le serveur répond 403 sans accès.
     const openProfile = (c: CompanyCandidate) => {
         if (access?.active === false) setAskAccess(true);
         else setProfileOf(c);
     };
+    // Lot 15.3 : même règle ; un accès perdu entre-temps (403 à l'envoi) rouvre le formulaire.
+    const proposeOffer = (c: OfferCandidate) => {
+        if (access?.active === false) setAskAccess(true);
+        else setOfferFor(c);
+    };
     const accessLost = useCallback(() => {
         setProfileOf(null);
+        setOfferFor(null);
         queryClient.invalidateQueries({ queryKey: COMPANY_ACCESS_KEY });
         setAskAccess(true);
     }, [queryClient]);
@@ -85,6 +94,12 @@ export default function ProgramView({ page, preview = false }: { page: CompanyPr
                                     className="mt-4 inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-[#3f74ff] text-white text-sm font-semibold hover:bg-[#2f63ee] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer">
                                     <UserRoundSearch className="h-4 w-4" /> {t('company.card.full_profile', 'Voir le profil complet')}
                                 </button>
+                                <button type="button" disabled={preview} data-testid="propose-offer"
+                                    onClick={() => proposeOffer({ id: c.id, label: t('company.card.anonymous_title', 'Profil {{initials}}', { initials: c.initials }), formation: c.formation })}
+                                    title={preview ? t('company.card.preview_disabled', 'Désactivé dans l’aperçu') : undefined}
+                                    className="mt-2 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-sm font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer">
+                                    <BriefcaseBusiness className="h-4 w-4" /> {t('company.card.propose_offer', 'Proposer une offre')}
+                                </button>
                             </li>
                         ))}
                     </ul>
@@ -92,7 +107,11 @@ export default function ProgramView({ page, preview = false }: { page: CompanyPr
             )}
 
             {profileOf && (
-                <FullProfileModal slug={page.slug} studentId={profileOf.id} onClose={() => setProfileOf(null)} onAccessLost={accessLost} />
+                <FullProfileModal slug={page.slug} studentId={profileOf.id} onClose={() => setProfileOf(null)} onAccessLost={accessLost}
+                    onProposeOffer={(c) => { setProfileOf(null); setOfferFor(c); }} />
+            )}
+            {offerFor && (
+                <ProposeOfferModal slug={page.slug} candidate={offerFor} onClose={() => setOfferFor(null)} onAccessLost={accessLost} />
             )}
             {askAccess && <AccessRequestModal slug={page.slug} onClose={() => setAskAccess(false)} />}
         </div>

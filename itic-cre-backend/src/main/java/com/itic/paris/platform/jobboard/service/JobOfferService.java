@@ -478,7 +478,8 @@ public class JobOfferService {
                         .map(p -> new JobOfferDTO.TargetPromotion(p.getId(), p.getName()))
                         .sorted(java.util.Comparator.comparing(JobOfferDTO.TargetPromotion::name))
                         .toList() : null,
-                programs
+                programs,
+                jobOffer.getCompanySpaceOrigin() > 0
         );
     }
 

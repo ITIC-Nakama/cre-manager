@@ -13,6 +13,8 @@ import SettingsTab from '../../advisor/espace-entreprise/SettingsTab';
 import ProgramsTab from '../../advisor/espace-entreprise/ProgramsTab';
 import type { AdminProgram, CompanyDirectory, CompanySpaceSettings } from '../../../api-s/requests/CompanySpaceRequest';
 
+/** Lot 15.3 : section « Validation des offres » des Réglages (réponse à part). */
+const offerSettings = { roles: [], jobTitles: [], validatorIds: [], dailyCap: 3, staff: [], knownJobTitles: [], validators: [] };
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn(), patch: vi.fn() }));
 vi.mock('../../../api-s/AxiosApiClient', () => ({ apiClient: api, registerForceLogoutHandler: () => {}, resetSessionState: () => {} }));
 
@@ -79,7 +81,7 @@ const settings: CompanySpaceSettings = {
 
 describe('Back-office : réglages « Annuaire »', () => {
     it('admin : décoche le masquage, change une couleur, envoie les quatre réglages', async () => {
-        api.get.mockResolvedValue({ data: { data: settings } });
+        api.get.mockImplementation((url: string) => Promise.resolve({ data: { data: url.includes('offer-settings') ? offerSettings : settings } }));
         api.put.mockImplementation((_url: string, body: Partial<CompanySpaceSettings>) => Promise.resolve({ data: { data: { ...settings, ...body } } }));
         wrap(<SettingsTab isAdmin />);
         const section = await screen.findByTestId('directory-settings');
@@ -92,7 +94,7 @@ describe('Back-office : réglages « Annuaire »', () => {
     });
 
     it('couleur mal formée : enregistrement impossible', async () => {
-        api.get.mockResolvedValue({ data: { data: settings } });
+        api.get.mockImplementation((url: string) => Promise.resolve({ data: { data: url.includes('offer-settings') ? offerSettings : settings } }));
         wrap(<SettingsTab isAdmin />);
         const section = await screen.findByTestId('directory-settings');
         fireEvent.change(within(section).getByLabelText('Code de la couleur Mastère'), { target: { value: 'violet' } });
@@ -100,7 +102,7 @@ describe('Back-office : réglages « Annuaire »', () => {
     });
 
     it('conseiller : réglages en lecture seule', async () => {
-        api.get.mockResolvedValue({ data: { data: settings } });
+        api.get.mockImplementation((url: string) => Promise.resolve({ data: { data: url.includes('offer-settings') ? offerSettings : settings } }));
         wrap(<SettingsTab isAdmin={false} />);
         const section = await screen.findByTestId('directory-settings');
         expect((within(section).getByRole('checkbox') as HTMLInputElement).disabled).toBe(true);

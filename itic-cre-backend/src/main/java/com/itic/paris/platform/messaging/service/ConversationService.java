@@ -171,6 +171,36 @@ public class ConversationService {
         return toDto(post(student, actor, false, body), actor.getId());
     }
 
+    /**
+     * Lot 15.3 : offre d'une entreprise validée, déposée dans le fil de l'étudiant au nom de l'équipe (auteur : le
+     * valideur), rattachée à l'entreprise. L'étudiant reçoit déjà un e-mail dédié : le rappel « nouveau message » ne
+     * repart pas pour ce message (il reste non lu dans la messagerie). Compte inactif ou anonymisé : rien (false).
+     */
+    @Transactional
+    public boolean postCompanyOffer(Student student, User validator,
+                                    com.itic.paris.platform.company.model.CompanySpaceCompany company, String body) {
+        if (student == null || !student.isActive() || student.isAnonymized()) {
+            return false;
+        }
+        ConversationMessage message = post(student, validator, false, body);
+        message.setCompany(company);
+        messageRepository.save(message);
+        Conversation c = message.getConversation();
+        if (orZero(c.getStudentNotifiedMessageId()) < message.getId()
+                && orZero(c.getStudentNotifiedMessageId()) >= previousStaffMessage(c, message.getId())) {
+            c.setStudentNotifiedMessageId(message.getId());
+            conversationRepository.save(c);
+        }
+        return true;
+    }
+
+    /** Dernier message de l'équipe avant celui-ci (0 : aucun), pour ne pas effacer un rappel déjà dû. */
+    private long previousStaffMessage(Conversation c, long messageId) {
+        return messageRepository.findAllInOrder(c.getId()).stream()
+                .filter(m -> !m.isFromStudent() && m.getId() < messageId)
+                .mapToLong(ConversationMessage::getId).max().orElse(0L);
+    }
+
     @Transactional
     public void markReadAsStaff(UUID studentId, Long lastMessageId) {
         User actor = currentUser();

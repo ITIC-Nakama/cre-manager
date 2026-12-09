@@ -47,7 +47,9 @@ public class SecurityConfig {
             // Lot 15.2 : formulaire d'accès, ouverture du lien reçu par e-mail, oubli de l'accès sur ce navigateur.
             "/public/entreprise/acces",
             "/public/entreprise/acces/ouvrir",
-            "/public/entreprise/acces/quitter"
+            "/public/entreprise/acces/quitter",
+            // Lot 15.3 : « Proposer une offre à ce candidat » (le cookie d'accès est vérifié par le service).
+            "/public/entreprise/offres"
     );
 
     private static final Set<String> PUBLIC_DOC_PREFIXES = Set.of(

@@ -45,6 +45,8 @@ export interface JobOffer {
     targetPromotions?: { id: string; name: string }[] | null;
     /** Formations rattachées (lot 8) : choisies par l'équipe (manual) ou déduites à l'import. */
     programs?: OfferProgramRef[];
+    /** Lot 15.3 : offre déposée par une entreprise dans l'Espace entreprise, validée par l'équipe. */
+    fromCompanySpace?: boolean;
 }
 
 export interface OfferProgramRef {

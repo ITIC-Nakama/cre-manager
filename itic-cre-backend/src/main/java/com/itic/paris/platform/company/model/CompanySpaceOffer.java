@@ -1,5 +1,8 @@
 package com.itic.paris.platform.company.model;
 
+import com.itic.paris.platform.auth.model.Student;
+import com.itic.paris.platform.auth.model.User;
+import com.itic.paris.platform.jobboard.model.JobOffer;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -68,4 +71,43 @@ public class CompanySpaceOffer {
      */
     @Column(name = "confirmed_at")
     private Instant confirmedAt;
+
+    // ─── Lot 15.3 : description, candidat visé, décision de l'équipe ──────────────────
+
+    /** Description du poste par l'entreprise (facultative), relue et modifiable par l'équipe avant validation. */
+    @Column(columnDefinition = "TEXT")
+    private String description;
+
+    /** « Proposer une offre à ce candidat » : l'étudiant visé (null : offre pour la formation). */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "student_id")
+    @OnDelete(action = OnDeleteAction.SET_NULL)
+    private Student student;
+
+    /** Formulaire d'accès : lien envoyé avec l'offre ; seule son ouverture la confirme (null : « Proposer une offre »). */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "access_token_id")
+    @OnDelete(action = OnDeleteAction.SET_NULL)
+    private CompanySpaceAccessToken accessToken;
+
+    /** Offre publiée dans « Offres d'emploi » à la validation. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "job_offer_id")
+    @OnDelete(action = OnDeleteAction.SET_NULL)
+    private JobOffer jobOffer;
+
+    @Column(name = "decided_at")
+    private Instant decidedAt;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "decided_by_id")
+    @OnDelete(action = OnDeleteAction.SET_NULL)
+    private User decidedBy;
+
+    /** Motif facultatif du refus, repris dans l'e-mail à l'entreprise. */
+    @Column(name = "refusal_reason", columnDefinition = "TEXT")
+    private String refusalReason;
+
+    @Column(name = "updated_at")
+    private Instant updatedAt;
 }

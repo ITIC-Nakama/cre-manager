@@ -18,6 +18,8 @@ vi.mock('../../../api-s/AxiosApiClient', () => ({ apiClient: api, registerForceL
 
 const flush = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
 const ok = <T,>(data: T) => Promise.resolve({ data: { data } });
+/** Lot 15.3 : section « Validation des offres » des Réglages (réponse à part). */
+const offerSettings = { roles: [], jobTitles: [], validatorIds: [], dailyCap: 3, staff: [], knownJobTitles: [], validators: [] };
 
 function wrap(ui: React.ReactElement, path = '/') {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -154,7 +156,7 @@ const settings: CompanySpaceSettings = {
 
 describe('Lot 15.2 : durée du lien d’accès (réglages)', () => {
     it('30 jours par défaut ; hors de 1 à 365 : enregistrement bloqué ; 60 : envoyé seul', async () => {
-        api.get.mockReturnValue(ok(settings));
+        api.get.mockImplementation((url: string) => ok(url.includes('offer-settings') ? offerSettings : settings));
         api.put.mockImplementation((_u: string, body: Partial<CompanySpaceSettings>) => ok({ ...settings, ...body }));
         wrap(<SettingsTab isAdmin />);
         const input = await screen.findByLabelText(/Durée du lien d’accès/) as HTMLInputElement;
@@ -171,7 +173,7 @@ describe('Lot 15.2 : durée du lien d’accès (réglages)', () => {
     });
 
     it('conseiller : champ en lecture seule, pas de bouton', async () => {
-        api.get.mockReturnValue(ok(settings));
+        api.get.mockImplementation((url: string) => ok(url.includes('offer-settings') ? offerSettings : settings));
         wrap(<SettingsTab isAdmin={false} />);
         expect((await screen.findByLabelText(/Durée du lien d’accès/) as HTMLInputElement).disabled).toBe(true);
         expect(screen.queryByTestId('save-access')).toBeNull();

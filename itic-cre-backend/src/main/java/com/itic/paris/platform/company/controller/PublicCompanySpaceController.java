@@ -57,6 +57,7 @@ public class PublicCompanySpaceController {
     private final CompanyAccessService accessService;
     private final CompanyLookupService lookupService;
     private final CompanyAccessCookie accessCookie;
+    private final com.itic.paris.platform.company.service.CompanyOfferService offerService;
 
     /** Lot 15.2 : corps de POST /acces/ouvrir (jeton du lien reçu par e-mail). */
     public record OpenRequest(String token) {
@@ -116,6 +117,17 @@ public class PublicCompanySpaceController {
         feature.requirePublicAccess();
         return ResponseEntity.ok().header("X-Robots-Tag", NOINDEX).cacheControl(CacheControl.noStore())
                 .body(service.fullProfile(slug, studentId, key, ClientIpResolver.resolve(request), accessCookie.read(request)));
+    }
+
+    @PostMapping("/offres")
+    @Operation(summary = "Lot 15.3 : « Proposer une offre à ce candidat » (accès entreprise requis ; validée par l'équipe avant tout envoi)")
+    public ResponseEntity<Void> proposeOffer(@RequestBody com.itic.paris.platform.company.service.CompanyOfferService.ProposeForm form,
+                                             @RequestParam(name = "cle", required = false) String key,
+                                             HttpServletRequest request) {
+        feature.requirePublicAccess();
+        settingsService.requireAccess(key);
+        offerService.propose(accessService.require(accessCookie.read(request)), form, ClientIpResolver.resolve(request));
+        return ResponseEntity.accepted().header("X-Robots-Tag", NOINDEX).build();
     }
 
     @PostMapping("/acces")

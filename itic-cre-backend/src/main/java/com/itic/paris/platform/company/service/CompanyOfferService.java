@@ -1,0 +1,588 @@
+package com.itic.paris.platform.company.service;
+
+import com.itic.paris.platform.alerts.service.OfferAlertService;
+import com.itic.paris.platform.alerts.service.OfferProgramService;
+import com.itic.paris.platform.audit.model.AuditAction;
+import com.itic.paris.platform.audit.service.AuditLogService;
+import com.itic.paris.platform.auth.core.exception.AppException;
+import com.itic.paris.platform.auth.core.security.SecurityContextHelper;
+import com.itic.paris.platform.auth.model.Advisor;
+import com.itic.paris.platform.auth.model.Student;
+import com.itic.paris.platform.auth.model.User;
+import com.itic.paris.platform.auth.model.enums.RoleEnum;
+import com.itic.paris.platform.auth.repository.UserRepository;
+import com.itic.paris.platform.company.model.CompanySpaceCompany;
+import com.itic.paris.platform.company.model.CompanySpaceOffer;
+import com.itic.paris.platform.company.model.CompanySpaceOfferValidator;
+import com.itic.paris.platform.company.model.CompanySpaceProgram;
+import com.itic.paris.platform.company.model.CompanySpaceSettings;
+import com.itic.paris.platform.company.repository.CompanySpaceOfferRepository;
+import com.itic.paris.platform.company.repository.CompanySpaceOfferValidatorRepository;
+import com.itic.paris.platform.company.repository.CompanySpaceProgramRepository;
+import com.itic.paris.platform.company.repository.CompanySpaceSettingsRepository;
+import com.itic.paris.platform.gdpr.dto.GdprDataExportDto;
+import com.itic.paris.platform.jobboard.model.ContractType;
+import com.itic.paris.platform.jobboard.model.JobOffer;
+import com.itic.paris.platform.jobboard.repository.ContractTypeRepository;
+import com.itic.paris.platform.jobboard.repository.JobOfferRepository;
+import com.itic.paris.platform.messaging.service.ConversationService;
+import com.itic.paris.platform.shared.local.MessageKey;
+import com.itic.paris.platform.shared.notification.NotificationEmailService;
+import com.itic.paris.platform.shared.notification.OfferMail;
+import com.itic.paris.platform.shared.ratelimit.FixedWindowRateLimiter;
+import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.UUID;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+
+/**
+ * Lot 15.3 : offres déposées par les entreprises, toujours validées par l'équipe.
+ * <ul>
+ *   <li>Deux entrées : le choix « J'ai un poste à pourvoir » du formulaire d'accès (offre confirmée à l'ouverture du
+ *   lien), et « Proposer une offre à ce candidat » pour une entreprise qui a un accès (offre liée à l'étudiant).</li>
+ *   <li>En attente → validée ou refusée. Rien n'est publié ni envoyé à un étudiant avant la validation.</li>
+ *   <li>Validée : publiée dans « Offres d'emploi » (offre ITIC, étiquette « Espace entreprise »), rattachée à la formation
+ *   visée (alerte du soir de ses étudiants) ; si elle vise un candidat, elle arrive dans sa messagerie avec un e-mail.
+ *   E-mail de confirmation à l'entreprise.</li>
+ *   <li>Refusée : jamais publiée ; e-mail à l'entreprise, motif facultatif.</li>
+ *   <li>Chaque décision, modification et changement de réglage va au journal d'audit.</li>
+ * </ul>
+ */
+@Service
+@RequiredArgsConstructor
+public class CompanyOfferService {
+
+    private static final Pattern EMAIL = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
+    private static final ZoneId PARIS = ZoneId.of("Europe/Paris");
+    private static final DateTimeFormatter FR_DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy", Locale.FRANCE);
+    private static final String AUDIT_TARGET = "COMPANY_SPACE";
+    /** Offres validées ou refusées listées au back-office (les plus récentes). */
+    private static final int DECIDED_PAGE = 200;
+    private static final int MAX_TITLE = 150;
+    private static final int MAX_LOCATION = 150;
+    private static final int MAX_DESCRIPTION = 3000;
+    private static final int MAX_REASON = 1000;
+    private static final int MAX_JOB_TITLE = 100;
+    private static final int MAX_CAP = 50;
+
+    public record AdminOffer(UUID id, String status, String title, String description, String location, LocalDate startDate,
+                             UUID programId, String programName, UUID companyId, String companyName, String contactName,
+                             String email, String phone, UUID studentId, String studentName, String studentPromotion,
+                             Instant createdAt, Instant decidedAt, String decidedBy, String refusalReason, UUID jobOfferId) {
+    }
+
+    /** File du back-office : les offres d'un statut, et si la personne connectée peut décider. */
+    public record Queue(List<AdminOffer> content, long pendingCount, boolean canDecide) {
+    }
+
+    public record EditForm(String title, String description, String location, String startDate, UUID programId) {
+    }
+
+    public record ApproveForm(String title, String description, String location, String startDate, UUID programId,
+                              UUID contractTypeId, String applyEmail) {
+    }
+
+    public record RefuseForm(String reason) {
+    }
+
+    /** « Proposer une offre à ce candidat » (entreprise avec un accès). */
+    public record ProposeForm(String slug, UUID studentId, String title, String startDate, String location,
+                              String description) {
+    }
+
+    public record StaffMember(UUID id, String name, String role, String jobTitle) {
+    }
+
+    public record OfferSettings(List<String> roles, List<String> jobTitles, List<UUID> validatorIds, int dailyCap,
+                                List<StaffMember> staff, List<String> knownJobTitles, List<StaffMember> validators) {
+    }
+
+    public record OfferSettingsForm(List<String> roles, List<String> jobTitles, List<UUID> validatorIds, Integer dailyCap) {
+    }
+
+    private final CompanySpaceOfferRepository offerRepository;
+    private final CompanySpaceProgramRepository programRepository;
+    private final CompanySpaceOfferValidatorRepository validatorRepository;
+    private final CompanySpaceSettingsRepository settingsRepository;
+    private final CompanySpaceSettingsService settingsService;
+    private final CompanySpaceService companySpaceService;
+    private final CompanyOfferValidators validators;
+    private final UserRepository userRepository;
+    private final JobOfferRepository jobOfferRepository;
+    private final ContractTypeRepository contractTypeRepository;
+    private final OfferProgramService offerProgramService;
+    private final OfferAlertService offerAlertService;
+    private final ConversationService conversationService;
+    private final NotificationEmailService notificationEmailService;
+    private final AuditLogService auditLogService;
+    private final FixedWindowRateLimiter rateLimiter;
+
+    @Value("${app.frontend.url}")
+    private String frontendUrl;
+
+    @Value("${app.company-space.offer-rate-limit.per-ip:20}")
+    private int proposalsPerIp;
+
+    // ─── Entreprise : « Proposer une offre à ce candidat » ────────────────────────────
+
+    /**
+     * Offre liée à un candidat, par une entreprise qui a un accès valable : l'e-mail est déjà prouvé, l'offre entre
+     * directement dans la file et les valideurs sont prévenus. Candidat absent de cette formation : 404.
+     */
+    @Transactional
+    public void propose(CompanySpaceCompany company, ProposeForm form, String clientIp) {
+        if (!rateLimiter.tryAcquire("company-space-offer:ip:" + clientIp, proposalsPerIp, Duration.ofHours(1))) {
+            throw new AppException(HttpStatus.TOO_MANY_REQUESTS, MessageKey.TOO_MANY_REQUESTS);
+        }
+        CompanySpaceProgram program = form.slug() == null ? null
+                : programRepository.findBySlug(form.slug().trim()).filter(CompanySpaceProgram::isVisible).orElse(null);
+        Student student = companySpaceService.visibleCandidate(program, form.studentId())
+                .orElseThrow(CompanySpaceSettingsService::notFound);
+        String title = text(form.title(), MAX_TITLE, true);
+        String location = text(form.location(), MAX_LOCATION, true);
+        String description = text(form.description(), MAX_DESCRIPTION, false);
+        LocalDate start = startDate(form.startDate());
+        if (title == null || location == null || start == null) {
+            throw new AppException(HttpStatus.BAD_REQUEST, MessageKey.COMPANY_SPACE_OFFER_INVALID);
+        }
+        validators.checkDailyCap(company);
+
+        Instant now = Instant.now();
+        CompanySpaceOffer offer = new CompanySpaceOffer();
+        offer.setCompany(company);
+        offer.setProgram(program);
+        offer.setStudent(student);
+        offer.setTitle(title);
+        offer.setDescription(description);
+        offer.setStartDate(start);
+        offer.setLocation(location);
+        offer.setCreatedAt(now);
+        offer.setConfirmedAt(now);
+        offerRepository.save(offer);
+        validators.alert(offer);
+    }
+
+    // ─── Back-office : file « Offres à valider » ──────────────────────────────────────
+
+    @Transactional(readOnly = true)
+    public Queue queue(String status) {
+        CompanySpaceOffer.Status s = parseStatus(status);
+        List<CompanySpaceOffer> offers = offerRepository.findQueue(s, s == CompanySpaceOffer.Status.PENDING
+                ? PageRequest.of(0, 1000) : PageRequest.of(0, DECIDED_PAGE));
+        return new Queue(offers.stream().map(CompanyOfferService::toDto).toList(),
+                offerRepository.countByStatusAndConfirmedAtIsNotNull(CompanySpaceOffer.Status.PENDING),
+                validators.canDecide(currentUser()));
+    }
+
+    /** Pastille : offres à valider, pour les valideurs seulement (0 pour les autres). */
+    @Transactional(readOnly = true)
+    public long pendingCountForCurrentUser() {
+        return validators.isValidator(currentUser())
+                ? offerRepository.countByStatusAndConfirmedAtIsNotNull(CompanySpaceOffer.Status.PENDING) : 0;
+    }
+
+    /** Relecture : l'équipe corrige l'offre avant de décider (journal d'audit). */
+    @Transactional
+    public AdminOffer update(UUID id, EditForm form) {
+        User actor = requireDecider();
+        CompanySpaceOffer offer = pendingForDecision(id);
+        applyEdits(offer, form.title(), form.description(), form.location(), form.startDate(), form.programId());
+        offer.setUpdatedAt(Instant.now());
+        audit(actor, offer, "Espace entreprise : offre « " + offer.getTitle() + " » de " + offer.getCompany().getCompanyName()
+                + " modifiée avant validation");
+        return toDto(offer);
+    }
+
+    /**
+     * Validation : l'offre (avec les dernières corrections) est publiée dans « Offres d'emploi » ; candidat visé :
+     * message dans son fil et e-mail ; e-mail de confirmation à l'entreprise.
+     */
+    @Transactional
+    public AdminOffer approve(UUID id, ApproveForm form) {
+        User actor = requireDecider();
+        CompanySpaceOffer offer = pendingForDecision(id);
+        applyEdits(offer, form.title(), form.description(), form.location(), form.startDate(), form.programId());
+        ContractType contractType = form.contractTypeId() == null ? null
+                : contractTypeRepository.findById(form.contractTypeId()).orElse(null);
+        String applyEmail = form.applyEmail() == null ? "" : form.applyEmail().trim().toLowerCase(Locale.ROOT);
+        CompanySpaceCompany company = offer.getCompany();
+        String companyName = cut(company.getCompanyName(), 100);
+        if (contractType == null || applyEmail.length() > 320 || !EMAIL.matcher(applyEmail).matches()
+                || offer.getTitle().length() < 5 || companyName.length() < 2) {
+            throw publishInvalid();
+        }
+        Instant now = Instant.now();
+
+        JobOffer job = new JobOffer();
+        job.setTitle(offer.getTitle());
+        job.setCompany(companyName);
+        job.setDescription(publishedDescription(offer));
+        job.setLocation(offer.getLocation());
+        job.setContractType(contractType);
+        job.setEmailCandidature(applyEmail);
+        job.setActive(true);
+        job.setDraft(false);
+        job.setStaffPublishedAt(now);
+        job.setCreatedBy(actor);
+        // Écrite tout de suite : une contrainte non respectée échoue ici, avant tout e-mail.
+        JobOffer saved = jobOfferRepository.saveAndFlush(job);
+        auditLogService.log(AuditAction.JOB_OFFER_CREATED, actor, "JOB_OFFER", saved.getId(),
+                saved.getTitle() + " — " + saved.getCompany() + " (Espace entreprise)");
+        Set<UUID> added = offerProgramService.setManualPrograms(saved.getId(),
+                offer.getProgram() != null ? List.of(offer.getProgram().getId()) : List.of());
+        offerAlertService.enqueue(saved, added);
+
+        offer.setStatus(CompanySpaceOffer.Status.APPROVED);
+        offer.setDecidedAt(now);
+        offer.setDecidedBy(actor);
+        offer.setJobOffer(saved);
+        offer.setUpdatedAt(now);
+        audit(actor, offer, "Espace entreprise : offre « " + offer.getTitle() + " » de " + company.getCompanyName()
+                + " validée et publiée" + (offer.getStudent() != null ? " (proposée à un candidat)" : ""));
+
+        offerRepository.flush();
+
+        String offerUrl = frontendUrl + "/student/offres?offre=" + saved.getId();
+        Student student = offer.getStudent();
+        boolean delivered = student != null
+                && conversationService.postCompanyOffer(student, actor, company, studentMessage(offer, offerUrl));
+        if (delivered) {
+            notificationEmailService.sendCompanySpaceOfferMail(student.getEmail(),
+                    company.getCompanyName() + " vous propose une offre",
+                    new OfferMail(CompanyOfferValidators.KICKER, "Une entreprise vous propose une offre", student.getFirstName(),
+                            List.of(company.getCompanyName() + " a vu votre profil dans l'Espace entreprise d'ITIC Paris et vous "
+                                    + "propose une offre, relue par l'équipe du Pôle Entreprises. Vous la retrouvez dans votre "
+                                    + "messagerie et dans « Offres d'emploi »."),
+                            CompanyOfferValidators.details(offer), null, offerUrl, "Voir l'offre →"));
+        }
+        notificationEmailService.sendCompanySpaceOfferMail(company.getEmail(), "Votre offre est publiée : " + offer.getTitle(),
+                new OfferMail(CompanyOfferValidators.KICKER, "Votre offre est publiée", company.getContactName(),
+                        List.of("L'équipe du Pôle Entreprises a validé votre offre : elle est maintenant visible des étudiants "
+                                        + "d'ITIC Paris" + (offer.getProgram() != null ? " de la formation visée" : "") + ".",
+                                delivered ? "Elle a aussi été transmise au candidat à qui vous l'avez proposée."
+                                        : "Les candidatures arrivent à l'adresse indiquée dans l'offre."),
+                        CompanyOfferValidators.details(offer), null, null, null));
+        return toDto(offer);
+    }
+
+    /** Refus : jamais publiée ; e-mail à l'entreprise, avec le motif s'il y en a un. */
+    @Transactional
+    public AdminOffer refuse(UUID id, RefuseForm form) {
+        User actor = requireDecider();
+        CompanySpaceOffer offer = pendingForDecision(id);
+        String reason = text(form == null ? null : form.reason(), MAX_REASON, false);
+        Instant now = Instant.now();
+        offer.setStatus(CompanySpaceOffer.Status.REFUSED);
+        offer.setRefusalReason(reason);
+        offer.setDecidedAt(now);
+        offer.setDecidedBy(actor);
+        offer.setUpdatedAt(now);
+        CompanySpaceCompany company = offer.getCompany();
+        audit(actor, offer, "Espace entreprise : offre « " + offer.getTitle() + " » de " + company.getCompanyName() + " refusée");
+        offerRepository.flush();
+        notificationEmailService.sendCompanySpaceOfferMail(company.getEmail(), "Votre offre n'a pas été retenue : " + offer.getTitle(),
+                new OfferMail(CompanyOfferValidators.KICKER, "Votre offre n'a pas été retenue", company.getContactName(),
+                        List.of("L'équipe du Pôle Entreprises a relu votre offre et ne la publiera pas.",
+                                reason != null ? "Le motif indiqué par l'équipe :" : "Pour en savoir plus, contactez le Pôle Entreprises."),
+                        CompanyOfferValidators.details(offer), reason, null, null));
+        return toDto(offer);
+    }
+
+    // ─── Réglages : valideurs et plafond ──────────────────────────────────────────────
+
+    @Transactional(readOnly = true)
+    public OfferSettings offerSettings() {
+        CompanySpaceSettings s = settingsService.getOrCreate();
+        List<User> staff = userRepository.findActiveStaff();
+        Set<String> titles = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        staff.stream().filter(Advisor.class::isInstance).map(u -> ((Advisor) u).getJobTitle())
+                .filter(t -> t != null && !t.isBlank()).map(String::trim).forEach(titles::add);
+        return new OfferSettings(
+                CompanyOfferValidators.parseRoles(s.getOfferValidatorRoles()).stream().map(Enum::name).sorted().toList(),
+                s.getOfferValidatorJobTitles() == null ? List.of()
+                        : s.getOfferValidatorJobTitles().lines().map(String::trim).filter(t -> !t.isEmpty()).toList(),
+                validatorRepository.findAll().stream().map(CompanySpaceOfferValidator::getUserId).toList(),
+                s.getOfferDailyCap(),
+                staff.stream().map(CompanyOfferService::member).toList(),
+                List.copyOf(titles),
+                validators.validators().stream().map(CompanyOfferService::member).toList());
+    }
+
+    /** Admins seulement (contrôlé par le contrôleur). Valeurs hors bornes : 400, rien n'est enregistré. */
+    @Transactional
+    public OfferSettings updateOfferSettings(OfferSettingsForm f) {
+        CompanySpaceSettings s = settingsService.getOrCreate();
+        User actor = currentUser();
+        List<String> changes = new ArrayList<>();
+        if (f.roles() != null) {
+            Set<RoleEnum> roles = new LinkedHashSet<>();
+            for (String r : f.roles()) {
+                try {
+                    RoleEnum role = RoleEnum.valueOf(r == null ? "" : r.trim());
+                    if (!CompanyOfferValidators.STAFF_ROLES.contains(role)) throw invalidValidators();
+                    roles.add(role);
+                } catch (IllegalArgumentException e) {
+                    throw invalidValidators();
+                }
+            }
+            String stored = roles.isEmpty() ? null : roles.stream().map(Enum::name).sorted().collect(Collectors.joining(","));
+            if (!Objects.equals(stored, s.getOfferValidatorRoles())) {
+                s.setOfferValidatorRoles(stored);
+                changes.add("rôles : " + (stored == null ? "aucun" : stored));
+            }
+        }
+        if (f.jobTitles() != null) {
+            Set<String> titles = new LinkedHashSet<>();
+            for (String t : f.jobTitles()) {
+                String v = t == null ? "" : t.trim().replaceAll("\\s+", " ");
+                if (v.length() > MAX_JOB_TITLE) throw invalidValidators();
+                if (!v.isEmpty()) titles.add(v);
+            }
+            if (titles.size() > 30) throw invalidValidators();
+            String stored = titles.isEmpty() ? null : String.join("\n", titles);
+            if (!Objects.equals(stored, s.getOfferValidatorJobTitles())) {
+                s.setOfferValidatorJobTitles(stored);
+                changes.add("fonctions : " + (stored == null ? "aucune" : String.join(", ", titles)));
+            }
+        }
+        if (f.validatorIds() != null) {
+            Set<UUID> ids = new LinkedHashSet<>(f.validatorIds());
+            ids.remove(null);
+            if (ids.size() > 100) throw invalidValidators();
+            for (UUID id : ids) {
+                User u = userRepository.findById(id).orElseThrow(this::invalidValidators);
+                if (!u.isActive() || u.getRole() == null || !CompanyOfferValidators.STAFF_ROLES.contains(u.getRole().getName())) {
+                    throw invalidValidators();
+                }
+            }
+            Set<UUID> current = validatorRepository.findAll().stream().map(CompanySpaceOfferValidator::getUserId)
+                    .collect(Collectors.toSet());
+            if (!current.equals(ids)) {
+                validatorRepository.deleteAllInBatch();
+                validatorRepository.saveAll(ids.stream().map(CompanySpaceOfferValidator::new).toList());
+                changes.add(ids.size() + " personne(s) nommée(s)");
+            }
+        }
+        if (f.dailyCap() != null && f.dailyCap() != s.getOfferDailyCap()) {
+            if (f.dailyCap() < 1 || f.dailyCap() > MAX_CAP) throw invalidValidators();
+            changes.add("plafond " + s.getOfferDailyCap() + " → " + f.dailyCap() + " offre(s) par jour");
+            s.setOfferDailyCap(f.dailyCap());
+        }
+        if (!changes.isEmpty()) {
+            s.setUpdatedAt(Instant.now());
+            settingsRepository.save(s);
+            auditLogService.log(AuditAction.OTHER, actor, AUDIT_TARGET, null,
+                    "Espace entreprise : validation des offres modifiée (" + String.join(" ; ", changes) + ")");
+        }
+        return offerSettings();
+    }
+
+    // ─── RGPD de l'étudiant ───────────────────────────────────────────────────────────
+
+    @Transactional(readOnly = true)
+    public List<GdprDataExportDto.CompanySpaceOfferData> exportFor(Student student) {
+        return offerRepository.findByStudent(student.getId()).stream()
+                .map(o -> new GdprDataExportDto.CompanySpaceOfferData(o.getCreatedAt(), o.getCompany().getCompanyName(),
+                        o.getTitle(), o.getStatus().name()))
+                .toList();
+    }
+
+    /** Anonymisation : les offres proposées à l'étudiant ne le désignent plus. */
+    @Transactional
+    public void detachStudent(Student student) {
+        offerRepository.detachStudent(student.getId());
+    }
+
+    // ─── Outils ───────────────────────────────────────────────────────────────────────
+
+    private User requireDecider() {
+        User actor = currentUser();
+        if (!validators.canDecide(actor)) {
+            throw new AppException(HttpStatus.FORBIDDEN, MessageKey.COMPANY_SPACE_OFFER_NOT_VALIDATOR);
+        }
+        return actor;
+    }
+
+    /** Offre en attente, e-mail prouvé, verrouillée le temps de la décision (deux valideurs à la fois : un seul passe). */
+    private CompanySpaceOffer pendingForDecision(UUID id) {
+        CompanySpaceOffer offer = offerRepository.findForDecision(id)
+                .filter(o -> o.getConfirmedAt() != null)
+                .orElseThrow(CompanySpaceSettingsService::notFound);
+        if (offer.getStatus() != CompanySpaceOffer.Status.PENDING) {
+            throw new AppException(HttpStatus.CONFLICT, MessageKey.COMPANY_SPACE_OFFER_DECIDED);
+        }
+        return offer;
+    }
+
+    private void applyEdits(CompanySpaceOffer offer, String title, String description, String location, String startDate,
+                            UUID programId) {
+        if (title != null) {
+            String t = text(title, MAX_TITLE, true);
+            if (t == null || t.length() < 5) throw publishInvalid();
+            offer.setTitle(t);
+        }
+        if (description != null) {
+            offer.setDescription(text(description, MAX_DESCRIPTION, false));
+        }
+        if (location != null) {
+            String l = text(location, MAX_LOCATION, true);
+            if (l == null) throw publishInvalid();
+            offer.setLocation(l);
+        }
+        if (startDate != null) {
+            LocalDate d = startDate(startDate);
+            if (d == null) throw publishInvalid();
+            offer.setStartDate(d);
+        }
+        if (programId != null) {
+            offer.setProgram(programRepository.findById(programId).orElseThrow(this::publishInvalid));
+        }
+    }
+
+    /** Texte de l'offre publiée : la description, puis la date de démarrage et la formation visée. */
+    static String publishedDescription(CompanySpaceOffer offer) {
+        StringBuilder sb = new StringBuilder();
+        if (offer.getDescription() != null && !offer.getDescription().isBlank()) {
+            sb.append(offer.getDescription().trim()).append("\n\n");
+        } else {
+            sb.append("Offre déposée par ").append(offer.getCompany().getCompanyName())
+                    .append(" dans l'Espace entreprise d'ITIC Paris.\n\n");
+        }
+        sb.append("Démarrage : ").append(offer.getStartDate().format(FR_DATE));
+        if (offer.getProgram() != null) {
+            sb.append("\nFormation visée : ").append(offer.getProgram().displayName());
+        }
+        return sb.toString();
+    }
+
+    /** Taille maximale du message, en octets : la colonne fait 4 000 et la base de prod (SQL_ASCII) compte des octets. */
+    static final int MESSAGE_MAX_BYTES = 3900;
+
+    /**
+     * Message du fil de l'étudiant. La description est raccourcie (« … ») pour tenir dans {@link #MESSAGE_MAX_BYTES}
+     * octets UTF-8 (un « é » en vaut 2, un emoji 4), sans jamais couper un caractère en deux.
+     */
+    static String studentMessage(CompanySpaceOffer offer, String offerUrl) {
+        String head = "Offre proposée par " + offer.getCompany().getCompanyName() + " (relue par l'équipe) : "
+                + offer.getTitle() + "\nDémarrage : " + offer.getStartDate().format(FR_DATE) + " · Lieu : " + offer.getLocation();
+        String tail = "\n\nVoir l'offre et postuler : " + offerUrl;
+        String description = offer.getDescription() == null || offer.getDescription().isBlank() ? ""
+                : "\n\n" + offer.getDescription().trim();
+        int room = MESSAGE_MAX_BYTES - utf8(head) - utf8(tail);
+        if (utf8(description) > room) {
+            description = fitUtf8(description, room - utf8("…")) + "…";
+        }
+        return head + description + tail;
+    }
+
+    private static int utf8(String s) {
+        return s.getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+    }
+
+    /** Début de `s` tenant dans `maxBytes` octets UTF-8, coupé entre deux caractères (jamais au milieu d'un emoji). */
+    static String fitUtf8(String s, int maxBytes) {
+        int bytes = 0;
+        int i = 0;
+        while (i < s.length()) {
+            int cp = s.codePointAt(i);
+            int n = cp < 0x80 ? 1 : cp < 0x800 ? 2 : cp < 0x10000 ? 3 : 4;
+            if (bytes + n > maxBytes) break;
+            bytes += n;
+            i += Character.charCount(cp);
+        }
+        return s.substring(0, i);
+    }
+
+    private static AdminOffer toDto(CompanySpaceOffer o) {
+        CompanySpaceCompany c = o.getCompany();
+        Student s = o.getStudent();
+        User d = o.getDecidedBy();
+        return new AdminOffer(o.getId(), o.getStatus().name(), o.getTitle(), o.getDescription(), o.getLocation(),
+                o.getStartDate(), o.getProgram() != null ? o.getProgram().getId() : null,
+                o.getProgram() != null ? o.getProgram().displayName() : null, c.getId(), c.getCompanyName(),
+                c.getContactName(), c.getEmail(), c.getPhone(), s != null ? s.getId() : null,
+                s != null ? s.getFirstName() + " " + s.getLastName() : null,
+                s != null && s.getPromotion() != null ? s.getPromotion().getName() : null, o.getCreatedAt(), o.getDecidedAt(),
+                d != null && !d.isAnonymized() ? d.getFirstName() + " " + d.getLastName() : (d != null ? "Compte supprimé" : null),
+                o.getRefusalReason(), o.getJobOffer() != null ? o.getJobOffer().getId() : null);
+    }
+
+    private static StaffMember member(User u) {
+        return new StaffMember(u.getId(), u.getFirstName() + " " + u.getLastName(),
+                u.getRole() != null ? u.getRole().getName().name() : null,
+                u instanceof Advisor a && a.getJobTitle() != null && !a.getJobTitle().isBlank() ? a.getJobTitle().trim() : null);
+    }
+
+    private static CompanySpaceOffer.Status parseStatus(String status) {
+        try {
+            return status == null || status.isBlank() ? CompanySpaceOffer.Status.PENDING
+                    : CompanySpaceOffer.Status.valueOf(status.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            throw new AppException(HttpStatus.BAD_REQUEST, MessageKey.COMPANY_SPACE_OFFER_INVALID);
+        }
+    }
+
+    /** Date de démarrage : aujourd'hui ou plus tard, dans les deux ans (sinon null). */
+    private static LocalDate startDate(String value) {
+        try {
+            LocalDate d = value == null ? null : LocalDate.parse(value.trim());
+            LocalDate today = LocalDate.now(PARIS);
+            return d == null || d.isBefore(today) || d.isAfter(today.plusYears(2)) ? null : d;
+        } catch (DateTimeParseException e) {
+            return null;
+        }
+    }
+
+    /** Texte nettoyé ; vide → null ; trop long → 400 (requis : null si vide). */
+    private static String text(String value, int max, boolean required) {
+        String v = value == null ? "" : value.replace("\r\n", "\n").strip();
+        if (v.isEmpty()) {
+            return null;
+        }
+        if (v.codePointCount(0, v.length()) > max) {
+            throw new AppException(HttpStatus.BAD_REQUEST, MessageKey.COMPANY_SPACE_OFFER_PUBLISH_INVALID);
+        }
+        return v;
+    }
+
+    private static String cut(String value, int max) {
+        String v = value == null ? "" : value.trim();
+        return v.length() <= max ? v : v.substring(0, max - 1) + "…";
+    }
+
+    private AppException publishInvalid() {
+        return new AppException(HttpStatus.BAD_REQUEST, MessageKey.COMPANY_SPACE_OFFER_PUBLISH_INVALID);
+    }
+
+    private AppException invalidValidators() {
+        return new AppException(HttpStatus.BAD_REQUEST, MessageKey.COMPANY_SPACE_VALIDATORS_INVALID);
+    }
+
+    private User currentUser() {
+        return userRepository.findById(SecurityContextHelper.currentUserId()).orElseThrow(() ->
+                new AppException(HttpStatus.UNAUTHORIZED, MessageKey.ACCESS_DENIED));
+    }
+
+    private void audit(User actor, CompanySpaceOffer offer, String description) {
+        auditLogService.log(AuditAction.OTHER, actor, AUDIT_TARGET, offer.getId(), description);
+    }
+}

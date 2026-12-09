@@ -12,6 +12,7 @@ import type { CompanySpaceSettings } from '../../../api-s/requests/CompanySpaceR
 import { getApiErrorMessage } from '../../../utils/errorHelper';
 import { SETTINGS_KEY } from './queryKeys';
 import { LEVEL_LABEL, isHexColor } from '../../../components/company/levelColors';
+import OfferValidationSection from './OfferValidationSection';
 
 type ColorKey = 'levelColorBts' | 'levelColorBachelor' | 'levelColorMastere';
 const COLOR_FIELDS: { key: ColorKey; level: string }[] = [
@@ -147,6 +148,9 @@ function SettingsForm({ initial, isAdmin, t }: { initial: CompanySpaceSettings; 
                     </button>
                 ) : <p className="text-xs text-slate-400">{t('company_admin.settings.admin_only', 'Modification réservée aux administrateurs.')}</p>}
             </section>
+
+            {/* Lot 15.3 : valideurs des offres déposées par les entreprises et plafond par jour. */}
+            <OfferValidationSection isAdmin={isAdmin} />
 
             <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm p-5 space-y-4">
                 <h2 className="flex items-center gap-2 font-bold text-slate-900 dark:text-white"><KeyRound className="h-4 w-4" />{t('company_admin.settings.private_title', 'Accès par lien privé')}</h2>

@@ -45,6 +45,13 @@ public class JobOffer {
             + "join company_space_programs p on p.id = jop.program_id where jop.offer_id = id)")
     private int formationSort;
 
+    /**
+     * Lot 15.3 : offre déposée par une entreprise dans l'Espace entreprise, puis validée par l'équipe. Elle reste une offre
+     * ITIC (source MANUAL : onglet des offres ITIC, mêmes règles) ; ce drapeau donne l'étiquette « Espace entreprise ».
+     */
+    @Formula("(select count(*) from company_space_offers cso where cso.job_offer_id = id)")
+    private int companySpaceOrigin;
+
     /** Code ROME donné par la source (France Travail), pour rattacher l'offre importée à une formation (V60). */
     @jakarta.persistence.Column(name = "rome_code", length = 10)
     private String romeCode;

@@ -57,4 +57,10 @@ public class ConversationMessage {
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
+
+    /** Lot 15.3 : offre d'une entreprise validée par l'équipe (l'étiquette « Entreprise · nom » vient au lot 15.4). */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "company_id")
+    @OnDelete(action = OnDeleteAction.SET_NULL)
+    private com.itic.paris.platform.company.model.CompanySpaceCompany company;
 }
