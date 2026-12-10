@@ -11,7 +11,6 @@ import com.itic.paris.platform.auth.repository.RoleRepository;
 import com.itic.paris.platform.auth.repository.StudentRepository;
 import com.itic.paris.platform.auth.repository.UserRepository;
 import com.itic.paris.platform.cv.model.CV;
-import com.itic.paris.platform.cv.model.CVCommentaire;
 import com.itic.paris.platform.cv.model.CvSource;
 import com.itic.paris.platform.cv.repository.CVCommentaireRepository;
 import com.itic.paris.platform.cv.repository.CVRepository;
@@ -56,8 +55,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * Retours du conseiller sur le CV, passés dans la messagerie (V66.1) : chaque retour est un message de l'équipe dans
  * le fil de l'étudiant, de type CV_FEEDBACK (« Retour sur ton CV »), avec la section visée facultative. Mêmes droits
- * que la messagerie et que les anciens retours (tout conseiller ou admin) ; plus d'e-mail immédiat ; plus de
- * suppression ; RGPD (export, anonymisation).
+ * que la messagerie et que les anciens retours (tout conseiller ou admin) ; plus d'e-mail immédiat ; RGPD (export,
+ * anonymisation). La suppression d'un retour : CvFeedbackDeletionIntegrationTest.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -236,21 +235,6 @@ class CvFeedbackMessagingIntegrationTest {
         perform(feedback(builderCv, "Retour", "langues"), referent).andExpect(status().isOk());
         assertThat(events.stream(CVCommentAddedEvent.class)).isEmpty();
         assertThat(events.stream(ConversationMessagePostedEvent.class)).hasSize(1);
-    }
-
-    @Test
-    @DisplayName("Un retour ne se supprime plus : l'ancienne route répond 410 et ne supprime rien")
-    void deletionRetired() throws Exception {
-        CVCommentaire old = new CVCommentaire();
-        old.setCv(builderCv);
-        old.setAdvisor(referent);
-        old.setContenu("Ancien retour");
-        old = commentRepository.save(old);
-
-        perform(delete("/cv/comments/" + old.getId()), admin)
-                .andExpect(status().isGone())
-                .andExpect(jsonPath("$.messageKey").value("cv-comment-delete-retired"));
-        assertThat(commentRepository.findById(old.getId())).isPresent();
     }
 
     @Test

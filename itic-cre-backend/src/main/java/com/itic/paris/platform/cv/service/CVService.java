@@ -8,6 +8,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import com.itic.paris.platform.auth.model.Student;
 import com.itic.paris.platform.auth.model.User;
+import com.itic.paris.platform.auth.model.enums.RoleEnum;
 import com.itic.paris.platform.auth.repository.AdvisorRepository;
 import com.itic.paris.platform.auth.repository.StudentRepository;
 import com.itic.paris.platform.auth.repository.UserRepository;
@@ -275,11 +276,29 @@ public class CVService {
     }
 
     /**
-     * Les retours sont des messages de la messagerie depuis V66.1 : comme tout message, ils ne se suppriment plus
-     * (decision provisoire, a confirmer). Route gardee pour les anciennes versions du front : 410.
+     * Ancienne route de suppression d'un retour (anciennes versions du front). Meme regle que dans la messagerie :
+     * seulement par son auteur ou un admin (sinon 403). Retour repris dans la messagerie (V66_2) : ses messages sont
+     * supprimes comme un retour de la messagerie (ConversationService). Retour jamais repris : la ligne est supprimee,
+     * comme avant.
      */
+    @Transactional
     public void deleteComment(UUID commentId, UUID actorId) {
-        throw new AppException(HttpStatus.GONE, MessageKey.CV_COMMENT_DELETE_RETIRED);
+        User actor = userRepository.findById(actorId)
+                .orElseThrow(() -> new AppException(HttpStatus.NOT_FOUND, MessageKey.USER_NOT_FOUND));
+        if (conversationService.deleteTransferredCvFeedback(commentId, actor)) {
+            return;
+        }
+        CVCommentaire comment = commentaireRepository.findById(commentId)
+                .orElseThrow(() -> new AppException(HttpStatus.NOT_FOUND, MessageKey.CV_COMMENT_NOT_FOUND));
+        boolean isOwner = comment.getAdvisor() != null && comment.getAdvisor().getId().equals(actorId);
+        boolean isAdmin = actor.getRole() != null && RoleEnum.ADMIN.equals(actor.getRole().getName());
+        if (!isOwner && !isAdmin) {
+            throw new AppException(HttpStatus.FORBIDDEN, MessageKey.ACCESS_DENIED);
+        }
+        commentaireRepository.delete(comment);
+        auditLogService.log(AuditAction.OTHER, actor, comment.getCv().getId(),
+                "Commentaire supprimé sur le CV de l'étudiant "
+                        + comment.getCv().getStudent().getFirstName() + " " + comment.getCv().getStudent().getLastName());
     }
 
     private Map<String, Object> buildCommentResponse(CVCommentaire comment) {

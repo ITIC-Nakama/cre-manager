@@ -25,6 +25,8 @@ public record ConversationSummaryDto(
         @Schema(description = "Prenom et nom de l'auteur du dernier message ; null si son compte a ete supprime")
         String lastMessageAuthorName,
         @Schema(description = "Messages de l'etudiant non lus par la personne connectee")
-        long unreadCount
+        long unreadCount,
+        @Schema(description = "Dernier message : retour sur le CV supprimé (AUTHOR ou TEAM, aperçu null) ; null sinon")
+        String lastMessageDeletion
 ) {
 }

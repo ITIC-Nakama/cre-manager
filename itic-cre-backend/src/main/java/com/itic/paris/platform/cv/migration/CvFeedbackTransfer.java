@@ -11,27 +11,24 @@ import java.sql.PreparedStatement;
 import java.sql.Timestamp;
 import java.text.BreakIterator;
 import java.time.Instant;
-import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 
 /**
  * V66_2 : chaque ancien retour du conseiller sur un CV (table {@code cv_commentaires}) devient un message de l'équipe
  * dans le fil de l'étudiant, de type CV_FEEDBACK (étiquette « Retour sur ton CV »), sans section (le lien mène au CV
- * entier), marqué {@code imported}. Auteur gardé ; auteur supprimé (advisor_id null) : le message est sans auteur, et
- * l'écran le signe « Équipe ITIC ». Le fil est créé s'il n'existe pas.
+ * entier), marqué {@code imported}, relié à son retour d'origine ({@code cv_comment_id} : ses morceaux se suppriment
+ * ensemble). Auteur gardé ; auteur supprimé (advisor_id null) : le message est sans auteur, et l'écran le signe
+ * « Équipe ITIC ». Le fil est créé s'il n'existe pas.
  * <ul>
- *   <li><b>Date</b> : le message est daté de la reprise (le fil est trié par ordre d'arrivée : un retour d'octobre
- *       daté d'octobre s'afficherait après des messages de novembre) ; sa date d'origine est en tête du texte :
- *       « Retour sur ton CV du JJ/MM/AAAA : » (heure de Paris). La date du dernier message d'un fil existant ne
- *       bouge pas (l'ordre de la liste des fils de l'équipe reste celui d'avant la reprise) ; un fil créé par la
- *       reprise prend la date d'origine du retour le plus récent.</li>
+ *   <li><b>Date</b> : le message garde la date d'origine du retour. Le fil s'affiche dans l'ordre (date, identifiant) :
+ *       un retour d'octobre se place entre les messages de septembre et de novembre. Le texte est le retour tel quel
+ *       (la date du message suffit, sans mention « Retour sur ton CV du … » en tête). La date du dernier message du fil
+ *       avance jusqu'au retour repris s'il est plus récent (jamais en arrière) ; un fil créé par la reprise prend la
+ *       date du retour le plus récent.</li>
  *   <li><b>Lu</b> : l'étudiant avait déjà ces retours sur sa page CV. S'il avait lu tout ce que l'équipe lui avait
  *       écrit, les messages repris comptent comme lus (sa lecture avance jusqu'au dernier, jamais en arrière) : pas de
  *       « N non lus » chez tous les étudiants le jour du déploiement. S'il lui restait des messages non lus, sa lecture
@@ -43,11 +40,11 @@ import java.util.UUID;
  *       espace ou un retour à la ligne.</li>
  *   <li><b>Aucun e-mail</b> : les messages repris sont marqués comme déjà traités pour l'avis à l'étudiant
  *       ({@code student_notified_message_id}), sauf si un message de l'équipe attendait déjà son avis : l'avis prévu
- *       part alors à l'heure prévue (le délai compte depuis ce vrai message, les repris étant datés de la reprise) et
- *       couvre la série. Un nouveau message de l'équipe après la reprise donne un avis, une fois, après le délai
- *       normal.</li>
+ *       part alors à l'heure prévue (le délai compte depuis ce vrai message : un message repris, avec sa date
+ *       ancienne, ne compte jamais pour le délai) et couvre la série. Un nouveau message de l'équipe après la reprise
+ *       donne un avis, une fois, après le délai normal.</li>
  *   <li><b>Idempotent</b> : seuls les retours jamais repris ({@code transferred_at} null) le sont ; rejouée, la reprise
- *       ne fait rien. Rien n'est supprimé.</li>
+ *       ne fait rien. Rien n'est supprimé (la ligne d'origine n'est supprimée que si le retour l'est ensuite).</li>
  *   <li>Étudiant anonymisé (RGPD) : son retour n'est pas repris (aucun fil n'est recréé pour lui).</li>
  * </ul>
  * En JDBC simple (PostgreSQL en prod, H2 dans les tests) : appelée par la migration Java {@code V66_2}, sur le modèle
@@ -65,9 +62,6 @@ public final class CvFeedbackTransfer {
     private static final int NUMBERING_RESERVE = 16;
     /** Une coupe sur un espace n'est retenue que si elle ne raccourcit pas le message de plus de 400 octets. */
     private static final int WORD_BREAK_WINDOW = 400;
-    /** En-tête d'un retour repris : « Retour sur ton CV du 26/10/2026 : ». */
-    public static final String MENTION = "Retour sur ton CV";
-    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy").withZone(ZoneId.of("Europe/Paris"));
 
     /** Résultat de la reprise : retours repris, messages créés, retours laissés de côté (étudiant anonymisé). */
     public record Result(int comments, int messages, int skipped) {
@@ -85,7 +79,6 @@ public final class CvFeedbackTransfer {
                         + "JOIN users u ON u.id = cv.student_id "
                         + "WHERE c.transferred_at IS NULL ORDER BY c.created_at, c.id");
         Timestamp now = Timestamp.from(Instant.now());
-        Set<UUID> createdConversations = new HashSet<>();
         int comments = 0;
         int messages = 0;
         int skipped = 0;
@@ -98,23 +91,22 @@ public final class CvFeedbackTransfer {
             UUID studentId = (UUID) row.get("student_id");
             UUID advisorId = (UUID) row.get("advisor_id");
             Timestamp createdAt = toTimestamp(row.get("created_at"), now);
-            List<String> parts = split(body(createdAt, (String) row.get("contenu")));
+            List<String> parts = split((String) row.get("contenu"));
 
             Long firstMessageId = null;
             if (!parts.isEmpty()) {
-                UUID conversationId = conversationOf(jdbc, studentId, createdAt, createdConversations);
+                UUID conversationId = conversationOf(jdbc, studentId, createdAt);
                 Pending before = pending(jdbc, conversationId, studentId);
                 long lastId = 0;
                 for (String part : parts) {
-                    long id = insertMessage(jdbc, conversationId, advisorId, part, now);
+                    long id = insertMessage(jdbc, conversationId, advisorId, part, createdAt, commentId);
                     if (firstMessageId == null) {
                         firstMessageId = id;
                     }
                     lastId = Math.max(lastId, id);
                     messages++;
                 }
-                updateConversation(jdbc, conversationId, studentId, before, lastId, now,
-                        createdConversations.contains(conversationId) ? createdAt : null);
+                updateConversation(jdbc, conversationId, studentId, before, lastId, now, createdAt);
             }
 
             comments += jdbc.update("UPDATE cv_commentaires SET transferred_at = ?, transferred_message_id = ? "
@@ -123,18 +115,6 @@ public final class CvFeedbackTransfer {
         log.info("Reprise des retours CV dans la messagerie : {} retour(s) repris, {} message(s) créé(s), "
                 + "{} retour(s) d'étudiants anonymisés laissé(s) de côté", comments, messages, skipped);
         return new Result(comments, messages, skipped);
-    }
-
-    /**
-     * Texte du message repris : « Retour sur ton CV du JJ/MM/AAAA : » (date d'origine, heure de Paris), puis le retour.
-     * Retour vide : null (aucun message).
-     */
-    static String body(Timestamp createdAt, String contenu) {
-        String text = contenu == null ? "" : contenu.strip();
-        if (text.isEmpty()) {
-            return null;
-        }
-        return MENTION + " du " + DATE.format(createdAt.toInstant()) + " :\n" + text;
     }
 
     /**
@@ -223,17 +203,19 @@ public final class CvFeedbackTransfer {
         return s.getBytes(StandardCharsets.UTF_8).length;
     }
 
-    private static long insertMessage(JdbcTemplate jdbc, UUID conversationId, UUID advisorId, String body, Timestamp createdAt) {
+    private static long insertMessage(JdbcTemplate jdbc, UUID conversationId, UUID advisorId, String body,
+                                      Timestamp createdAt, UUID commentId) {
         KeyHolder key = new GeneratedKeyHolder();
         jdbc.update(con -> {
             PreparedStatement ps = con.prepareStatement(
-                    "INSERT INTO conversation_messages (conversation_id, author_id, from_student, body, created_at, kind, imported) "
-                            + "VALUES (?, ?, false, ?, ?, ?, true)", new String[]{"id"});
+                    "INSERT INTO conversation_messages (conversation_id, author_id, from_student, body, created_at, kind, "
+                            + "imported, cv_comment_id) VALUES (?, ?, false, ?, ?, ?, true, ?)", new String[]{"id"});
             ps.setObject(1, conversationId);
             ps.setObject(2, advisorId);
             ps.setString(3, body);
             ps.setTimestamp(4, createdAt);
             ps.setString(5, KIND);
+            ps.setObject(6, commentId);
             return ps;
         }, key);
         return key.getKey().longValue();
@@ -270,16 +252,14 @@ public final class CvFeedbackTransfer {
      *       les repris rejoignent la série déjà traitée, pas de nouvel avis pour eux ;</li>
      *   <li>un avis était en attente : rien ne change, il part à l'heure prévue et couvre la série.</li>
      * </ul>
-     * Date du dernier message : seulement pour un fil créé par la reprise (lastMessageAt non null).
+     * Date du dernier message du fil : avancée jusqu'à la date du retour repris s'il est plus récent, jamais reculée.
      */
     private static void updateConversation(JdbcTemplate jdbc, UUID conversationId, UUID studentId, Pending before,
-                                           long lastMessageId, Timestamp now, Timestamp lastMessageAt) {
+                                           long lastMessageId, Timestamp now, Timestamp retourDate) {
         long newLastStaff = Math.max(before.lastStaff(), lastMessageId);
         jdbc.update("UPDATE conversations SET last_staff_message_id = ? WHERE id = ?", newLastStaff, conversationId);
-        if (lastMessageAt != null) {
-            jdbc.update("UPDATE conversations SET last_message_at = ? WHERE id = ? AND last_message_at < ?",
-                    lastMessageAt, conversationId, lastMessageAt);
-        }
+        jdbc.update("UPDATE conversations SET last_message_at = ? WHERE id = ? AND last_message_at < ?",
+                retourDate, conversationId, retourDate);
         if (before.allRead()) {
             markRead(jdbc, conversationId, studentId, newLastStaff, now);
             jdbc.update("UPDATE conversations SET student_notified_message_id = ?, student_notified_at = NULL WHERE id = ?",
@@ -306,9 +286,9 @@ public final class CvFeedbackTransfer {
 
     /**
      * Fil de l'étudiant (un par étudiant, partagé par l'équipe) ; s'il n'existe pas, il est créé à la date d'origine du
-     * retour et noté dans created (sa date de dernier message suivra les retours repris).
+     * retour.
      */
-    private static UUID conversationOf(JdbcTemplate jdbc, UUID studentId, Timestamp createdAt, Set<UUID> created) {
+    private static UUID conversationOf(JdbcTemplate jdbc, UUID studentId, Timestamp createdAt) {
         List<UUID> existing = jdbc.queryForList("SELECT id FROM conversations WHERE student_id = ?", UUID.class, studentId);
         if (!existing.isEmpty()) {
             return existing.get(0);
@@ -316,7 +296,6 @@ public final class CvFeedbackTransfer {
         UUID id = UUID.randomUUID();
         jdbc.update("INSERT INTO conversations (id, student_id, created_at, last_message_at) VALUES (?, ?, ?, ?)",
                 id, studentId, createdAt, createdAt);
-        created.add(id);
         return id;
     }
 

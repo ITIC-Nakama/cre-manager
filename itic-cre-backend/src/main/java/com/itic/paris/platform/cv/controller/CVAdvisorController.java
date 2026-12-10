@@ -96,7 +96,8 @@ public class CVAdvisorController {
     }
 
     @DeleteMapping("/comments/{commentId}")
-    @Operation(summary = "Ancienne suppression d'un retour : 410, les retours sont des messages et ne se suppriment plus")
+    @Operation(summary = "Ancienne suppression d'un retour : par son auteur ou un admin (sinon 403) ; un retour repris "
+            + "dans la messagerie y reste, texte effacé (« Retour supprimé par le conseiller »)")
     public ResponseEntity<?> deleteComment(@PathVariable UUID commentId) {
         cvService.deleteComment(commentId, SecurityContextHelper.currentUserId());
         return ResponseEntity.ok().build();

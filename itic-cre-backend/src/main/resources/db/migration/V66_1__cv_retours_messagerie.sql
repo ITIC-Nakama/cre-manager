@@ -17,7 +17,17 @@ ALTER TABLE conversation_messages ADD COLUMN cv_section varchar(64);
 -- reste visible). false pour tous les autres messages.
 ALTER TABLE conversation_messages ADD COLUMN imported boolean NOT NULL DEFAULT false;
 
+-- Ancien retour d'origine (cv_commentaires.id) d'un message repris par V66_2 : un retour long, decoupe en plusieurs
+-- messages, se supprime d'un seul coup (tous ses morceaux). null pour tout autre message.
+ALTER TABLE conversation_messages ADD COLUMN cv_comment_id uuid;
+
+-- Suppression d'un retour sur le CV (par son auteur ou un admin) : le message reste dans le fil, son texte est efface
+-- (body vide) ; deleted_by_author dit qui l'a supprime (true : son auteur ; false : un admin, "equipe ITIC").
+ALTER TABLE conversation_messages ADD COLUMN deleted_at timestamptz;
+ALTER TABLE conversation_messages ADD COLUMN deleted_by_author boolean;
+
 -- Reprise des anciens retours (migration Java V66_2) : date de la reprise et premier message cree. Un retour deja
--- repris n'est jamais repris une seconde fois. La table cv_commentaires est gardee telle quelle (rien n'est supprime).
+-- repris n'est jamais repris une seconde fois. La table cv_commentaires est gardee telle quelle (rien n'est supprime
+-- par la reprise ; seule la suppression d'un retour, ensuite, supprime sa ligne d'origine avec son texte).
 ALTER TABLE cv_commentaires ADD COLUMN transferred_at timestamptz;
 ALTER TABLE cv_commentaires ADD COLUMN transferred_message_id bigint;

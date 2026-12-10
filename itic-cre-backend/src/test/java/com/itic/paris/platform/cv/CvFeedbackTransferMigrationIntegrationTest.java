@@ -60,10 +60,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * V66_2 : chaque ancien retour sur un CV (cv_commentaires) devient un message « Retour sur ton CV » de l'équipe dans
- * le fil de l'étudiant (auteur d'origine, « Équipe ITIC » si l'auteur a été supprimé), daté de la reprise avec sa date
- * d'origine en tête du texte, découpé en morceaux de 3 900 octets au plus s'il est long. Lu si l'étudiant avait tout lu.
- * Aucun doublon si la reprise est rejouée, rien de supprimé, aucun e-mail au déploiement ; un nouveau message de
- * l'équipe donne ensuite un avis, une fois, après le délai normal. Aperçu de la liste de l'équipe inchangé.
+ * le fil de l'étudiant (auteur d'origine, « Équipe ITIC » si l'auteur a été supprimé), à sa date d'origine (le fil est
+ * trié par date puis identifiant : il se place à sa date parmi les autres messages), texte tel quel, découpé en
+ * morceaux de 3 900 octets au plus s'il est long. Lu si l'étudiant avait tout lu ; lire le fil jusqu'au dernier message
+ * affiché le marque lu. Aucun doublon si la reprise est rejouée, rien de supprimé, aucun e-mail au déploiement ; un
+ * nouveau message de l'équipe donne ensuite un avis, une fois, après le délai normal. Aperçu de la liste de l'équipe
+ * inchangé.
  * La migration Java V66_2 appelle exactement {@link CvFeedbackTransfer} (les tests tournent sur H2, sans Flyway).
  */
 @SpringBootTest
@@ -109,21 +111,22 @@ class CvFeedbackTransferMigrationIntegrationTest {
     }
 
     @Test
-    @DisplayName("Un message par retour : « Retour sur ton CV du JJ/MM/AAAA : » (date d'origine, heure de Paris) puis le texte, "
-            + "daté de la reprise, auteur d'origine, de l'équipe, type CV_FEEDBACK, repris, sans section ; retour marqué repris et gardé")
+    @DisplayName("Un message par retour : le texte tel quel, à la date d'origine du retour, auteur d'origine, de l'équipe, "
+            + "type CV_FEEDBACK, repris, relié à son retour, sans section ; retour marqué repris et gardé")
     void eachCommentBecomesOneMessage() {
-        UUID c1 = comment(inesCv, referent, "Ajoute tes compétences en SQL.", OCT_26);
-        UUID c2 = comment(inesCv, referent, "Vu tard le soir.", Instant.parse("2026-10-31T23:30:00Z")); // 1er novembre à Paris
-        Instant before = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+        UUID c1 = comment(inesCv, referent, "  Ajoute tes compétences en SQL.  ", OCT_26);
+        UUID c2 = comment(inesCv, referent, "Vu tard le soir.", NOV_03);
 
         CvFeedbackTransfer.Result result = CvFeedbackTransfer.run(jdbc);
         assertThat(result.comments()).isEqualTo(2);
         assertThat(result.messages()).isEqualTo(2);
 
         Map<String, Object> m = messageOf(c1);
-        assertThat(m.get("body")).isEqualTo("Retour sur ton CV du 26/10/2026 :\nAjoute tes compétences en SQL.");
-        assertThat(messageOf(c2).get("body")).isEqualTo("Retour sur ton CV du 01/11/2026 :\nVu tard le soir.");
-        assertThat(instant(m.get("created_at"))).as("daté de la reprise, pas d'octobre").isAfterOrEqualTo(before);
+        assertThat(m.get("body")).as("sans mention « Retour sur ton CV du … » en tête").isEqualTo("Ajoute tes compétences en SQL.");
+        assertThat(messageOf(c2).get("body")).isEqualTo("Vu tard le soir.");
+        assertThat(instant(m.get("created_at"))).as("date d'origine du retour").isEqualTo(OCT_26);
+        assertThat(instant(messageOf(c2).get("created_at"))).isEqualTo(NOV_03);
+        assertThat(m.get("cv_comment_id")).isEqualTo(c1);
         assertThat(m.get("imported")).isEqualTo(true);
         assertThat(m.get("from_student")).isEqualTo(false);
         assertThat(m.get("author_id")).isEqualTo(referent.getId());
@@ -133,13 +136,13 @@ class CvFeedbackTransferMigrationIntegrationTest {
                 .isEqualTo(ines.getId());
 
         Map<String, Object> c = jdbc.queryForMap("SELECT contenu, transferred_at FROM cv_commentaires WHERE id = ?", c1);
-        assertThat(c.get("contenu")).as("rien n'est effacé").isEqualTo("Ajoute tes compétences en SQL.");
+        assertThat(c.get("contenu")).as("rien n'est effacé").isEqualTo("  Ajoute tes compétences en SQL.  ");
         assertThat(c.get("transferred_at")).isNotNull();
     }
 
     @Test
     @DisplayName("Fil créé s'il n'existe pas (à la date d'origine du retour le plus récent), réutilisé sinon : sa date de "
-            + "dernier message ne bouge pas, même pour un retour plus récent (l'ordre de la liste de l'équipe reste le même)")
+            + "dernier message avance jusqu'à un retour plus récent, et ne recule jamais pour un retour plus ancien")
     void conversationIsCreatedOrReused() {
         UUID existing = UUID.randomUUID();
         jdbc.update("INSERT INTO conversations (id, student_id, created_at, last_message_at) VALUES (?, ?, ?, ?)",
@@ -147,16 +150,24 @@ class CvFeedbackTransferMigrationIntegrationTest {
         UUID onExisting = comment(inesCv, referent, "Sur un fil existant, plus récent que son dernier message", NOV_03);
         comment(samiCv, referent, "Sans fil", SEP_15);
         comment(samiCv, referent, "Sans fil, plus tard", OCT_26);
+        Student lea = save(new Student(), "lea.reprisecv@itic.fr", "Léa", "Petit", RoleEnum.STUDENT);
+        entityManager.flush();
+        UUID leaConversation = UUID.randomUUID();
+        jdbc.update("INSERT INTO conversations (id, student_id, created_at, last_message_at) VALUES (?, ?, ?, ?)",
+                leaConversation, lea.getId(), Timestamp.from(SEP_15), Timestamp.from(NOV_03));
+        comment(cv(lea), referent, "Plus ancien que le dernier message du fil", SEP_15);
 
         CvFeedbackTransfer.run(jdbc);
 
         assertThat(messageOf(onExisting).get("conversation_id")).isEqualTo(existing);
         assertThat(jdbc.queryForObject("SELECT last_message_at FROM conversations WHERE id = ?", Timestamp.class, existing).toInstant())
-                .isEqualTo(OCT_26);
+                .as("avance jusqu'au retour de novembre").isEqualTo(NOV_03);
+        assertThat(jdbc.queryForObject("SELECT last_message_at FROM conversations WHERE id = ?", Timestamp.class, leaConversation).toInstant())
+                .as("ne recule pas").isEqualTo(NOV_03);
         Map<String, Object> created = jdbc.queryForMap("SELECT created_at, last_message_at FROM conversations WHERE student_id = ?", sami.getId());
         assertThat(instant(created.get("created_at"))).isEqualTo(SEP_15);
         assertThat(instant(created.get("last_message_at"))).isEqualTo(OCT_26);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM conversations", Long.class)).isEqualTo(2L);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM conversations", Long.class)).isEqualTo(3L);
     }
 
     @Test
@@ -180,7 +191,8 @@ class CvFeedbackTransferMigrationIntegrationTest {
     }
 
     @Test
-    @DisplayName("Long retour accentué avec emojis : plusieurs messages de 3 900 octets au plus, dans l'ordre, même date ; le retour pointe sur le premier")
+    @DisplayName("Long retour accentué avec emojis : plusieurs messages de 3 900 octets au plus, dans l'ordre, à la date du "
+            + "retour, tous reliés à lui ; le retour pointe sur le premier")
     void longCommentIsSplitInBytes() {
         String sentence = "Très bien : précise l'expérience chez Café Œuvre — résultats chiffrés 👍🏽 ! ";
         String text = sentence.repeat(130).strip(); // ~10 000 caractères, ~11 000 octets
@@ -191,15 +203,16 @@ class CvFeedbackTransferMigrationIntegrationTest {
         assertThat(result.messages()).isGreaterThan(2);
 
         List<Map<String, Object>> parts = jdbc.queryForList(
-                "SELECT id, body, created_at, kind FROM conversation_messages ORDER BY id");
+                "SELECT id, body, created_at, kind, cv_comment_id FROM conversation_messages ORDER BY id");
         assertThat(parts).hasSize(result.messages());
-        assertThat((String) parts.get(0).get("body")).startsWith("Retour sur ton CV du 26/10/2026 :\nTrès bien");
+        assertThat((String) parts.get(0).get("body")).startsWith("Très bien");
         for (int i = 0; i < parts.size(); i++) {
             String body = (String) parts.get(i).get("body");
             assertThat(CvFeedbackTransfer.utf8Length(body)).isLessThanOrEqualTo(3900);
             assertThat(body).endsWith("(" + (i + 1) + "/" + parts.size() + ")").doesNotContain("�");
-            assertThat(instant(parts.get(i).get("created_at"))).isEqualTo(instant(parts.get(0).get("created_at")));
+            assertThat(instant(parts.get(i).get("created_at"))).isEqualTo(OCT_26);
             assertThat(parts.get(i).get("kind")).isEqualTo("CV_FEEDBACK");
+            assertThat(parts.get(i).get("cv_comment_id")).isEqualTo(c);
         }
         assertThat(((Number) jdbc.queryForObject("SELECT transferred_message_id FROM cv_commentaires WHERE id = ?", Long.class, c)).longValue())
                 .isEqualTo(((Number) parts.get(0).get("id")).longValue());
@@ -350,7 +363,7 @@ class CvFeedbackTransferMigrationIntegrationTest {
                 .andExpect(jsonPath("$.data.content[?(@.studentFirstName == 'Inès')].lastMessageFromStudent").value(true))
                 .andExpect(jsonPath("$.data.content[?(@.studentFirstName == 'Inès')].unreadCount").value(1))
                 .andExpect(jsonPath("$.data.content[?(@.studentFirstName == 'Sami')].lastMessagePreview")
-                        .value("Retour sur ton CV du 15/09/2026 : Retour pour Sami"))
+                        .value("Retour pour Sami"))
                 .andExpect(jsonPath("$.data.content[?(@.studentFirstName == 'Sami')].lastMessageFromStudent").value(false));
 
         // Une vraie réponse de l'équipe redevient l'aperçu.
@@ -373,7 +386,100 @@ class CvFeedbackTransferMigrationIntegrationTest {
                 .andExpect(jsonPath("$.data.cv.commentes", hasSize(1)))
                 .andExpect(jsonPath("$.data.cv.commentes[0]").value("Retour pas encore repris"))
                 .andExpect(jsonPath("$.data.conversation", hasSize(1)))
-                .andExpect(jsonPath("$.data.conversation[0].message").value("Retour sur ton CV du 26/10/2026 :\nRetour repris"));
+                .andExpect(jsonPath("$.data.conversation[0].message").value("Retour repris"))
+                .andExpect(jsonPath("$.data.conversation[0].deleted").value(false));
+    }
+
+    // ─── Ordre du fil : anciens retours à leur date ─────────────────────────────────
+
+    @Test
+    @DisplayName("Fil mélangé (message de septembre, retour repris d'octobre, message de novembre) : affiché dans l'ordre "
+            + "des dates, côté étudiant comme côté équipe, et dans l'export RGPD")
+    void mixedThreadIsInDateOrder() throws Exception {
+        long sep = sendTo(ines, referent, "Message de septembre");
+        long nov = send(ines, "Message de novembre");
+        age(sep, SEP_15);
+        age(nov, NOV_03);
+        comment(inesCv, referent, "Retour d'octobre", OCT_26);
+
+        transfer();
+
+        perform(get("/conversation/me"), ines)
+                .andExpect(jsonPath("$.data.messages[*].body").value(org.hamcrest.Matchers.contains(
+                        "Message de septembre", "Retour d'octobre", "Message de novembre")));
+        perform(get("/dashboard/conversations/students/" + ines.getId()), referent)
+                .andExpect(jsonPath("$.data.messages[*].body").value(org.hamcrest.Matchers.contains(
+                        "Message de septembre", "Retour d'octobre", "Message de novembre")));
+        perform(get("/gdpr/export"), ines)
+                .andExpect(jsonPath("$.data.conversation[*].message").value(org.hamcrest.Matchers.contains(
+                        "Message de septembre", "Retour d'octobre", "Message de novembre")));
+    }
+
+    @Test
+    @DisplayName("« Afficher les messages précédents » (limit croissant) sur un fil mélangé : chaque page prolonge la "
+            + "précédente vers le passé, sans doublon ni trou")
+    void paginationHasNoDuplicateNorGap() throws Exception {
+        long sep = sendTo(ines, referent, "A septembre");
+        long nov1 = send(ines, "D novembre");
+        long nov2 = sendTo(ines, referent, "E novembre, plus tard");
+        age(sep, SEP_15);
+        age(nov1, NOV_03);
+        age(nov2, NOV_03.plus(Duration.ofHours(1)));
+        comment(inesCv, referent, "B retour du 15 octobre", Instant.parse("2026-10-15T10:00:00Z"));
+        comment(inesCv, referent, "C retour du 26 octobre", OCT_26);
+        transfer();
+
+        List<String> expected = List.of("A septembre", "B retour du 15 octobre", "C retour du 26 octobre", "D novembre",
+                "E novembre, plus tard");
+        for (int limit = 1; limit <= 5; limit++) {
+            perform(get("/conversation/me?limit=" + limit), ines)
+                    .andExpect(jsonPath("$.data.messages[*].body").value(org.hamcrest.Matchers.contains(
+                            expected.subList(5 - limit, 5).toArray())))
+                    .andExpect(jsonPath("$.data.hasMore").value(limit < 5));
+        }
+    }
+
+    @Test
+    @DisplayName("Non-lus sur un fil mélangé : le retour repris compte tant que le fil n'est pas lu ; lire jusqu'au dernier "
+            + "message affiché le marque lu, même s'il n'est pas dans la page affichée")
+    void readingUpToTheLastShownMessageReadsOlderDatedImports() throws Exception {
+        long sep = sendTo(ines, referent, "Message de septembre, non lu");
+        long nov = send(ines, "Message de novembre");
+        age(sep, SEP_15);
+        age(nov, NOV_03);
+        comment(inesCv, referent, "Retour d'octobre", OCT_26);
+        transfer();
+        long repris = ((Number) messageOf(jdbc.queryForObject("SELECT id FROM cv_commentaires", UUID.class)).get("id")).longValue();
+        assertThat(repris).as("identifiant plus grand que le message de novembre").isGreaterThan(nov);
+
+        perform(get("/conversation/me?limit=1"), ines)
+                .andExpect(jsonPath("$.data.messages[*].body").value(org.hamcrest.Matchers.contains("Message de novembre")))
+                .andExpect(jsonPath("$.data.unreadCount").value(2));
+        read(ines, nov); // le front envoie le dernier message affiché
+
+        perform(get("/conversation/me"), ines)
+                .andExpect(jsonPath("$.data.unreadCount").value(0))
+                .andExpect(jsonPath("$.data.lastReadMessageId").value(repris));
+        perform(get("/conversation/me/unread-count"), ines).andExpect(jsonPath("$.data").value(0));
+    }
+
+    @Test
+    @DisplayName("Lire jusqu'à un message affiché ne marque pas lu un message affiché après lui")
+    void readingUpToAMessageDoesNotReadLaterOnes() throws Exception {
+        long sep = sendTo(ines, referent, "Septembre");
+        long dec = sendTo(ines, referent, "Décembre, après le retour");
+        age(sep, SEP_15);
+        comment(inesCv, referent, "Retour d'octobre", OCT_26);
+        transfer();
+        long repris = ((Number) messageOf(jdbc.queryForObject("SELECT id FROM cv_commentaires", UUID.class)).get("id")).longValue();
+        // La reprise n'a rien marqué lu (deux messages de l'équipe n'étaient pas lus) : retour d'octobre non lu.
+        perform(get("/conversation/me"), ines).andExpect(jsonPath("$.data.unreadCount").value(3));
+
+        read(ines, sep);
+        perform(get("/conversation/me"), ines)
+                .andExpect(jsonPath("$.data.unreadCount").value(2))
+                .andExpect(jsonPath("$.data.lastReadMessageId").value(sep));
+        assertThat(repris).isGreaterThan(dec);
     }
 
     /** Après la reprise : un nouveau message de l'équipe, rien avant le délai, un avis après, puis plus rien. */
@@ -450,7 +556,7 @@ class CvFeedbackTransferMigrationIntegrationTest {
 
     private Map<String, Object> messageOf(UUID commentId) {
         Long messageId = jdbc.queryForObject("SELECT transferred_message_id FROM cv_commentaires WHERE id = ?", Long.class, commentId);
-        return jdbc.queryForMap("SELECT id, conversation_id, author_id, from_student, body, created_at, kind, cv_section, imported "
+        return jdbc.queryForMap("SELECT id, conversation_id, author_id, from_student, body, created_at, kind, cv_section, imported, cv_comment_id "
                 + "FROM conversation_messages WHERE id = ?", messageId);
     }
 

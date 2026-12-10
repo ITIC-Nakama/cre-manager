@@ -203,7 +203,10 @@ public class GdprDataExportDto {
          * sur le CV).
          */
         private String author;
+        /** Texte du message ; retour sur le CV supprime : « Retour supprimé par le conseiller » (ou « … par l'équipe ITIC »). */
         private String message;
+        /** Retour sur le CV supprime (son texte a ete efface). */
+        private boolean deleted;
         /** Etiquette du message : « Retour sur ton CV » pour un retour de l'equipe sur le CV, sinon null. */
         private String label;
         /** Retour sur le CV : section visee (cle de l'assistant de CV), null pour le CV entier. */

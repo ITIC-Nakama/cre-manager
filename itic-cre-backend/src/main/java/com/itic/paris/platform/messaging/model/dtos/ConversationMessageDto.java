@@ -26,6 +26,9 @@ public record ConversationMessageDto(
         @Schema(description = "MESSAGE (message ordinaire) ou CV_FEEDBACK (étiquette « Retour sur ton CV »)")
         String kind,
         @Schema(description = "Retour sur le CV : section visée (clé de l'assistant de CV, ex. experiences) ; null = CV entier")
-        String cvSection
+        String cvSection,
+        @Schema(description = "Retour sur le CV supprimé (texte effacé) : AUTHOR (par son auteur, « Retour supprimé par le "
+                + "conseiller ») ou TEAM (par un admin, « Retour supprimé par l'équipe ITIC ») ; null s'il n'est pas supprimé")
+        String deletion
 ) {
 }

@@ -19,10 +19,14 @@ import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
 
 import java.time.Instant;
+import java.util.UUID;
 
 /**
- * Message d'un fil. Identifiant numerique croissant : l'ordre des messages et les non-lus (« lu jusqu'au message n »)
- * ne dependent pas de l'horloge.
+ * Message d'un fil. Affichage dans l'ordre (date, identifiant) : un message ecrit dans l'application a toujours une
+ * date et un identifiant plus grands que les precedents ; seuls les messages repris (demandes d'aide V64, anciens
+ * retours sur le CV V66_2) gardent leur date d'origine avec un identifiant recent. Les non-lus restent comptes par
+ * identifiant (« lu jusqu'au message n ») : lire le fil jusqu'a un message affiche marque lu tout ce qui est affiche
+ * avant lui (voir ConversationService.markRead).
  */
 @Getter
 @Setter
@@ -87,4 +91,23 @@ public class ConversationMessage {
     @ColumnDefault("false")
     @Column(nullable = false)
     private boolean imported;
+
+    /** Message repris (V66_2) : ancien retour d'origine ; ses morceaux se suppriment ensemble. null sinon. */
+    @Column(name = "cv_comment_id")
+    private UUID cvCommentId;
+
+    /**
+     * Retour sur le CV supprime (par son auteur ou un admin) : le message reste dans le fil, texte efface. null : pas
+     * supprime.
+     */
+    @Column(name = "deleted_at")
+    private Instant deletedAt;
+
+    /** Supprime par son auteur (« Retour supprimé par le conseiller ») ; false : par un admin (« … par l'équipe ITIC »). */
+    @Column(name = "deleted_by_author")
+    private Boolean deletedByAuthor;
+
+    public boolean isDeleted() {
+        return deletedAt != null;
+    }
 }
