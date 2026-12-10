@@ -23,6 +23,8 @@ public record ConversationMessageDto(
         @Schema(description = "Membre de l'equipe dont le compte a ete supprime ou anonymise : afficher « Compte supprimé »")
         boolean formerStaff,
         @Schema(description = "Lot 15.4 : message d'une entreprise de l'Espace entreprise (offre validee) ; etiquette « Entreprise · nom ». null sinon")
-        String companyName
+        String companyName,
+        @Schema(description = "Lot 15.4 : message d'une entreprise dont la fiche a ete effacee ; etiquette « Entreprise supprimée »")
+        boolean companyDeleted
 ) {
 }

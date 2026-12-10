@@ -374,6 +374,14 @@ export const fetchCompanyViews = (id: string) =>
 export const setCompanyBlocked = (id: string, blocked: boolean) =>
     apiClient.put(`/company-space/companies/${id}/blocked`, { blocked }).then((r) => unwrap<AdminCompany>(r));
 export const deleteCompany = (id: string) => apiClient.delete(`/company-space/companies/${id}`);
+/** Lot 15.4 (corrections) : entreprise bloquée puis supprimée (seuls le SIRET et les dates sont gardés en clair). */
+export interface BlockedDeletedCompany { id: string; siret: string | null; blockedAt: string; deletedAt: string }
+export const fetchBlockedDeletedCompanies = () =>
+    apiClient.get('/company-space/blocked-companies').then((r) => {
+        const list = unwrap<BlockedDeletedCompany[] | null>(r);
+        return Array.isArray(list) ? list : [];
+    });
+export const liftBlockedDeletedCompany = (id: string) => apiClient.delete(`/company-space/blocked-companies/${id}`);
 /** File des demandes d'accès ; canDecide : la personne connectée peut accorder ou refuser (valideurs, admins). */
 export interface CompanyAccessQueue { content: CompanyAccessRequest[]; canDecide: boolean }
 export const fetchAccessRequests = () =>

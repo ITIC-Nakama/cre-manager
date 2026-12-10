@@ -63,4 +63,13 @@ public class ConversationMessage {
     @JoinColumn(name = "company_id")
     @OnDelete(action = OnDeleteAction.SET_NULL)
     private com.itic.paris.platform.company.model.CompanySpaceCompany company;
+
+    /**
+     * Lot 15.4 (corrections) : message d'une entreprise. Reste vrai après l'effacement de la fiche (company passe à null),
+     * pour afficher « Entreprise supprimée » au lieu d'un message ordinaire de l'équipe. Valeur par défaut en base (V71) :
+     * les insertions SQL des migrations Java (V64) ne la précisent pas.
+     */
+    @org.hibernate.annotations.ColumnDefault("false")
+    @Column(name = "from_company", nullable = false)
+    private boolean fromCompany;
 }

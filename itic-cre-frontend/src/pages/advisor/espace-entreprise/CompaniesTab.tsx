@@ -8,8 +8,9 @@ import ConfirmDialog from '../../../components/shared/ConfirmDialog';
 import { fieldClass } from '../../../components/basics/fieldStyles';
 import { useModalLayer } from '../../../hooks/useModalLayer';
 import {
-    approveAccessRequest, deleteCompany, fetchAccessRequests, fetchCompanies, fetchCompanyViews, refuseAccessRequest,
-    revokeCompanyAccess, setCompanyBlocked, type AdminCompany, type CompanyAccessRequest,
+    approveAccessRequest, deleteCompany, fetchAccessRequests, fetchBlockedDeletedCompanies, fetchCompanies, fetchCompanyViews,
+    liftBlockedDeletedCompany, refuseAccessRequest, revokeCompanyAccess, setCompanyBlocked, type AdminCompany,
+    type BlockedDeletedCompany, type CompanyAccessRequest,
 } from '../../../api-s/requests/CompanySpaceRequest';
 import { getApiErrorMessage } from '../../../utils/errorHelper';
 import { NEW_REQUESTS_KEY } from './useNewCompanyRequestCount';
@@ -17,6 +18,7 @@ import { companiesCsv } from './companiesCsv';
 
 const COMPANIES_KEY = ['company-space', 'companies'] as const;
 const ACCESS_REQUESTS_KEY = ['company-space', 'access-requests'] as const;
+const BLOCKED_DELETED_KEY = ['company-space', 'blocked-companies'] as const;
 
 const matches = (c: AdminCompany, q: string) => {
     const needle = q.trim().toLocaleLowerCase('fr');
@@ -43,6 +45,7 @@ export default function CompaniesTab({ isAdmin = false }: { isAdmin?: boolean })
         queryClient.invalidateQueries({ queryKey: COMPANIES_KEY });
         queryClient.invalidateQueries({ queryKey: ACCESS_REQUESTS_KEY });
         queryClient.invalidateQueries({ queryKey: NEW_REQUESTS_KEY });
+        queryClient.invalidateQueries({ queryKey: BLOCKED_DELETED_KEY });
     };
     const onError = (err: unknown) => toast.error(getApiErrorMessage(err, t('company_admin.save_error', 'La modification n’a pas pu être enregistrée.')));
     const revoke = useMutation({
@@ -206,11 +209,69 @@ export default function CompaniesTab({ isAdmin = false }: { isAdmin?: boolean })
                 onConfirm={() => blocking && block.mutate({ id: blocking.id, blocked: true })} onClose={() => setBlocking(null)} />
             <ConfirmDialog isOpen={!!deleting} title={t('company_admin.companies.delete_title', 'Supprimer la fiche de {{company}} ?', { company: deleting?.companyName ?? '' })}
                 message={t('company_admin.companies.delete_message', 'La fiche, ses liens, ses consultations, ses offres non publiées et ses demandes « Ce profil m’intéresse » sont effacés définitivement (demande de l’entreprise, RGPD). Les offres déjà publiées restent dans « Offres d’emploi ».')
-                    + (deleting?.blocked ? ' ' + t('company_admin.companies.delete_blocked', 'Attention : cette entreprise est bloquée ; supprimer sa fiche lève aussi le blocage.') : '')}
+                    + (deleting?.blocked ? ' ' + t('company_admin.companies.delete_blocked_kept', 'Cette entreprise est bloquée : elle le reste. Seuls son SIRET et une empreinte de son adresse e-mail sont gardés, pour qu’elle ne puisse pas redemander d’accès (blocage levable plus bas, « Entreprises supprimées restées bloquées »).') : '')}
                 confirmLabel={t('company_admin.companies.delete', 'Supprimer')} loading={remove.isPending}
                 onConfirm={() => deleting && remove.mutate(deleting.id)} onClose={() => setDeleting(null)} />
+            <BlockedDeletedSection />
             {viewsOf && <ViewsModal company={viewsOf} onClose={() => setViewsOf(null)} />}
         </div>
+    );
+}
+
+/**
+ * Lot 15.4 (corrections) : entreprises bloquées puis supprimées. Il ne reste que leur SIRET et une empreinte de leur
+ * adresse : le formulaire les ignore tant que le blocage n'est pas levé. Rien si la liste est vide.
+ */
+function BlockedDeletedSection() {
+    const { t, i18n } = useTranslation();
+    const queryClient = useQueryClient();
+    const { data } = useQuery({ queryKey: BLOCKED_DELETED_KEY, queryFn: fetchBlockedDeletedCompanies });
+    const [lifting, setLifting] = useState<BlockedDeletedCompany | null>(null);
+    const lift = useMutation({
+        mutationFn: (id: string) => liftBlockedDeletedCompany(id),
+        onSuccess: () => {
+            setLifting(null);
+            queryClient.invalidateQueries({ queryKey: BLOCKED_DELETED_KEY });
+            toast.success(t('company_admin.blocked_deleted.lifted', 'Blocage levé : l’entreprise peut redemander un accès.'));
+        },
+        onError: (err) => toast.error(getApiErrorMessage(err, t('company_admin.save_error', 'La modification n’a pas pu être enregistrée.'))),
+    });
+    if (!data || data.length === 0) return null;
+    const day = (iso: string) => new Date(iso).toLocaleDateString(i18n.language, { dateStyle: 'medium' });
+    const label = (b: BlockedDeletedCompany) => (b.siret ? `SIRET ${b.siret}` : t('company_admin.blocked_deleted.no_siret', 'Sans SIRET (adresse e-mail seulement)'));
+    return (
+        <section className="rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-3"
+            aria-label={t('company_admin.blocked_deleted.title', 'Entreprises supprimées restées bloquées')}>
+            <div>
+                <h2 className="font-bold text-slate-900 dark:text-white">
+                    {t('company_admin.blocked_deleted.title_count', 'Entreprises supprimées restées bloquées ({{count}})', { count: data.length })}
+                </h2>
+                <p className="text-sm text-slate-500 dark:text-[#9aa0a6]">
+                    {t('company_admin.blocked_deleted.intro', 'Leur fiche est effacée. Seuls le SIRET et une empreinte de l’adresse e-mail sont gardés : une nouvelle demande avec l’un ou l’autre est ignorée.')}
+                </p>
+            </div>
+            <ul className="space-y-2">
+                {data.map((b) => (
+                    <li key={b.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-sm border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-3" data-testid="blocked-deleted">
+                        <span className="min-w-0">
+                            <span className="font-semibold text-slate-800 dark:text-slate-100">{label(b)}</span>
+                            <span className="text-slate-500 dark:text-[#9aa0a6]">
+                                {' · '}{t('company_admin.blocked_deleted.dates', 'bloquée le {{blocked}}, fiche supprimée le {{deleted}}', { blocked: day(b.blockedAt), deleted: day(b.deletedAt) })}
+                            </span>
+                        </span>
+                        <button type="button" onClick={() => setLifting(b)}
+                            aria-label={t('company_admin.blocked_deleted.lift_aria', 'Lever le blocage ({{label}})', { label: label(b) })}
+                            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-semibold text-slate-700 dark:text-slate-200 cursor-pointer shrink-0">
+                            <LockOpen className="h-4 w-4" /> {t('company_admin.blocked_deleted.lift', 'Lever le blocage')}
+                        </button>
+                    </li>
+                ))}
+            </ul>
+            <ConfirmDialog isOpen={!!lifting} title={t('company_admin.blocked_deleted.lift_title', 'Lever le blocage ?')}
+                message={t('company_admin.blocked_deleted.lift_message', 'L’entreprise ({{label}}) pourra de nouveau demander un accès aux profils. Cette action est inscrite au journal d’audit.', { label: lifting ? label(lifting) : '' })}
+                confirmLabel={t('company_admin.blocked_deleted.lift', 'Lever le blocage')} loading={lift.isPending}
+                onConfirm={() => lifting && lift.mutate(lifting.id)} onClose={() => setLifting(null)} />
+        </section>
     );
 }
 

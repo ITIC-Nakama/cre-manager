@@ -20,6 +20,8 @@ export interface ConversationMessage {
   formerStaff: boolean;
   /** Lot 15.4 : message d'une entreprise (offre validée par l'équipe) : étiquette « Entreprise · nom ». */
   companyName?: string | null;
+  /** Lot 15.4 : message d'une entreprise dont la fiche a été effacée (« Entreprise supprimée »). */
+  companyDeleted?: boolean;
 }
 
 export interface ConversationThread {

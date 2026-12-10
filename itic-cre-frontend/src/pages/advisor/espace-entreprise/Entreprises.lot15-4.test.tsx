@@ -186,11 +186,43 @@ describe('Lot 15.4 : écran Entreprises', () => {
         expect(api.delete).toHaveBeenCalledWith('/company-space/companies/c1');
     });
 
-    it('supprimer une fiche bloquée : la confirmation prévient que le blocage est levé', async () => {
+    it('supprimer une fiche bloquée : la confirmation dit que le blocage est conservé (SIRET et empreinte de l’e-mail)', async () => {
         mockCompanies([company({ blocked: true, blockedAt: '2026-12-05T10:00:00Z' })]);
         wrap(<CompaniesTab isAdmin />);
         fireEvent.click(await screen.findByRole('button', { name: 'Supprimer la fiche de Acme Fictive' }));
-        expect(screen.getByText(/supprimer sa fiche lève aussi le blocage/)).toBeTruthy();
+        expect(screen.getByText(/Cette entreprise est bloquée : elle le reste/)).toBeTruthy();
+        expect(screen.queryByText(/lève aussi le blocage/)).toBeNull();
+    });
+
+    it('entreprises supprimées restées bloquées : SIRET et dates ; « Lever le blocage » après confirmation ; liste vide : pas de section', async () => {
+        const blocked = [
+            { id: 'b1', siret: '98765432100019', blockedAt: '2026-12-05T10:00:00Z', deletedAt: '2026-12-08T10:00:00Z' },
+            { id: 'b2', siret: null, blockedAt: '2026-12-06T10:00:00Z', deletedAt: '2026-12-07T10:00:00Z' },
+        ];
+        api.get.mockImplementation((url: string) => {
+            if (url === '/company-space/companies') return ok([company()]);
+            if (url === '/company-space/access-requests') return ok({ content: [], canDecide: true });
+            if (url === '/company-space/blocked-companies') return ok(blocked);
+            return ok(null);
+        });
+        api.delete.mockReturnValue(Promise.resolve({ data: null }));
+        const view = wrap(<CompaniesTab />);
+        const rows = await screen.findAllByTestId('blocked-deleted');
+        expect(rows).toHaveLength(2);
+        expect(screen.getByText('Entreprises supprimées restées bloquées (2)')).toBeTruthy();
+        expect(within(rows[0]).getByText('SIRET 98765432100019')).toBeTruthy();
+        expect(within(rows[1]).getByText('Sans SIRET (adresse e-mail seulement)')).toBeTruthy();
+        fireEvent.click(within(rows[0]).getByRole('button', { name: 'Lever le blocage (SIRET 98765432100019)' }));
+        expect(api.delete).not.toHaveBeenCalled();
+        const confirm = screen.getAllByRole('button', { name: /^Lever le blocage$/ });
+        await act(async () => { fireEvent.click(confirm[confirm.length - 1]); });
+        expect(api.delete).toHaveBeenCalledWith('/company-space/blocked-companies/b1');
+        view.unmount();
+
+        mockCompanies([company()]);
+        wrap(<CompaniesTab />);
+        await screen.findByTestId('company-row');
+        expect(screen.queryByTestId('blocked-deleted')).toBeNull();
     });
 
     it('CSV : formules neutralisées, guillemets doublés, « ; », BOM et CRLF', () => {
@@ -294,6 +326,15 @@ describe('Lot 15.4 : messagerie', () => {
     it('équipe : « Entreprise · nom · validée par » la personne qui a validé', () => {
         list('staff', [message({ companyName: 'Phi Fictive' })]);
         expect(screen.getByTestId('company-label').textContent).toBe('Entreprise · Phi Fictive · validée par Nadia Conseil');
+    });
+
+    it('fiche de l’entreprise effacée : « Entreprise supprimée », couleur de l’entreprise (étudiant et équipe)', () => {
+        const view = list('student', [message({ companyName: null, companyDeleted: true, body: 'Offre transmise' })]);
+        expect(screen.getByTestId('company-label').textContent).toBe('Entreprise supprimée');
+        expect(screen.getByText('Offre transmise').closest('[data-sender]')?.getAttribute('data-sender')).toBe('company');
+        view.unmount();
+        list('staff', [message({ companyName: null, companyDeleted: true })]);
+        expect(screen.getByTestId('company-label').textContent).toBe('Entreprise supprimée · validée par Nadia Conseil');
     });
 });
 

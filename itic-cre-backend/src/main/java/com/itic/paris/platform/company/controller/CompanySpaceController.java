@@ -230,6 +230,23 @@ public class CompanySpaceController {
         return ResponseEntity.noContent().build();
     }
 
+    @GetMapping("/company-space/blocked-companies")
+    @PreAuthorize(STAFF)
+    @Operation(summary = "Entreprises bloquées puis supprimées (SIRET et dates ; l'adresse n'est gardée que sous forme d'empreinte)")
+    public ResponseEntity<java.util.List<CompanyAccessService.BlockedDeleted>> blockedDeleted() {
+        feature.requireBackOfficeAccess();
+        return ResponseEntity.ok(accessService.blockedDeleted());
+    }
+
+    @DeleteMapping("/company-space/blocked-companies/{id}")
+    @PreAuthorize(STAFF)
+    @Operation(summary = "Lever le blocage d'une entreprise supprimée (comme « Débloquer » pour une fiche existante)")
+    public ResponseEntity<Void> liftBlockedDeleted(@PathVariable UUID id) {
+        feature.requireBackOfficeAccess();
+        accessService.liftBlockedDeleted(id);
+        return ResponseEntity.noContent().build();
+    }
+
     @GetMapping("/company-space/access-requests")
     @PreAuthorize(STAFF)
     @Operation(summary = "Demandes d'accès en attente de validation par ITIC (réglage « après validation »)")
