@@ -33,7 +33,8 @@ export default function SupervisorLayout() {
   // des offres à valider (lot 15.3) ; une requête par minute.
   const { companySpaceEnabled } = usePublicConfig();
   const { data: companyBadges } = useNewCompanyRequestCount(companySpaceEnabled);
-  const newCompanyRequests = companyBadges ? companyBadges.count + companyBadges.offersToValidate : undefined;
+  const newCompanyRequests = companyBadges
+    ? companyBadges.count + companyBadges.offersToValidate + (companyBadges.accessToApprove ?? 0) : undefined;
 
   const isAdmin = user?.role === Role.ADMIN;
 

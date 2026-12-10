@@ -278,7 +278,8 @@ class CompanySpaceIntegrationTest {
         assertThat(JsonPath.<String>read(page, "$.data.texts.warningText")).contains("mise en place de contrat avec notre école exclusivement");
         List<Map<String, Object>> cards = JsonPath.read(page, "$.data.candidates[?(@.id == '" + lina.getId() + "')]");
         assertThat(cards).hasSize(1);
-        assertThat(cards.get(0)).containsOnlyKeys("id", "initials", "formation", "rhythm", "availability", "zone", "skills")
+        assertThat(cards.get(0)).containsOnlyKeys("id", "initials", "formation", "rhythm", "availability", "zone", "skills",
+                "skillsDeclared")
                 .containsEntry("initials", "L. E.").containsEntry("zone", "Paris (75)")
                 .containsEntry("formation", "Bachelor RH")
                 .containsEntry("rhythm", "2 jours école / 3 jours entreprise").containsEntry("availability", "Septembre 2026");

@@ -22,6 +22,16 @@ public interface CompanySpaceCompanyRepository extends JpaRepository<CompanySpac
      * elles (clés en cascade) ; les demandes « Ce profil m'intéresse » restent, détachées (purge des demandes à un an).
      */
     @Modifying
-    @Query("DELETE FROM CompanySpaceCompany c WHERE coalesce(c.lastVisitAt, c.updatedAt) < :before AND c.updatedAt < :before")
+    @Query("DELETE FROM CompanySpaceCompany c WHERE coalesce(c.lastVisitAt, c.updatedAt) < :before AND c.updatedAt < :before "
+            + "AND c.blockedAt IS NULL")
     int deleteInactiveSince(@Param("before") Instant before);
+
+    /** Lot 15.4 : SIRET d'une entreprise bloquée (le blocage ne se contourne pas en changeant d'adresse e-mail). */
+    @Query("SELECT count(c) > 0 FROM CompanySpaceCompany c WHERE c.siret = :siret AND c.blockedAt IS NOT NULL")
+    boolean existsBlockedSiret(@Param("siret") String siret);
+
+    /** Lot 15.4 : suppression à la demande (liens, consultations et offres en attente effacés en cascade). */
+    @Modifying
+    @Query("DELETE FROM CompanySpaceCompany c WHERE c.id = :id")
+    int deleteOne(@Param("id") java.util.UUID id);
 }

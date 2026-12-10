@@ -61,7 +61,15 @@ public class CompanySpaceAccessToken {
     @Column(name = "pending_details", length = 4000)
     private String pendingDetails;
 
+    /**
+     * Lot 15.4 : demande en attente de validation par ITIC (réglage « après validation »). Le jeton haché n'a jamais été
+     * envoyé : à la validation, un nouveau jeton remplace le hachage et part par e-mail.
+     */
+    @Column(name = "awaiting_approval", nullable = false)
+    private boolean awaitingApproval;
+
     public boolean isUsable(Instant now) {
-        return revokedAt == null && expiresAt.isAfter(now);
+        return !awaitingApproval && revokedAt == null && expiresAt.isAfter(now)
+                && (company == null || !company.isBlocked());
     }
 }

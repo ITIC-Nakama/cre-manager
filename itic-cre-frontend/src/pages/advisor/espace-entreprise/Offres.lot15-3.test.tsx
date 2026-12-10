@@ -300,11 +300,11 @@ describe('Lot 15.3 : réglage des valideurs', () => {
 });
 
 describe('Lot 15.3 : pastilles et étiquette', () => {
-    it('pastille : demandes et offres à valider (ancien serveur sans offersToValidate : 0)', async () => {
-        api.get.mockResolvedValueOnce({ data: { data: { count: 2, offersToValidate: 3 } } });
-        expect(await fetchNewCompanyRequestCount()).toEqual({ count: 2, offersToValidate: 3 });
+    it('pastille : demandes, offres et accès à valider (ancien serveur sans ces champs : 0)', async () => {
+        api.get.mockResolvedValueOnce({ data: { data: { count: 2, offersToValidate: 3, accessToApprove: 1 } } });
+        expect(await fetchNewCompanyRequestCount()).toEqual({ count: 2, offersToValidate: 3, accessToApprove: 1 });
         api.get.mockResolvedValueOnce({ data: { data: { count: 1 } } });
-        expect(await fetchNewCompanyRequestCount()).toEqual({ count: 1, offersToValidate: 0 });
+        expect(await fetchNewCompanyRequestCount()).toEqual({ count: 1, offersToValidate: 0, accessToApprove: 0 });
     });
 
     it('offre publiée depuis l’Espace entreprise : étiquette « Espace entreprise » sur la carte de l’étudiant', () => {

@@ -11,6 +11,8 @@ export interface CompanySpaceTexts {
     address: string | null;
     phone: string | null;
     warningText: string | null;
+    /** Lot 15.4 : conservation des fiches entreprises sans visite (mois), annoncée dans le formulaire d'accès. */
+    companyRetentionMonths?: number;
 }
 
 export interface DirectoryProgram { slug: string; label: string; displayName: string; cvCount: number }
@@ -32,6 +34,8 @@ export interface CompanyCandidate {
     /** « Paris (75) » : le département, jamais la ville. */
     zone: string | null;
     skills: string[];
+    /** Lot 15.4 : compétences saisies par l'étudiant (non relues) : « déclarées par l'étudiant ». */
+    skillsDeclared?: boolean;
 }
 
 /** Lot 15.2 : profil complet, seulement avec un accès valable (consultation enregistrée côté serveur). */
@@ -45,6 +49,7 @@ export interface CompanyFullProfile {
     availability: string | null;
     zone: string | null;
     skills: string[];
+    skillsDeclared?: boolean;
     /** Lien signé vers le PDF, valable 15 minutes. */
     cvToken: string;
     /** Lot 14 : lien vers le portfolio de l'étudiant (http ou https), null s'il n'en a pas donné. */
@@ -308,9 +313,17 @@ export interface CompanySpaceSettings {
     levelColorMastere: string;
     /** Lot 15.2 : durée de validité (jours) du lien d'accès envoyé aux entreprises. */
     accessLinkDays: number;
+    /** Lot 15.4 : nouvelles demandes d'accès accordées après validation par ITIC (sinon automatiquement). */
+    accessApprovalRequired?: boolean;
+    /** Lot 15.4 : un contrat en cours masque le candidat, sauf un stage (EXCEPT_STAGE), tout contrat (ALL) ou jamais (NONE). */
+    candidateContractRule?: CandidateContractRule;
+    /** Lot 15.4 : fiches entreprises sans visite effacées au bout de ce nombre de mois. */
+    companyRetentionMonths?: number;
 }
 
-/** Lot 15.2 : entreprise qui a demandé un accès aux profils (écran complet au lot 15.4). */
+export type CandidateContractRule = 'EXCEPT_STAGE' | 'ALL' | 'NONE';
+
+/** Lot 15.2 : entreprise qui a demandé un accès aux profils ; lot 15.4 : blocage et validation. */
 export interface AdminCompany {
     id: string;
     companyName: string;
@@ -328,6 +341,29 @@ export interface AdminCompany {
     profileViews: number;
     cvViews: number;
     offers: number;
+    /** Lot 15.4 : bloquée par l'équipe (plus aucune demande d'accès possible). */
+    blocked?: boolean;
+    blockedAt?: string | null;
+    /** Lot 15.4 : première demande accordée ; null : jamais accordée. */
+    approvedAt?: string | null;
+}
+
+/** Lot 15.4 : demande d'accès en attente de validation par ITIC. */
+export interface CompanyAccessRequest {
+    id: string;
+    createdAt: string;
+    companyId: string;
+    /** L'entreprise n'a encore jamais eu d'accès. */
+    firstRequest: boolean;
+    companyName: string;
+    contactName: string;
+    email: string;
+    phone: string | null;
+    siret: string | null;
+    headcount: string | null;
+    nafCode: string | null;
+    idcc: string | null;
+    offerTitle: string | null;
 }
 
 export interface AdminCompanyView { viewedAt: string; kind: 'PROFILE' | 'CV'; studentId: string; studentName: string; promotion: string | null }
@@ -335,6 +371,20 @@ export interface AdminCompanyView { viewedAt: string; kind: 'PROFILE' | 'CV'; st
 export const fetchCompanies = () => apiClient.get('/company-space/companies').then((r) => unwrap<AdminCompany[]>(r));
 export const fetchCompanyViews = (id: string) =>
     apiClient.get(`/company-space/companies/${id}/views`).then((r) => unwrap<AdminCompanyView[]>(r));
+export const setCompanyBlocked = (id: string, blocked: boolean) =>
+    apiClient.put(`/company-space/companies/${id}/blocked`, { blocked }).then((r) => unwrap<AdminCompany>(r));
+export const deleteCompany = (id: string) => apiClient.delete(`/company-space/companies/${id}`);
+/** File des demandes d'accès ; canDecide : la personne connectée peut accorder ou refuser (valideurs, admins). */
+export interface CompanyAccessQueue { content: CompanyAccessRequest[]; canDecide: boolean }
+export const fetchAccessRequests = () =>
+    apiClient.get('/company-space/access-requests').then((r): CompanyAccessQueue => {
+        // Réponse vide ou inattendue : pas de file plutôt qu'un onglet en erreur.
+        const q = unwrap<CompanyAccessQueue | null>(r);
+        return q && Array.isArray(q.content) ? { content: q.content, canDecide: !!q.canDecide } : { content: [], canDecide: false };
+    });
+export const approveAccessRequest = (id: string) => apiClient.post(`/company-space/access-requests/${id}/approve`);
+export const refuseAccessRequest = (id: string, reason: string, block = false) =>
+    apiClient.post(`/company-space/access-requests/${id}/refuse`, { reason: reason.trim() || null, block });
 export const revokeCompanyAccess = (id: string) =>
     apiClient.post(`/company-space/companies/${id}/revoke`).then((r) => unwrap<{ revoked: number }>(r).revoked);
 
@@ -348,11 +398,11 @@ export const fetchProgramPreview = (id: string) =>
 export const fetchCompanyRequests = (status: string, page: number) =>
     apiClient.get('/company-space/requests', { params: { status, page, size: 20 } }).then((r) => unwrap<CompanyRequestPage>(r));
 /** Pastilles : demandes nouvelles (count) et, pour un valideur, offres à valider (lot 15.3). */
-export interface CompanySpaceBadges { count: number; offersToValidate: number }
+export interface CompanySpaceBadges { count: number; offersToValidate: number; accessToApprove: number }
 export const fetchNewCompanyRequestCount = () =>
     apiClient.get('/company-space/requests/new-count').then((r) => {
         const b = unwrap<Partial<CompanySpaceBadges>>(r);
-        return { count: b.count ?? 0, offersToValidate: b.offersToValidate ?? 0 } as CompanySpaceBadges;
+        return { count: b.count ?? 0, offersToValidate: b.offersToValidate ?? 0, accessToApprove: b.accessToApprove ?? 0 } as CompanySpaceBadges;
     });
 export const setCompanyRequestHandled = (id: string, handled: boolean) =>
     apiClient.patch(`/company-space/requests/${id}`, { handled }).then((r) => unwrap<AdminCompanyRequest>(r));

@@ -155,7 +155,7 @@ const settings: CompanySpaceSettings = {
 };
 
 describe('Lot 15.2 : durée du lien d’accès (réglages)', () => {
-    it('30 jours par défaut ; hors de 1 à 365 : enregistrement bloqué ; 60 : envoyé seul', async () => {
+    it('30 jours par défaut ; hors de 1 à 365 : enregistrement bloqué ; 60 : envoyé avec les réglages de la section (lot 15.4)', async () => {
         api.get.mockImplementation((url: string) => ok(url.includes('offer-settings') ? offerSettings : settings));
         api.put.mockImplementation((_u: string, body: Partial<CompanySpaceSettings>) => ok({ ...settings, ...body }));
         wrap(<SettingsTab isAdmin />);
@@ -169,7 +169,9 @@ describe('Lot 15.2 : durée du lien d’accès (réglages)', () => {
         fireEvent.change(input, { target: { value: '60' } });
         expect(save.disabled).toBe(false);
         await act(async () => { fireEvent.click(save); });
-        expect(api.put).toHaveBeenCalledWith('/company-space/settings', { accessLinkDays: 60 });
+        expect(api.put).toHaveBeenCalledWith('/company-space/settings', {
+            accessLinkDays: 60, accessApprovalRequired: false, companyRetentionMonths: 12,
+        });
     });
 
     it('conseiller : champ en lecture seule, pas de bouton', async () => {

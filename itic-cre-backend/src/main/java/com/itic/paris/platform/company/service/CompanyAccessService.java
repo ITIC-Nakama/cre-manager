@@ -18,9 +18,11 @@ import com.itic.paris.platform.company.repository.CompanySpaceCompanyRepository;
 import com.itic.paris.platform.company.repository.CompanySpaceOfferRepository;
 import com.itic.paris.platform.company.repository.CompanySpaceProfileViewRepository;
 import com.itic.paris.platform.company.repository.CompanySpaceProgramRepository;
+import com.itic.paris.platform.company.repository.CompanySpaceRequestRepository;
 import com.itic.paris.platform.gdpr.dto.GdprDataExportDto;
 import com.itic.paris.platform.shared.local.MessageKey;
 import com.itic.paris.platform.shared.notification.NotificationEmailService;
+import com.itic.paris.platform.shared.notification.OfferMail;
 import com.itic.paris.platform.shared.ratelimit.FixedWindowRateLimiter;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -42,6 +44,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.Base64;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
@@ -103,9 +106,24 @@ public class CompanyAccessService {
                    String idcc) {
     }
 
+    /** blocked / blockedAt / approvedAt : lot 15.4 (approvedAt null : aucune demande encore accordée). */
     public record AdminCompany(UUID id, String companyName, String contactName, String email, String phone, String siret,
                                String headcount, String nafCode, String idcc, Instant createdAt, Instant lastVisitAt,
-                               Instant accessExpiresAt, long profileViews, long cvViews, long offers) {
+                               Instant accessExpiresAt, long profileViews, long cvViews, long offers, boolean blocked,
+                               Instant blockedAt, Instant approvedAt) {
+    }
+
+    /**
+     * Lot 15.4 : demande d'accès en attente de validation par ITIC. firstRequest : l'entreprise n'a encore jamais eu
+     * d'accès. Coordonnées : celles du formulaire (pour une fiche connue, elles ne s'appliquent qu'à l'ouverture du lien).
+     */
+    public record AccessRequest(UUID id, Instant createdAt, UUID companyId, boolean firstRequest, String companyName,
+                                String contactName, String email, String phone, String siret, String headcount,
+                                String nafCode, String idcc, String offerTitle) {
+    }
+
+    /** canDecide : la personne connectée peut accorder ou refuser (valideurs des Réglages, admins toujours). */
+    public record AccessQueue(List<AccessRequest> content, boolean canDecide) {
     }
 
     public record AdminView(Instant viewedAt, String kind, UUID studentId, String studentName, String promotion) {
@@ -122,6 +140,7 @@ public class CompanyAccessService {
     private final AuditLogService auditLogService;
     private final UserRepository userRepository;
     private final CompanyOfferValidators offerValidators;
+    private final CompanySpaceRequestRepository requestRepository;
 
     @Value("${app.frontend.url}")
     private String frontendUrl;
@@ -141,6 +160,10 @@ public class CompanyAccessService {
 
     @Value("${app.company-space.access-rate-limit.open-per-ip:30}")
     private int opensPerIp;
+
+    /** Lot 15.4 : alertes « demande d'accès à valider » par jour (au-delà : pastille seule, sans e-mail). */
+    @Value("${app.company-space.access-alert.global-per-day:100}")
+    private int accessAlertsPerDay;
 
     // ─── Formulaire et lien magique ───────────────────────────────────────────────────
 
@@ -190,6 +213,14 @@ public class CompanyAccessService {
                 idcc != null && idcc.matches("^[0-9, ]+$") ? idcc : null);
 
         Optional<CompanySpaceCompany> known = companyRepository.findByEmail(email);
+        if ((known.isPresent() && known.get().isBlocked())
+                || (details.siret() != null && companyRepository.existsBlockedSiret(details.siret()))) {
+            // Lot 15.4 : entreprise bloquée par l'équipe (même adresse, ou même SIRET avec une autre adresse). Même
+            // réponse que d'habitude, mais rien n'est créé ni envoyé.
+            return;
+        }
+        boolean needsApproval = settings.isAccessApprovalRequired()
+                && (known.isEmpty() || known.get().getApprovedAt() == null);
         if (offer != null && known.isPresent()) {
             // Lot 15.3 : plafond d'offres par entreprise et par jour (réglable), vérifié avant toute écriture.
             offerValidators.checkDailyCap(known.get());
@@ -207,6 +238,9 @@ public class CompanyAccessService {
             apply(company, details, now);
             company = companyRepository.saveAndFlush(company);
         }
+        if (!needsApproval && company.getApprovedAt() == null) {
+            company.setApprovedAt(now);
+        }
 
         String rawToken = newToken();
         CompanySpaceAccessToken token = new CompanySpaceAccessToken();
@@ -215,6 +249,8 @@ public class CompanyAccessService {
         token.setCreatedAt(now);
         token.setExpiresAt(now.plus(Duration.ofDays(settings.getAccessLinkDays())));
         token.setPendingDetails(pending);
+        // Lot 15.4, réglage « après validation par ITIC » : le jeton n'est jamais envoyé (un nouveau le remplacera).
+        token.setAwaitingApproval(needsApproval);
         tokenRepository.save(token);
 
         if (offer != null) {
@@ -231,8 +267,35 @@ public class CompanyAccessService {
             offerRepository.save(o);
         }
 
+        if (needsApproval) {
+            tokenRepository.flush();
+            notificationEmailService.sendCompanySpaceOfferMail(email, "Votre demande d'accès aux profils d'ITIC Paris",
+                    new OfferMail(CompanyOfferValidators.KICKER, "Demande bien reçue", contactName,
+                            List.of("Merci pour votre demande d'accès aux profils des candidats d'ITIC Paris, pour "
+                                    + companyName + ".", "L'équipe la relit et vous envoie votre lien d'accès par e-mail "
+                                    + "dès qu'elle est accordée."
+                                    + (offer != null ? " Votre offre sera relue à ce moment-là." : "")),
+                            List.of(), null, null, null));
+            alertAccessRequest(companyName, known.isEmpty());
+            return;
+        }
         notificationEmailService.sendCompanySpaceAccessLink(email, contactName, companyName, accessLink(rawToken, settings),
                 LocalDate.ofInstant(token.getExpiresAt(), PARIS).format(FR_DATE), offer != null ? offer.title() : null);
+    }
+
+    /** Lot 15.4 : e-mail « demande d'accès à valider » aux valideurs de l'Espace entreprise (plafonné par jour). */
+    private void alertAccessRequest(String companyName, boolean newCompany) {
+        if (!rateLimiter.tryAcquire("company-space-access-alert:global", accessAlertsPerDay, Duration.ofDays(1))) {
+            return;
+        }
+        for (User v : offerValidators.validators()) {
+            notificationEmailService.sendCompanySpaceOfferMail(v.getEmail(), "Demande d'accès à valider : " + companyName,
+                    new OfferMail(CompanyOfferValidators.KICKER, "Demande d'accès à valider", v.getFirstName(),
+                            List.of(companyName + (newCompany ? " (nouvelle entreprise)" : "")
+                                    + " demande l'accès aux profils complets. Aucun lien n'est envoyé avant votre accord."),
+                            List.of(), null, frontendUrl + "/supervisor/espace-entreprise?onglet=entreprises",
+                            "Voir la demande →"));
+        }
     }
 
     /** Coordonnées du formulaire sur la fiche ; une donnée de l'API absente n'efface pas celle déjà connue. */
@@ -292,6 +355,9 @@ public class CompanyAccessService {
         token.setLastUsedAt(now);
         CompanySpaceCompany company = token.getCompany();
         company.setLastVisitAt(now);
+        if (company.getApprovedAt() == null) {
+            company.setApprovedAt(now);
+        }
         // L'e-mail est prouvé : les coordonnées du dernier formulaire remplacent celles de la fiche, les offres
         // déposées entrent dans la file et l'équipe est prévenue.
         fromJson(token.getPendingDetails()).ifPresent(d -> apply(company, d, now));
@@ -374,7 +440,8 @@ public class CompanyAccessService {
             long[] v = views.getOrDefault(c.getId(), new long[2]);
             return new AdminCompany(c.getId(), c.getCompanyName(), c.getContactName(), c.getEmail(), c.getPhone(),
                     c.getSiret(), c.getHeadcount(), c.getNafCode(), c.getIdcc(), c.getCreatedAt(), c.getLastVisitAt(),
-                    expiries.get(c.getId()), v[0], v[1], offers.getOrDefault(c.getId(), 0L));
+                    expiries.get(c.getId()), v[0], v[1], offers.getOrDefault(c.getId(), 0L), c.isBlocked(), c.getBlockedAt(),
+                    c.getApprovedAt());
         }).toList();
     }
 
@@ -403,6 +470,166 @@ public class CompanyAccessService {
                 "Espace entreprise : accès aux profils retiré à " + c.getCompanyName() + " (" + c.getEmail() + ", "
                         + usable.size() + " lien(s))");
         return usable.size();
+    }
+
+    // ─── Lot 15.4 : blocage, demandes à valider, suppression ──────────────────────────
+
+    /**
+     * Bloquer : plus aucune demande d'accès possible (le formulaire répond comme d'habitude mais n'envoie rien), liens et
+     * demandes en cours retirés, offres en attente refusées sans e-mail. Débloquer : l'entreprise peut redemander.
+     */
+    @Transactional
+    public AdminCompany setBlocked(UUID companyId, boolean blocked) {
+        CompanySpaceCompany c = company(companyId);
+        User actor = currentActor();
+        Instant now = Instant.now();
+        if (blocked && !c.isBlocked()) {
+            c.setBlockedAt(now);
+            c.setBlockedBy(actor);
+            List<CompanySpaceAccessToken> tokens = new ArrayList<>(tokenRepository.findUsable(companyId, now));
+            tokens.addAll(tokenRepository.findAwaitingFor(companyId));
+            for (CompanySpaceAccessToken t : tokens) {
+                t.setRevokedAt(now);
+                t.setRevokedBy(actor);
+            }
+            for (CompanySpaceOffer o : offerRepository.findByCompanyIdAndStatus(companyId, CompanySpaceOffer.Status.PENDING)) {
+                o.setStatus(CompanySpaceOffer.Status.REFUSED);
+                o.setDecidedAt(now);
+                o.setDecidedBy(actor);
+                o.setRefusalReason("Entreprise bloquée par ITIC");
+                o.setUpdatedAt(now);
+            }
+            auditLogService.log(AuditAction.OTHER, actor, AUDIT_TARGET, companyId,
+                    "Espace entreprise : entreprise bloquée, " + c.getCompanyName() + " (" + tokens.size() + " lien(s) retiré(s))");
+        } else if (!blocked && c.isBlocked()) {
+            c.setBlockedAt(null);
+            c.setBlockedBy(null);
+            auditLogService.log(AuditAction.OTHER, actor, AUDIT_TARGET, companyId,
+                    "Espace entreprise : entreprise débloquée, " + c.getCompanyName());
+        }
+        return companies().stream().filter(a -> a.id().equals(companyId)).findFirst().orElseThrow();
+    }
+
+    /** File des demandes d'accès à valider (réglage « après validation par ITIC »), la plus ancienne d'abord. */
+    @Transactional(readOnly = true)
+    public AccessQueue accessRequests() {
+        List<CompanySpaceAccessToken> awaiting = tokenRepository.findAwaitingApproval();
+        // « Première demande » : fiche jamais validée et seule demande en attente (un refus l'effacera).
+        Map<UUID, Long> perCompany = awaiting.stream()
+                .collect(java.util.stream.Collectors.groupingBy(t -> t.getCompany().getId(), java.util.stream.Collectors.counting()));
+        List<AccessRequest> content = awaiting.stream().map(t -> {
+            CompanySpaceCompany c = t.getCompany();
+            Details d = fromJson(t.getPendingDetails()).orElse(new Details(c.getCompanyName(), c.getContactName(),
+                    c.getPhone(), c.getSiret(), c.getHeadcount(), c.getNafCode(), c.getIdcc()));
+            String offerTitle = offerRepository.findByAccessTokenId(t.getId()).stream().map(CompanySpaceOffer::getTitle)
+                    .findFirst().orElse(null);
+            return new AccessRequest(t.getId(), t.getCreatedAt(), c.getId(),
+                    c.getApprovedAt() == null && perCompany.get(c.getId()) == 1L, d.companyName(),
+                    d.contactName(), c.getEmail(), d.phone(), d.siret() != null ? d.siret() : c.getSiret(),
+                    d.headcount() != null ? d.headcount() : c.getHeadcount(), d.nafCode() != null ? d.nafCode() : c.getNafCode(),
+                    d.idcc() != null ? d.idcc() : c.getIdcc(), offerTitle);
+        }).toList();
+        return new AccessQueue(content, offerValidators.canDecide(currentActor()));
+    }
+
+    /** Pastille : demandes à valider, pour les valideurs seulement (0 pour les autres), comme les offres. */
+    @Transactional(readOnly = true)
+    public long accessRequestCount() {
+        return offerValidators.isValidator(currentActor()) ? tokenRepository.countAwaitingApproval() : 0;
+    }
+
+    /** Accorder : un nouveau jeton remplace le hachage jamais envoyé, le lien part par e-mail (durée du réglage). */
+    @Transactional
+    public void approveAccess(UUID tokenId) {
+        User actor = requireDecider();
+        CompanySpaceAccessToken t = awaiting(tokenId);
+        CompanySpaceCompany c = t.getCompany();
+        CompanySpaceSettings settings = settingsService.getOrCreate();
+        Instant now = Instant.now();
+        String rawToken = newToken();
+        t.setTokenHash(hash(rawToken));
+        t.setAwaitingApproval(false);
+        t.setExpiresAt(now.plus(Duration.ofDays(settings.getAccessLinkDays())));
+        if (c.getApprovedAt() == null) {
+            c.setApprovedAt(now);
+        }
+        c.setUpdatedAt(now);
+        String name = fromJson(t.getPendingDetails()).map(Details::companyName).orElse(c.getCompanyName());
+        String contact = fromJson(t.getPendingDetails()).map(Details::contactName).orElse(c.getContactName());
+        String offerTitle = offerRepository.findByAccessTokenId(t.getId()).stream().map(CompanySpaceOffer::getTitle)
+                .findFirst().orElse(null);
+        auditLogService.log(AuditAction.OTHER, actor, AUDIT_TARGET, c.getId(),
+                "Espace entreprise : demande d'accès accordée à " + name);
+        tokenRepository.flush();
+        notificationEmailService.sendCompanySpaceAccessLink(c.getEmail(), contact, name, accessLink(rawToken, settings),
+                LocalDate.ofInstant(t.getExpiresAt(), PARIS).format(FR_DATE), offerTitle);
+    }
+
+    /**
+     * Refuser : la demande est retirée et ses offres effacées ; une entreprise qui n'a jamais eu d'accès est effacée, sauf
+     * si l'équipe la bloque en même temps (la fiche reste alors, bloquée). E-mail à l'entreprise, avec le motif s'il y en a.
+     */
+    @Transactional
+    public void refuseAccess(UUID tokenId, String reason, boolean alsoBlock) {
+        User actor = requireDecider();
+        CompanySpaceAccessToken t = awaiting(tokenId);
+        CompanySpaceCompany c = t.getCompany();
+        String motive = optional(reason, 1000);
+        Instant now = Instant.now();
+        String name = fromJson(t.getPendingDetails()).map(Details::companyName).orElse(c.getCompanyName());
+        String contact = fromJson(t.getPendingDetails()).map(Details::contactName).orElse(c.getContactName());
+        String email = c.getEmail();
+        offerRepository.deleteAll(offerRepository.findByAccessTokenId(t.getId()));
+        t.setRevokedAt(now);
+        t.setRevokedBy(actor);
+        boolean erase = !alsoBlock && c.getApprovedAt() == null && tokenRepository.findAwaitingFor(c.getId()).stream()
+                .allMatch(other -> other.getId().equals(t.getId()));
+        auditLogService.log(AuditAction.OTHER, actor, AUDIT_TARGET, c.getId(),
+                "Espace entreprise : demande d'accès refusée à " + name + (erase ? " (fiche effacée)" : ""));
+        offerRepository.flush();
+        tokenRepository.flush();
+        if (erase) {
+            companyRepository.deleteOne(c.getId());
+        } else if (alsoBlock) {
+            setBlocked(c.getId(), true);
+        }
+        List<String> paragraphs = List.of("Votre demande d'accès aux profils des candidats d'ITIC Paris, pour " + name
+                + ", n'a pas été retenue.", "Pour toute question, vous pouvez répondre à cet e-mail ou contacter le "
+                + "Pôle Entreprises d'ITIC Paris.");
+        notificationEmailService.sendCompanySpaceOfferMail(email, "Votre demande d'accès aux profils d'ITIC Paris",
+                new OfferMail(CompanyOfferValidators.KICKER, "Demande non retenue", contact, paragraphs, List.of(), motive,
+                        null, null));
+    }
+
+    /** Suppression à la demande (admin) : fiche, liens, consultations et offres non publiées. Journal d'audit. */
+    @Transactional
+    public void delete(UUID companyId) {
+        CompanySpaceCompany c = company(companyId);
+        auditLogService.log(AuditAction.OTHER, currentActor(), AUDIT_TARGET, companyId,
+                "Espace entreprise : fiche entreprise supprimée, " + c.getCompanyName());
+        // Effacement à la demande de l'entreprise : ses demandes « Ce profil m'intéresse » (coordonnées) partent aussi.
+        requestRepository.deleteByCompanyId(companyId);
+        companyRepository.deleteOne(companyId);
+    }
+
+    private CompanySpaceAccessToken awaiting(UUID tokenId) {
+        CompanySpaceAccessToken t = tokenRepository.findForDecision(tokenId).orElseThrow(CompanySpaceSettingsService::notFound);
+        if (!t.isAwaitingApproval() || t.getRevokedAt() != null) {
+            throw new AppException(HttpStatus.CONFLICT, MessageKey.COMPANY_SPACE_ACCESS_DECIDED);
+        }
+        return t;
+    }
+
+    private User requireDecider() {
+        User actor = currentActor();
+        if (!offerValidators.canDecide(actor)) {
+            throw new AppException(HttpStatus.FORBIDDEN, MessageKey.COMPANY_SPACE_ACCESS_NOT_VALIDATOR);
+        }
+        return actor;
+    }
+
+    private User currentActor() {
+        return userRepository.findById(SecurityContextHelper.currentUserId()).orElse(null);
     }
 
     // ─── RGPD de l'étudiant ───────────────────────────────────────────────────────────

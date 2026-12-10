@@ -77,7 +77,7 @@ export default function FullProfileModal({ slug, studentId, onClose, onAccessLos
                             <Info icon={<CalendarClock className="h-4 w-4" />} label={t('company.card.availability', 'Disponibilité')} value={data.availability} />
                             <Info icon={<MapPin className="h-4 w-4" />} label={t('company.card.zone', 'Zone')} value={data.zone} />
                         </dl>
-                        {data.skills.length > 0 && <Skills skills={data.skills} />}
+                        {data.skills.length > 0 && <Skills skills={data.skills} declared={data.skillsDeclared} />}
                         <div className="grid gap-2 sm:grid-cols-2">
                             <button type="button" onClick={() => setViewingCv(true)}
                                 className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-[#3f74ff] text-white text-sm font-semibold hover:bg-[#2f63ee] cursor-pointer">
@@ -117,13 +117,22 @@ export default function FullProfileModal({ slug, studentId, onClose, onAccessLos
     );
 }
 
-export function Skills({ skills }: { skills: string[] }) {
+/** declared (lot 15.4) : compétences saisies par l'étudiant, non relues par l'école : mention sous la liste. */
+export function Skills({ skills, declared = false }: { skills: string[]; declared?: boolean }) {
+    const { t } = useTranslation();
     return (
-        <ul className="flex flex-wrap gap-1.5" aria-label="Compétences clés">
-            {skills.map((s) => (
-                <li key={s} className="px-2.5 py-1 rounded-full bg-[#3f74ff]/10 text-[#2f5fe0] dark:text-[#8fb0ff] text-xs font-semibold">{s}</li>
-            ))}
-        </ul>
+        <div>
+            <ul className="flex flex-wrap gap-1.5" aria-label="Compétences clés">
+                {skills.map((s) => (
+                    <li key={s} className="px-2.5 py-1 rounded-full bg-[#3f74ff]/10 text-[#2f5fe0] dark:text-[#8fb0ff] text-xs font-semibold">{s}</li>
+                ))}
+            </ul>
+            {declared && (
+                <p className="mt-1 text-[11px] italic text-slate-400 dark:text-slate-500" data-testid="skills-declared">
+                    {t('company.skills_declared', 'Compétences déclarées par l’étudiant')}
+                </p>
+            )}
+        </div>
     );
 }
 

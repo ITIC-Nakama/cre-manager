@@ -1,13 +1,19 @@
 package com.itic.paris.platform.company.model;
 
+import com.itic.paris.platform.auth.model.User;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.Setter;
+import org.hibernate.annotations.OnDelete;
+import org.hibernate.annotations.OnDeleteAction;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -64,4 +70,21 @@ public class CompanySpaceCompany {
 
     @Column(name = "last_visit_at")
     private Instant lastVisitAt;
+
+    /** Lot 15.4 : première demande accordée (automatiquement ou par ITIC). Null : jamais accordée. */
+    @Column(name = "approved_at")
+    private Instant approvedAt;
+
+    /** Lot 15.4 : bloquée par l'équipe, plus aucune demande d'accès possible tant qu'elle n'est pas débloquée. */
+    @Column(name = "blocked_at")
+    private Instant blockedAt;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "blocked_by_id")
+    @OnDelete(action = OnDeleteAction.SET_NULL)
+    private User blockedBy;
+
+    public boolean isBlocked() {
+        return blockedAt != null;
+    }
 }

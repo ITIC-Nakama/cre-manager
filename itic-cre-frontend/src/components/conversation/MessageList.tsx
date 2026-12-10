@@ -74,6 +74,14 @@ export default function MessageList({
     : null;
 
   const authorLabel = (m: ConversationMessage) => {
+    if (m.companyName) {
+      // Lot 15.4 : offre d'une entreprise, relue et transmise par l'équipe.
+      const company = t('conversation.common.company_author', { name: m.companyName, defaultValue: 'Entreprise · {{name}}' });
+      const by = [m.authorFirstName, m.authorLastName].filter(Boolean).join(' ');
+      return audience === 'staff' && by
+        ? t('conversation.staff.company_validated_by', { company, name: by, defaultValue: '{{company}} · validée par {{name}}' })
+        : company;
+    }
     if (m.formerStaff) return t('conversation.common.former_staff', 'Compte supprimé');
     const name = [m.authorFirstName, m.authorLastName].filter(Boolean).join(' ');
     if (audience === 'student' && !m.fromStudent) {
@@ -102,7 +110,10 @@ export default function MessageList({
             const previous = messages[index - 1];
             const newDay = !previous || !sameDay(new Date(previous.createdAt), date);
             const ours = audience === 'staff' ? !m.fromStudent : m.fromStudent;
-            const showAuthor = !m.mine && (!previous || previous.authorId !== m.authorId || previous.fromStudent !== m.fromStudent || newDay);
+            const showAuthor = !!m.companyName || (!m.mine && (!previous || previous.authorId !== m.authorId
+              || previous.fromStudent !== m.fromStudent || !!previous.companyName || newDay));
+            // Lot 15.4 : une couleur par expéditeur (étudiant, équipe ITIC, entreprise) ; ses propres messages restent bleus.
+            const sender = m.companyName ? 'company' : m.fromStudent ? 'student' : 'team';
             return (
               <li key={m.id} className="flex flex-col">
                 {newDay && (
@@ -122,15 +133,22 @@ export default function MessageList({
                   </div>
                 )}
                 <div className={`flex flex-col max-w-[85%] sm:max-w-[75%] ${ours ? 'self-end items-end' : 'self-start items-start'}`}>
-                  {showAuthor && (
+                  {showAuthor && (sender === 'company' ? (
+                    <span className="mb-1 inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200"
+                      data-testid="company-label">
+                      {authorLabel(m)}
+                    </span>
+                  ) : (
                     <span className="px-1 mb-0.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">{authorLabel(m)}</span>
-                  )}
-                  <div className={`px-3.5 py-2 rounded-2xl text-sm leading-relaxed whitespace-pre-wrap break-words [overflow-wrap:anywhere] ${
-                    m.mine
-                      ? 'bg-[#3f74ff] text-white rounded-br-md'
-                      : ours
-                        ? 'bg-indigo-50 dark:bg-indigo-950/50 text-slate-800 dark:text-slate-100 rounded-br-md'
-                        : 'bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-bl-md'
+                  ))}
+                  <div data-sender={sender} className={`px-3.5 py-2 rounded-2xl text-sm leading-relaxed whitespace-pre-wrap break-words [overflow-wrap:anywhere] ${
+                    sender === 'company'
+                      ? `bg-amber-50 dark:bg-amber-950/40 text-slate-800 dark:text-slate-100 border border-amber-200 dark:border-amber-900/60 ${ours ? 'rounded-br-md' : 'rounded-bl-md'}`
+                      : m.mine
+                        ? 'bg-[#3f74ff] text-white rounded-br-md'
+                        : sender === 'team'
+                          ? `bg-indigo-50 dark:bg-indigo-950/50 text-slate-800 dark:text-slate-100 border border-indigo-100 dark:border-indigo-900/50 ${ours ? 'rounded-br-md' : 'rounded-bl-md'}`
+                          : 'bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-bl-md'
                   }`}>
                     {m.body}
                   </div>

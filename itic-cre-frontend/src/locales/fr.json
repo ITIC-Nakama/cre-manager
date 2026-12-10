@@ -2673,7 +2673,7 @@
       "settings": "Réglages"
     },
     "title": "Espace entreprise",
-    "subtitle": "L’annuaire public des CV pour les entreprises. Un étudiant y apparaît automatiquement quand son CV est validé, tant qu’il n’a pas de contrat, que son compte est actif et qu’il ne s’y est pas opposé.",
+    "subtitle": "L’annuaire public des CV pour les entreprises. Un étudiant y apparaît automatiquement quand son CV est validé, tant qu’il n’est pas en alternance ou en contrat (critère réglable), que son compte est actif et qu’il ne s’y est pas opposé.",
     "open_public": "Ouvrir l’Espace entreprise",
     "saved": "Enregistré.",
     "save_error": "La modification n’a pas pu être enregistrée.",
