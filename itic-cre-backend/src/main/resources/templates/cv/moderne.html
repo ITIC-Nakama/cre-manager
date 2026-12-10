@@ -1,7 +1,8 @@
 <!DOCTYPE html>
 <!--
   Modele "Moderne" (maquette Jules) : une seule colonne, filet vertical a gauche (bleu clair puis marine),
-  logo ITIC au-dessus du nom en capitales, emplacement photo a droite toujours reserve (vide sans photo),
+  nom en capitales ; en haut a droite, le logo ITIC lisible puis la photo juste en dessous (sans photo, le logo
+  seul : demande de Jules du 10/12),
   poste vise dans un bandeau marine, titres soulignes, filet discret a
   gauche des entrees. Une seule colonne pour les ATS. Ordre par defaut : experiences d'abord (CvTemplate.MODERNE).
 -->
@@ -16,10 +17,6 @@
   <style th:inline="css">
     .sheet { position: relative; border-left: 1.8mm solid [(${navy})]; padding-left: 7mm; }
     .filet-top { position: absolute; left: -1.8mm; top: 0; width: 1.8mm; height: 34mm; background: [(${blueLight})]; }
-    .header { width: 100%; border-collapse: collapse; table-layout: fixed; }
-    .header td { padding: 0; vertical-align: top; }
-    .header td.aside { width: 30mm; text-align: right; }
-    .logo { width: 33mm; height: auto; margin-bottom: 4mm; }
     .photo { width: 26mm; height: 31.2mm; border: 0.3mm solid #d5dbe5; }
     .name { font-size: 23pt; font-weight: 700; letter-spacing: 0.6pt; text-transform: uppercase; color: [(${navy})]; line-height: 1.08; }
     .title { display: inline-block; margin-top: 2mm; padding: 0.9mm 2.4mm; background: [(${navy})]; color: #ffffff;
@@ -40,9 +37,9 @@
 <body>
   <div class="sheet">
     <div class="filet-top"></div>
-    <table class="header"><tr>
-      <td>
-        <img class="logo" th:src="${logoNavy}" alt=""/>
+    <div class="header">
+      <div class="brand-aside"><th:block th:replace="~{cv/fragments :: brandColumn(${logoNavy})}"></th:block></div>
+      <div class="header-identity">
         <div class="name" th:text="${fullName}">Prénom Nom</div>
         <div class="title" th:if="${fmt.present(cv.identite.titre)}" th:text="${cv.identite.titre}">Poste visé</div>
         <div class="contact">
@@ -54,11 +51,10 @@
         <div class="contact" th:if="${!cv.identite.liens.isEmpty()}">
           <th:block th:replace="~{cv/fragments :: links}"></th:block>
         </div>
-      </td>
-      <td class="aside"><th:block th:replace="~{cv/fragments :: photoSlot}"></th:block></td>
-    </tr></table>
+      </div>
+    </div>
 
-    <div class="section" th:if="${fmt.present(cv.accroche)}">
+    <div class="section section-profile" th:if="${fmt.present(cv.accroche)}">
       <h2 class="section-title" th:text="#{cv.summary}">Profil</h2>
       <p class="summary" th:text="${cv.accroche}">Accroche</p>
     </div>

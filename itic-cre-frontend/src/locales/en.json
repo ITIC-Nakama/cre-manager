@@ -2522,7 +2522,7 @@
       "showCv": "Show my photo on the CV",
       "hintCv": "Photo chosen for your CV only: your profile photo does not change.",
       "hintProfile": "This is your account photo. “Change photo” puts another one on your CV only.",
-      "hintNone": "Optional: without a photo, the space stays empty on your CV. JPEG, PNG or WebP, 5 MB max.",
+      "hintNone": "Optional: without a photo, the ITIC logo stays alone at the top right of your CV. JPEG, PNG or WebP, 5 MB max.",
       "invalidType": "Only JPEG, PNG or WebP photos are accepted.",
       "tooLarge": "The photo exceeds 5 MB: choose a lighter one.",
       "unreadable": "This photo cannot be read: try another one (JPEG, PNG or WebP).",

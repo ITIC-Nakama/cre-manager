@@ -439,19 +439,30 @@ class CvAtsExtractionTest {
         return cv;
     }
 
-    // ─── Emplacement photo (13/11/2026) ─────────────────────────────────────────
+    // ─── Photo (13/11/2026 ; sans emplacement réservé depuis la demande de Jules du 10/12/2026) ──────────
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("templates")
-    @DisplayName("Sans photo, l'emplacement reste réservé : chaque ligne de texte est exactement au même endroit")
-    void photoSlotIsReservedWithoutPhoto(CvTemplate template) throws Exception {
+    @DisplayName("Sans photo, rien n'est réservé, mais le nom et les coordonnées restent exactement au même endroit")
+    void identityDoesNotMoveWithoutPhoto(CvTemplate template) throws Exception {
         byte[] withPhoto = render(template, sample(true), true);
         byte[] withoutPhoto = render(template, sample(false), false);
 
-        assertThat(linePositions(withoutPhoto)).as("%s : mise en page identique sans photo", template)
-                .isEqualTo(linePositions(withPhoto));
-        assertThat(normalize(extract(withoutPhoto, false))).as("%s : aucun texte dans l'emplacement vide", template)
+        assertThat(identityLines(withoutPhoto)).as("%s : nom et coordonnées au même endroit sans photo", template)
+                .isEqualTo(identityLines(withPhoto));
+        assertThat(normalize(extract(withoutPhoto, false))).as("%s : aucun texte à la place de la photo", template)
                 .doesNotContain("ajouter une photo").doesNotContain("add a photo");
+    }
+
+    /** Lignes de l'en-tête (nom, poste visé, coordonnées) : du début de la page 1 jusqu'à la ligne de l'e-mail. */
+    private static List<String> identityLines(byte[] pdf) throws IOException {
+        List<String> lines = linePositions(pdf);
+        int email = 0;
+        while (email < lines.size() && !lines.get(email).contains("ines.lefevre@example.com")) {
+            email++;
+        }
+        assertThat(email).as("ligne de l'e-mail trouvée").isLessThan(lines.size());
+        return lines.subList(0, email + 1);
     }
 
     @ParameterizedTest(name = "{0}")
@@ -470,7 +481,7 @@ class CvAtsExtractionTest {
 
     @ParameterizedTest(name = "{0}, photo = {1}")
     @MethodSource("templatesWithAndWithoutPhoto")
-    @DisplayName("Logo ITIC toujours en haut de la page, avec ou sans photo (jamais dans le pied ni plus bas) ; photo en haut")
+    @DisplayName("Logo ITIC toujours en haut de la page, avec ou sans photo (jamais dans le pied ni plus bas) ; photo en haut, sous le logo")
     void logoStaysAtTheTopNextToThePhoto(CvTemplate template, boolean photo) throws Exception {
         List<float[]> images = imagePlacements(render(template, sample(photo), photo));
         // Logo : seule image large (plus de 3 fois plus large que haute) ; le symbole du pied du Classique est etroit.
@@ -492,7 +503,7 @@ class CvAtsExtractionTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("templates")
-    @DisplayName("Aperçu de l'éditeur : « Ajouter une photo » dans l'emplacement vide, jamais dans le HTML du PDF")
+    @DisplayName("Sans photo, aucun emplacement vide ni « Ajouter une photo », dans l'aperçu comme dans le PDF (Jules, 10/12) ; avec photo, l'aperçu la repère")
     void editorPreviewShowsAddPhotoOnlyInPreview(CvTemplate template) throws Exception {
         Student student = new Student();
         student.setId(UUID.randomUUID());
@@ -500,11 +511,11 @@ class CvAtsExtractionTest {
         CvRenderOptions en = new CvRenderOptions(template, "#3B71FF", "en");
 
         String preview = renderService.renderPreviewHtml(student, sample(false), fr);
-        assertThat(preview).contains("data-cv-photo=\"empty\"").contains("Ajouter une photo");
-        assertThat(renderService.renderPreviewHtml(student, sample(false), en)).contains("Add a photo");
+        assertThat(preview).doesNotContain("data-cv-photo").doesNotContain("Ajouter une photo");
+        assertThat(renderService.renderPreviewHtml(student, sample(false), en)).doesNotContain("Add a photo");
 
         String pdfHtml = renderService.renderHtml(student, sample(false), fr);
-        assertThat(pdfHtml).contains("data-cv-photo=\"empty\"").doesNotContain("Ajouter une photo");
+        assertThat(pdfHtml).doesNotContain("data-cv-photo").doesNotContain("Ajouter une photo");
 
         student.setProfilePicture("profiles/photo.png");
         byte[] png = samplePhoto();

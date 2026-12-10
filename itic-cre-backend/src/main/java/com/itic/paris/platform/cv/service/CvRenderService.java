@@ -77,14 +77,14 @@ public class CvRenderService {
         this.logoMark = pngDataUri(LOGO_MARK);
     }
 
-    /** HTML du PDF (telechargement, envoi) : emplacement photo vide et muet sans photo. */
+    /** HTML du PDF (telechargement, envoi). Sans photo, le logo reste seul en haut a droite (rien de reserve). */
     public String renderHtml(Student student, CvDraftData data, CvRenderOptions options) {
         return render(student, data, options, false);
     }
 
     /**
-     * HTML de l'apercu de l'editeur : identique au PDF, sauf l'emplacement photo vide qui affiche « Ajouter une
-     * photo » (data-cv-photo : la page de l'editeur place un bouton par-dessus). Jamais utilise pour le PDF.
+     * HTML de l'apercu de l'editeur : identique au PDF (meme mise en page, avec ou sans photo). Seuls les styles
+     * propres a l'apercu changent (editorCss). Jamais utilise pour le PDF.
      */
     public String renderPreviewHtml(Student student, CvDraftData data, CvRenderOptions options) {
         return render(student, data, options, true);
@@ -107,7 +107,7 @@ public class CvRenderService {
         context.setVariable("logoWhite", logoWhite);
         context.setVariable("logoMark", logoMark);
         context.setVariable("fullName", fullName(cv));
-        // L'emplacement photo est toujours reserve (la mise en page ne bouge pas) ; photo = null le laisse vide.
+        // photo = null : pas de photo, et aucun emplacement reserve (le logo reste seul en haut a droite).
         context.setVariable("photo", Boolean.TRUE.equals(cv.getIdentite().getAfficherPhoto())
                 ? photoDataUri(student, options.template()) : null);
         context.setVariable("editor", editor);
