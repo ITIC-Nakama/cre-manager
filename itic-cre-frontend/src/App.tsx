@@ -1,7 +1,7 @@
 import './App.css'
 import { lazy, Suspense, type ReactNode } from 'react'
 import { Loader2 } from 'lucide-react'
-import { BrowserRouter, Route, Routes, Navigate, useLocation } from 'react-router-dom'
+import { BrowserRouter, Route, Routes, Navigate } from 'react-router-dom'
 import { legacyRoutes, STAFF_LEGACY_REDIRECTS, STUDENT_LEGACY_REDIRECTS } from './routes/legacyRedirects'
 import { Outlet } from 'react-router-dom'
 import OfflineBanner from './components/common/OfflineBanner'
@@ -31,12 +31,6 @@ const CompanyProgramPage = lazy(() => import('./pages/public/entreprise/CompanyP
 const CompanySpacePage = lazy(() => import('./pages/advisor/espace-entreprise/CompanySpacePage'))
 const CartePage = lazy(() => import('./pages/advisor/carte/CartePage'))
 const SkillTreePage = lazy(() => import('./pages/student/connaissances/SkillTreePage'))
-
-/** « Installer l'application » ne concerne pas les entreprises de l'Espace entreprise. */
-function PwaBannerOutsideCompanySpace() {
-  const { pathname } = useLocation()
-  return pathname.startsWith('/entreprise') ? null : <PwaInstallBanner />
-}
 
 function LazyPage({ children }: { children: ReactNode }) {
   return (
@@ -76,7 +70,7 @@ import ChangePasswordRequiredPage from './pages/auth/ChangePasswordRequiredPage'
 import PrivacyPolicyPage from './pages/legal/PrivacyPolicyPage'
 import TermsPage from './pages/legal/TermsPage'
 import CookieBanner from './components/common/CookieBanner'
-import PwaInstallBanner from './components/common/PwaInstallBanner'
+import PwaBannerScope from './components/common/PwaBannerScope'
 
 // Redirection component based on role
 function DashboardRedirect() {
@@ -191,7 +185,7 @@ function App() {
       
       <Toaster richColors position="top-right" />
       <CookieBanner />
-      <PwaBannerOutsideCompanySpace />
+      <PwaBannerScope />
     </BrowserRouter>
   )
 }
