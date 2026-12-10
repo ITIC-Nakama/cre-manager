@@ -39,6 +39,7 @@ export default function AccessRequestModal({ slug, onClose }: { slug?: string | 
     const [offerProgramSlug, setOfferProgramSlug] = useState(slug ?? '');
     const [offerStartDate, setOfferStartDate] = useState('');
     const [offerLocation, setOfferLocation] = useState('');
+    const [offerDescription, setOfferDescription] = useState('');
     const [terms, setTerms] = useState(false);
     const [website, setWebsite] = useState('');
     const [sending, setSending] = useState(false);
@@ -70,6 +71,7 @@ export default function AccessRequestModal({ slug, onClose }: { slug?: string | 
             } : {}),
             ...(choice === 'OFFER' ? {
                 offerTitle: offerTitle.trim(), offerProgramSlug, offerStartDate, offerLocation: offerLocation.trim(),
+                offerDescription: offerDescription.trim() || undefined,
             } : {}),
         };
         try {
@@ -162,6 +164,11 @@ export default function AccessRequestModal({ slug, onClose }: { slug?: string | 
                                         </IconField>
                                     </Field>
                                 </div>
+                                <Field label={t('company.access.offer_description', 'Description (facultatif)')}>
+                                    <textarea className={`${fieldClass(false, false)} min-h-[96px]`} value={offerDescription} maxLength={3000}
+                                        onChange={(e) => setOfferDescription(e.target.value)} data-testid="offer-description"
+                                        placeholder={t('company.access.offer_description_placeholder', 'Missions, profil recherché, rythme…')} />
+                                </Field>
                             </fieldset>
                         )}
 

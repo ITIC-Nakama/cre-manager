@@ -86,6 +86,12 @@ export default function OffresTable({ offers, isLoading, hasNextPage, isFetching
                                 {t('dashboard.offres.draft_badge', 'Brouillon')}
                             </span>
                         )}
+                        {row.original.fromCompanySpace && (
+                            <span data-testid="company-space-badge" className="mt-1 mr-1 inline-flex items-center whitespace-nowrap px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200/70 dark:border-emerald-900/50"
+                                title={t('company_offers.badge_hint', 'Offre déposée par une entreprise dans l’Espace entreprise, validée par l’équipe.')}>
+                                {t('company_offers.badge', 'Espace entreprise')}
+                            </span>
+                        )}
                         {getApplyChannel(row.original) === 'none' && !row.original.draft && (
                             <span
                                 className="mt-1 inline-flex items-center gap-1 whitespace-nowrap px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 border border-amber-200/70 dark:border-amber-900/50"

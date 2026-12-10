@@ -136,6 +136,7 @@ public class CompanySpaceAdminService {
 
     private final CompanySpaceService companySpaceService;
     private final CompanyAccessService accessService;
+    private final CompanyOfferService offerService;
     private final CompanySpaceSettingsService settingsService;
     private final CompanySpaceSettingsRepository settingsRepository;
     private final CompanySpaceProgramRepository programRepository;
@@ -598,6 +599,7 @@ public class CompanySpaceAdminService {
                 .visible(student.isCompanySpaceVisible())
                 .requests(requests)
                 .consultations(accessService.exportFor(student))
+                .offers(offerService.exportFor(student))
                 .build();
     }
 
@@ -608,6 +610,7 @@ public class CompanySpaceAdminService {
         student.setKeySkills(null);
         requestRepository.deleteByStudentId(student.getId());
         accessService.deleteViewsOf(student);
+        offerService.detachStudent(student);
     }
 
     private Student student(UUID id) {

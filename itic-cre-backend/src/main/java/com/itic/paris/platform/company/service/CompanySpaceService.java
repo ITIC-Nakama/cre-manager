@@ -358,6 +358,18 @@ public class CompanySpaceService {
         return result;
     }
 
+    /**
+     * Lot 15.3 : étudiant affichable en ce moment dans cette formation (formation visible, CV validé, accord, compte actif,
+     * pas de contrat en cours), pour « Proposer une offre à ce candidat ».
+     */
+    @Transactional(readOnly = true)
+    public Optional<Student> visibleCandidate(CompanySpaceProgram program, UUID studentId) {
+        if (program == null || !program.isVisible() || studentId == null) {
+            return Optional.empty();
+        }
+        return eligibleCvs(program).stream().map(CV::getStudent).filter(st -> st.getId().equals(studentId)).findFirst();
+    }
+
     private List<CV> eligibleCvs(CompanySpaceProgram program) {
         Set<UUID> ids = resolvePromotionIds(program, promotionRepository.findAll());
         if (ids.isEmpty()) {

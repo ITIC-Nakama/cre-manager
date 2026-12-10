@@ -21,6 +21,7 @@ public class CompanySpaceSettings {
     public static final String DEFAULT_COLOR_BACHELOR = "#3b82f6";
     public static final String DEFAULT_COLOR_MASTERE = "#8b5cf6";
     public static final int DEFAULT_ACCESS_LINK_DAYS = 30;
+    public static final int DEFAULT_OFFER_DAILY_CAP = 3;
 
     @Id
     private Integer id = SINGLETON_ID;
@@ -94,6 +95,20 @@ public class CompanySpaceSettings {
     /** Lot 15.2 : durée de validité (jours) du lien d'accès envoyé par e-mail aux entreprises. */
     @Column(name = "access_link_days", nullable = false)
     private int accessLinkDays = DEFAULT_ACCESS_LINK_DAYS;
+
+    // ─── Lot 15.3 : validation des offres déposées par les entreprises ────────────────
+
+    /** Rôles qui valident (ADVISOR, ADMIN, séparés par des virgules). Rien de choisi nulle part : toute l'équipe valide. */
+    @Column(name = "offer_validator_roles", length = 40)
+    private String offerValidatorRoles;
+
+    /** Fonctions (champ « Fonction » des conseillers) qui valident, une par ligne, casse ignorée. */
+    @Column(name = "offer_validator_job_titles", columnDefinition = "TEXT")
+    private String offerValidatorJobTitles;
+
+    /** Offres au plus par entreprise sur 24 heures glissantes (formulaire et « Proposer une offre » confondus). */
+    @Column(name = "offer_daily_cap", nullable = false)
+    private int offerDailyCap = DEFAULT_OFFER_DAILY_CAP;
 
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;

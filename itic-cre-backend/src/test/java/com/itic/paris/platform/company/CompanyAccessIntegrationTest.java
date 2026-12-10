@@ -327,7 +327,7 @@ class CompanyAccessIntegrationTest {
     }
 
     @Test
-    @DisplayName("Choix « poste à pourvoir » : offre en attente, jamais publiée ; e-mail à l'équipe à l'ouverture du lien (adresse prouvée) ; date passée, champ manquant ou formation masquée refusés")
+    @DisplayName("Choix « poste à pourvoir » : offre en attente, jamais publiée ; alerte aux valideurs à l'ouverture du lien (adresse prouvée) ; date passée, champ manquant ou formation masquée refusés")
     void offerChoiceCreatesPendingOffer() throws Exception {
         perform(put("/company-space/settings").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"notificationEmail\":\"pole.entreprises@itic.fr\"}"), admin).andExpect(status().isOk());
@@ -357,9 +357,10 @@ class CompanyAccessIntegrationTest {
         assertThat(offers.get(0).getStatus()).isEqualTo(CompanySpaceOffer.Status.PENDING);
         assertThat(offers.get(0).getProgram().getSlug()).isEqualTo("bach-rh");
         assertThat(jobOfferRepository.count()).isEqualTo(publishedBefore);
-        verify(emailService).sendCompanySpaceRequest(eq("pole.entreprises@itic.fr"), eq("Omega Fictive"), eq("Paul Martin"),
-                eq("rh@omega-fictive.test"), isNull(),
-                org.mockito.ArgumentMatchers.contains("Alternant(e) chargé(e) de recrutement"), isNull(), eq("Bachelor RH"));
+        // Lot 15.3 : l'alerte part aux valideurs des offres (toute l'équipe par défaut), plus à l'adresse de notification.
+        verify(emailService).sendCompanySpaceOfferMail(eq(advisor.getEmail()),
+                eq("Offre à valider : Alternant(e) chargé(e) de recrutement (Omega Fictive)"), any());
+        verify(emailService, never()).sendCompanySpaceRequest(any(), any(), any(), any(), any(), any(), any(), any());
         verify(emailService).sendCompanySpaceAccessLink(eq("rh@omega-fictive.test"), eq("Paul Martin"), eq("Omega Fictive"),
                 anyString(), anyString(), eq("Alternant(e) chargé(e) de recrutement"));
 

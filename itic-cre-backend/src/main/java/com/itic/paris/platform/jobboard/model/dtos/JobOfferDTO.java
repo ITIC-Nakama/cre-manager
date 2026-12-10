@@ -74,4 +74,7 @@ public class JobOfferDTO {
 
     /** Formations rattachées (lot 8) : choisies par l'équipe (manual) ou déduites à l'import. */
     private java.util.List<com.itic.paris.platform.alerts.service.OfferProgramService.ProgramRef> programs;
+
+    /** Lot 15.3 : offre déposée par une entreprise (Espace entreprise) et validée par l'équipe. */
+    private boolean fromCompanySpace;
 }

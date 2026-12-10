@@ -181,6 +181,12 @@ public class GdprDataExportDto {
         private List<CompanySpaceRequestData> requests;
         /** Lot 15.2 : consultations de ton profil complet ou de ton CV par des entreprises. */
         private List<CompanySpaceViewData> consultations;
+        /** Lot 15.3 : offres que des entreprises t'ont proposées (avant et après la relecture de l'équipe). */
+        private List<CompanySpaceOfferData> offers;
+    }
+
+    /** Lot 15.3 : offre proposée à l'étudiant par une entreprise (PENDING, APPROVED ou REFUSED). */
+    public record CompanySpaceOfferData(Instant date, String company, String title, String status) {
     }
 
     @Data

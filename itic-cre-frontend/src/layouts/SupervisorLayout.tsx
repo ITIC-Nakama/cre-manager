@@ -29,9 +29,11 @@ export default function SupervisorLayout() {
   const { data: conversationCounts } = useConversationUnreadCounts();
   const { data: cvPendingCount } = useCvPendingCount();
   const { data: contractPendingCount } = useContractPendingCount();
-  // Espace entreprise : masqué par défaut (lot 10) ; affiché, badge des demandes nouvelles (une requête par minute).
+  // Espace entreprise : masqué par défaut (lot 10) ; affiché, badge des demandes nouvelles et, pour un valideur,
+  // des offres à valider (lot 15.3) ; une requête par minute.
   const { companySpaceEnabled } = usePublicConfig();
-  const { data: newCompanyRequests } = useNewCompanyRequestCount(companySpaceEnabled);
+  const { data: companyBadges } = useNewCompanyRequestCount(companySpaceEnabled);
+  const newCompanyRequests = companyBadges ? companyBadges.count + companyBadges.offersToValidate : undefined;
 
   const isAdmin = user?.role === Role.ADMIN;
 

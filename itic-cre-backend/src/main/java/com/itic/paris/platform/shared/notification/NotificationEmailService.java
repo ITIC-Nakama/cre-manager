@@ -170,6 +170,12 @@ public class NotificationEmailService {
         sendHtml(to, "Votre accès aux profils des candidats d'ITIC Paris", html);
     }
 
+    /** Lot 15.3 : e-mail d'une offre d'entreprise (validée, refusée, à valider, proposée à un candidat). */
+    @Async
+    public void sendCompanySpaceOfferMail(String to, String subject, OfferMail mail) {
+        sendHtml(to, subject, emailTemplateService.renderCompanySpaceOfferEmail(mail));
+    }
+
     @Async
     public void sendAccountCredentials(String email, String firstName, String lang,
                                         String temporaryPassword, boolean isNewAccount) {

@@ -46,6 +46,11 @@ public interface UserRepository extends JpaRepository<User, UUID> {
             "OR LOWER(u.email) LIKE LOWER(CONCAT('%', :search, '%')))")
     Page<User> findByRoleNameAndSearch(@Param("role") RoleEnum role, @Param("search") String search, Pageable pageable);
 
+    /** Lot 15.3 : membres actifs de l'équipe (conseillers et admins), par nom (valideurs des offres d'entreprises). */
+    @Query("SELECT u FROM User u WHERE u.role.name IN (com.itic.paris.platform.auth.model.enums.RoleEnum.ADVISOR, "
+            + "com.itic.paris.platform.auth.model.enums.RoleEnum.ADMIN) AND u.active = true ORDER BY u.lastName, u.firstName")
+    List<User> findActiveStaff();
+
     @Query("SELECT u FROM User u WHERE u.role.name IN (com.itic.paris.platform.auth.model.enums.RoleEnum.ADVISOR, com.itic.paris.platform.auth.model.enums.RoleEnum.ADMIN) " +
             "AND (:search IS NULL OR :search = '' " +
             "OR LOWER(u.firstName) LIKE LOWER(CONCAT('%', :search, '%')) " +

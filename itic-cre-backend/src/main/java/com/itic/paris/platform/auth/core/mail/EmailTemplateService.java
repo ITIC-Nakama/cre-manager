@@ -151,6 +151,25 @@ public class EmailTemplateService {
         return templateEngine.process("email/company-space-access", context);
     }
 
+    /**
+     * Lot 15.3 : e-mails des offres déposées par les entreprises (validation, refus, alerte aux valideurs, offre proposée
+     * à un candidat) : un même gabarit, textes en paramètres (échappés par Thymeleaf).
+     */
+    public String renderCompanySpaceOfferEmail(com.itic.paris.platform.shared.notification.OfferMail mail) {
+        Context context = new Context();
+        context.setVariable("lang", "fr");
+        context.setVariable("kicker", mail.kicker());
+        context.setVariable("heading", mail.heading());
+        context.setVariable("greetingName", mail.greetingName());
+        context.setVariable("paragraphs", mail.paragraphs());
+        context.setVariable("details", mail.details());
+        context.setVariable("quote", mail.quote());
+        context.setVariable("ctaUrl", mail.ctaUrl());
+        context.setVariable("ctaLabel", mail.ctaLabel());
+        context.setVariable("brandName", brandName);
+        return templateEngine.process("email/company-space-offer", context);
+    }
+
     public String renderInstantOffersEmail(String lang, String firstName, String programName,
                                            java.util.List<com.itic.paris.platform.alerts.service.OfferAlertMailer.AlertLine> offers,
                                            String allOffersUrl, String unsubscribeUrl) {

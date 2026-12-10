@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { CalendarClock, ExternalLink, Eye, GraduationCap, HeartHandshake, Loader2, MapPin, Repeat, Users, X } from 'lucide-react';
+import { BriefcaseBusiness, CalendarClock, ExternalLink, Eye, GraduationCap, HeartHandshake, Loader2, MapPin, Repeat, Users, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useModalLayer } from '../../hooks/useModalLayer';
 import PdfViewerModal from '../shared/PdfViewerModal';
 import CompanyRequestModal from './CompanyRequestModal';
+import type { OfferCandidate } from './ProposeOfferModal';
 import { companyCvPath, fetchCompanyProfile } from '../../api-s/requests/CompanySpaceRequest';
 import { safePortfolioHref } from '../../api-s/requests/StudentPortfolioRequest';
 
@@ -12,8 +13,10 @@ import { safePortfolioHref } from '../../api-s/requests/StudentPortfolioRequest'
  * Lot 15.2 : profil complet d'un candidat, pour une entreprise qui a un accès valable. Le serveur enregistre la
  * consultation (et celle du CV). Accès expiré ou retiré entre-temps (403) : onAccessLost rouvre le formulaire.
  */
-export default function FullProfileModal({ slug, studentId, onClose, onAccessLost }: {
+export default function FullProfileModal({ slug, studentId, onClose, onAccessLost, onProposeOffer }: {
     slug: string; studentId: string; onClose: () => void; onAccessLost: () => void;
+    /** Lot 15.3 : « Proposer une offre à ce candidat ». */
+    onProposeOffer?: (candidate: OfferCandidate) => void;
 }) {
     const { t } = useTranslation();
     useModalLayer();
@@ -84,6 +87,13 @@ export default function FullProfileModal({ slug, studentId, onClose, onAccessLos
                                 className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-sm font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer">
                                 <HeartHandshake className="h-4 w-4" /> {t('company.card.interested', 'Ce profil m’intéresse')}
                             </button>
+                            {onProposeOffer && (
+                                <button type="button" onClick={() => onProposeOffer({ id: data.id, label: name, formation: data.formation })}
+                                    data-testid="profile-propose-offer"
+                                    className="sm:col-span-2 inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-sm font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer">
+                                    <BriefcaseBusiness className="h-4 w-4" /> {t('company.offer.title', 'Proposer une offre à ce candidat')}
+                                </button>
+                            )}
                             {/* Lot 14 : portfolio dans un nouvel onglet, sans transmettre la page d'origine. */}
                             {portfolio && (
                                 <a href={portfolio} target="_blank" rel="noopener noreferrer nofollow" data-testid="portfolio-link"

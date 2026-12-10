@@ -84,7 +84,8 @@ public class CompanyAccessService {
     /** Formulaire public. website : champ piège (rempli = robot). offer* : seulement pour le choix OFFER. */
     public record AccessForm(String choice, String company, String siret, String headcount, String nafCode, String idcc,
                              String contactName, String email, String phone, Boolean termsAccepted, String website,
-                             String offerTitle, String offerProgramSlug, String offerStartDate, String offerLocation) {
+                             String offerTitle, String offerProgramSlug, String offerStartDate, String offerLocation,
+                             String offerDescription) {
     }
 
     /** Ce que le navigateur sait de son accès (préremplissage de « Ce profil m'intéresse »). */
@@ -120,6 +121,7 @@ public class CompanyAccessService {
     private final NotificationEmailService notificationEmailService;
     private final AuditLogService auditLogService;
     private final UserRepository userRepository;
+    private final CompanyOfferValidators offerValidators;
 
     @Value("${app.frontend.url}")
     private String frontendUrl;
@@ -159,6 +161,10 @@ public class CompanyAccessService {
         }
         Choice choice = parseChoice(form.choice());
         String companyName = required(form.company(), 150);
+        if (companyName.codePointCount(0, companyName.length()) < 2) {
+            // « Offres d'emploi » exige au moins 2 caractères : refusé dès le formulaire plutôt qu'à la validation.
+            throw invalid();
+        }
         String contactName = required(form.contactName(), 150);
         String email = required(form.email(), 254).toLowerCase(Locale.ROOT);
         if (!EMAIL.matcher(email).matches()) {
@@ -184,6 +190,10 @@ public class CompanyAccessService {
                 idcc != null && idcc.matches("^[0-9, ]+$") ? idcc : null);
 
         Optional<CompanySpaceCompany> known = companyRepository.findByEmail(email);
+        if (offer != null && known.isPresent()) {
+            // Lot 15.3 : plafond d'offres par entreprise et par jour (réglable), vérifié avant toute écriture.
+            offerValidators.checkDailyCap(known.get());
+        }
         CompanySpaceCompany company;
         String pending = null;
         if (known.isPresent()) {
@@ -215,6 +225,8 @@ public class CompanyAccessService {
             o.setTitle(offer.title());
             o.setStartDate(offer.startDate());
             o.setLocation(offer.location());
+            o.setDescription(offer.description());
+            o.setAccessToken(token);
             o.setCreatedAt(now);
             offerRepository.save(o);
         }
@@ -284,23 +296,18 @@ public class CompanyAccessService {
         // déposées entrent dans la file et l'équipe est prévenue.
         fromJson(token.getPendingDetails()).ifPresent(d -> apply(company, d, now));
         token.setPendingDetails(null);
-        confirmOffers(company, settings, now);
+        confirmOffers(token, now);
         return new Opened(rawToken, info(token));
     }
 
-    private void confirmOffers(CompanySpaceCompany company, CompanySpaceSettings settings, Instant now) {
-        String to = settings.getNotificationEmail();
-        for (CompanySpaceOffer o : offerRepository.findByCompanyIdAndConfirmedAtIsNull(company.getId())) {
+    /**
+     * Lot 15.3 : les offres envoyées avec CE lien entrent dans la file « Offres à valider » et chaque valideur reçoit
+     * l'alerte. Les offres d'un autre lien (peut-être saisi par un tiers) attendent l'ouverture du leur.
+     */
+    private void confirmOffers(CompanySpaceAccessToken token, Instant now) {
+        for (CompanySpaceOffer o : offerRepository.findToConfirm(token.getId())) {
             o.setConfirmedAt(now);
-            if (to != null && !to.isBlank()) {
-                String programName = o.getProgram() != null ? o.getProgram().displayName() : null;
-                String message = "Poste à pourvoir (offre en attente de validation, rien n'est publié) : " + o.getTitle()
-                        + (programName != null ? "\nFormation visée : " + programName : "")
-                        + "\nDémarrage : " + o.getStartDate().format(FR_DATE)
-                        + "\nLieu : " + o.getLocation();
-                notificationEmailService.sendCompanySpaceRequest(to, company.getCompanyName(), company.getContactName(),
-                        company.getEmail(), company.getPhone(), message, null, programName);
-            }
+            offerValidators.alert(o);
         }
     }
 
@@ -415,12 +422,14 @@ public class CompanyAccessService {
 
     // ─── Outils ───────────────────────────────────────────────────────────────────────
 
-    private record OfferDraft(String title, CompanySpaceProgram program, LocalDate startDate, String location) {
+    private record OfferDraft(String title, CompanySpaceProgram program, LocalDate startDate, String location,
+                              String description) {
     }
 
     private OfferDraft offer(AccessForm form) {
         String title = optional(form.offerTitle(), 150);
         String location = optional(form.offerLocation(), 150);
+        String description = optional(form.offerDescription(), 3000);
         CompanySpaceProgram program = form.offerProgramSlug() == null ? null
                 : programRepository.findBySlug(form.offerProgramSlug().trim()).filter(CompanySpaceProgram::isVisible).orElse(null);
         LocalDate start;
@@ -434,7 +443,7 @@ public class CompanyAccessService {
                 || start.isBefore(today) || start.isAfter(today.plusYears(2))) {
             throw new AppException(HttpStatus.BAD_REQUEST, MessageKey.COMPANY_SPACE_OFFER_INVALID);
         }
-        return new OfferDraft(title, program, start, location);
+        return new OfferDraft(title, program, start, location, description);
     }
 
     private Optional<CompanySpaceAccessToken> find(String rawToken) {

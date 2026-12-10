@@ -1,5 +1,5 @@
 import { useSearchParams } from 'react-router-dom';
-import { BarChart3, Briefcase, Building2, ExternalLink, GraduationCap, Inbox, Settings2 } from 'lucide-react';
+import { BarChart3, Briefcase, BriefcaseBusiness, Building2, ExternalLink, GraduationCap, Inbox, Settings2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useUserStore } from '../../../store/UserStore';
 import { Role } from '../../../types/models/Auth';
@@ -11,8 +11,9 @@ import RequestsTab from './RequestsTab';
 import StatsTab from './StatsTab';
 import SettingsTab from './SettingsTab';
 import CompaniesTab from './CompaniesTab';
+import OffersTab from './OffersTab';
 
-type Tab = 'formations' | 'demandes' | 'entreprises' | 'statistiques' | 'reglages';
+type Tab = 'formations' | 'demandes' | 'offres' | 'entreprises' | 'statistiques' | 'reglages';
 
 /** /supervisor/espace-entreprise : back-office de l'Espace entreprise (vouvoiement). */
 export default function CompanySpacePage() {
@@ -23,11 +24,13 @@ export default function CompanySpacePage() {
     const tab = (params.get('onglet') as Tab) || 'formations';
     // Lot 10 : espace masqué → page réservée aux admins (adresse directe), aucun menu n'y mène.
     const { companySpaceEnabled, isPending } = usePublicConfig();
-    const { data: newCount } = useNewCompanyRequestCount(!isPending && (companySpaceEnabled || isAdmin));
+    const { data: badges } = useNewCompanyRequestCount(!isPending && (companySpaceEnabled || isAdmin));
 
     const tabs: { key: Tab; label: string; icon: React.ReactNode; badge?: number }[] = [
         { key: 'formations', label: t('company_admin.tabs.programs', 'Formations de la CVthèque'), icon: <GraduationCap className="h-4 w-4" /> },
-        { key: 'demandes', label: t('company_admin.tabs.requests', 'Demandes'), icon: <Inbox className="h-4 w-4" />, badge: newCount },
+        { key: 'demandes', label: t('company_admin.tabs.requests', 'Demandes'), icon: <Inbox className="h-4 w-4" />, badge: badges?.count },
+        // Lot 15.3 : offres déposées par les entreprises (pastille : valideurs seulement).
+        { key: 'offres', label: t('company_admin.tabs.offers', 'Offres à valider'), icon: <BriefcaseBusiness className="h-4 w-4" />, badge: badges?.offersToValidate },
         // Lot 15.2 : entreprises qui ont demandé un accès aux profils complets.
         { key: 'entreprises', label: t('company_admin.tabs.companies', 'Entreprises'), icon: <Briefcase className="h-4 w-4" /> },
         { key: 'statistiques', label: t('company_admin.tabs.stats', 'Statistiques'), icon: <BarChart3 className="h-4 w-4" /> },
@@ -74,6 +77,7 @@ export default function CompanySpacePage() {
 
             {tab === 'formations' && <ProgramsTab isAdmin={isAdmin} />}
             {tab === 'demandes' && <RequestsTab />}
+            {tab === 'offres' && <OffersTab />}
             {tab === 'entreprises' && <CompaniesTab />}
             {tab === 'statistiques' && <StatsTab />}
             {tab === 'reglages' && <SettingsTab isAdmin={isAdmin} />}
