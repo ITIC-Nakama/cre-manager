@@ -1,0 +1,309 @@
+package com.itic.paris.platform.cv;
+
+import com.itic.paris.platform.auth.model.Student;
+import com.itic.paris.platform.cv.model.CvBuilderOptions;
+import com.itic.paris.platform.cv.model.CvTemplate;
+import com.itic.paris.platform.cv.model.dtos.builder.CvDraftData;
+import com.itic.paris.platform.cv.repository.CvPhotoRepository;
+import com.itic.paris.platform.cv.service.CvPhotoService;
+import com.itic.paris.platform.cv.service.CvRenderService;
+import com.itic.paris.platform.cv.service.CvRenderService.CvRenderOptions;
+import com.itic.paris.platform.shared.storage.ICloudStorage;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.contentstream.PDFStreamEngine;
+import org.apache.pdfbox.contentstream.operator.DrawObject;
+import org.apache.pdfbox.contentstream.operator.Operator;
+import org.apache.pdfbox.contentstream.operator.state.Concatenate;
+import org.apache.pdfbox.contentstream.operator.state.Restore;
+import org.apache.pdfbox.contentstream.operator.state.Save;
+import org.apache.pdfbox.contentstream.operator.state.SetGraphicsStateParameters;
+import org.apache.pdfbox.contentstream.operator.state.SetMatrix;
+import org.apache.pdfbox.cos.COSBase;
+import org.apache.pdfbox.cos.COSName;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.pdfbox.pdmodel.graphics.PDXObject;
+import org.apache.pdfbox.pdmodel.graphics.form.PDFormXObject;
+import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject;
+import org.apache.pdfbox.text.PDFTextStripper;
+import org.apache.pdfbox.util.Matrix;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+
+import java.awt.Color;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+/**
+ * En-tete des CV generes (demande de Jules, 10/12). Classique et Lineaire, ou le logo etait a cote de la photo : logo
+ * ITIC tout en haut a droite, a une taille lisible ; photo juste en dessous, sur le meme bord droit ; sans photo, le
+ * logo seul, sans emplacement vide. Moderne et Bandeau gardent leur maquette (logo en haut a gauche, au-dessus du nom,
+ * photo a droite : decision de Samuel du 10/12). Partout : nom et coordonnees ni decales ni coupes, CV d'une page
+ * toujours sur une page. Mesure faite sur le vrai PDF (position des images dessinees) et sur le HTML de
+ * l'apercu. Donnees et photo fictives (CvSampleFixtures, image unie generee).
+ */
+class CvHeaderLayoutTest {
+
+    private static final float MM = 72f / 25.4f;
+    /** Bord droit du contenu : page A4 (210 mm) moins la marge de 15 mm commune a tous les modeles. */
+    private static final float RIGHT_EDGE_MM = 195f;
+    /** Largeur minimale du logo pour que « ITIC PARIS » se lise (32 mm avant : trop petit, retour de Jules). */
+    private static final float READABLE_LOGO_MM = 40f;
+
+    private final ICloudStorage storage = mock(ICloudStorage.class);
+    private final CvRenderService renderService =
+            new CvRenderService(new CvPhotoService(storage, mock(CvPhotoRepository.class)));
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(value = CvTemplate.class, names = {"CLASSIQUE", "LINEAIRE"})
+    @DisplayName("Avec photo : logo lisible tout en haut a droite, photo juste en dessous sur le meme bord droit")
+    void logoTopRightAndPhotoBelow(CvTemplate template) throws IOException {
+        Header header = header(template, true);
+
+        assertThat(header.logo.widthMm()).as("largeur du logo").isGreaterThanOrEqualTo(READABLE_LOGO_MM);
+        assertThat(header.logo.rightMm()).as("logo contre le bord droit").isCloseTo(RIGHT_EDGE_MM, within(1f));
+        assertThat(header.photo).as("photo dessinee").isNotNull();
+        assertThat(header.photo.rightMm()).as("photo sur le meme bord droit que le logo")
+                .isCloseTo(header.logo.rightMm(), within(1f));
+        assertThat(header.photo.topMm()).as("photo sous le logo, pas a cote")
+                .isGreaterThanOrEqualTo(header.logo.bottomMm());
+        assertThat(header.photo.topMm() - header.logo.bottomMm()).as("photo juste en dessous").isLessThan(6f);
+        // Le logo est l'element le plus haut de l'en-tete : rien au-dessus de lui a droite.
+        assertThat(header.logo.topMm()).isLessThanOrEqualTo(header.photo.topMm());
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(value = CvTemplate.class, names = {"CLASSIQUE", "LINEAIRE"})
+    @DisplayName("Sans photo : le logo reste seul en haut a droite, au meme endroit, sans emplacement vide (PDF et apercu)")
+    void withoutPhotoTheLogoStaysAlone(CvTemplate template) throws IOException {
+        Header with = header(template, true);
+        Header without = header(template, false);
+
+        assertThat(without.photo).as("aucune photo dessinee").isNull();
+        assertThat(without.logo.rightMm()).isCloseTo(with.logo.rightMm(), within(0.5f));
+        assertThat(without.logo.topMm()).isCloseTo(with.logo.topMm(), within(0.5f));
+        assertThat(without.logo.widthMm()).isGreaterThanOrEqualTo(READABLE_LOGO_MM);
+
+        // Aucun emplacement photo reserve, ni dans le PDF, ni dans l'apercu quand l'etudiant ne veut pas de photo.
+        CvDraftData data = data(false);
+        assertThat(renderService.renderHtml(student(false), data, options(template))).doesNotContain("data-cv-photo");
+        assertThat(renderService.renderPreviewHtml(student(false), data, options(template))).doesNotContain("data-cv-photo");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(value = CvTemplate.class, names = {"CLASSIQUE", "LINEAIRE"})
+    @DisplayName("Photo demandee mais introuvable : ni l'apercu ni le PDF ne reservent d'emplacement ; avec photo, l'apercu la rend cliquable")
+    void noEmptySlotEvenWhenPhotoIsWanted(CvTemplate template) {
+        CvDraftData data = data(true);
+        Student noPicture = student(false);
+        assertThat(renderService.renderPreviewHtml(noPicture, data, options(template))).doesNotContain("data-cv-photo");
+        assertThat(renderService.renderHtml(noPicture, data, options(template))).doesNotContain("data-cv-photo");
+        // Avec une photo, l'apercu garde son reperage (bouton « Changer la photo » pose par la page de l'editeur).
+        assertThat(renderService.renderPreviewHtml(student(true), data, options(template))).contains("data-cv-photo=\"photo\"");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(value = CvTemplate.class, names = {"MODERNE", "BANDEAU"})
+    @DisplayName("Moderne et Bandeau inchanges (maquettes de Jules) : logo en haut a gauche au-dessus du nom, photo en haut a droite")
+    void modernAndBannerKeepTheLogoTopLeft(CvTemplate template) throws IOException {
+        for (boolean withPhoto : new boolean[]{true, false}) {
+            Header h = header(template, withPhoto);
+            float logoLeft = h.logo.x / MM;
+            assertThat(logoLeft).as("%s : logo aligne a gauche sur le nom", template).isCloseTo(h.nameLeftMm, within(1f));
+            assertThat(h.logo.bottomMm()).as("%s : logo au-dessus du nom", template).isLessThan(h.nameTopMm);
+            assertThat(h.logo.widthMm()).as("%s : logo a sa taille de maquette", template).isBetween(30f, 34f);
+            if (withPhoto) {
+                assertThat(h.photo).as("photo dessinee").isNotNull();
+                assertThat(h.photo.rightMm()).as("%s : photo contre le bord droit", template).isCloseTo(RIGHT_EDGE_MM, within(1f));
+                assertThat(h.photo.topMm()).as("%s : photo en haut, a la hauteur du logo", template)
+                        .isCloseTo(h.logo.topMm(), within(1f));
+            } else {
+                assertThat(h.photo).as("aucune photo dessinee").isNull();
+            }
+        }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(CvTemplate.class)
+    @DisplayName("Nom et coordonnees a gauche : meme place avec ou sans photo, jamais coupes")
+    void nameAndContactsUntouched(CvTemplate template) throws IOException {
+        Header with = header(template, true);
+        Header without = header(template, false);
+        for (Header h : List.of(with, without)) {
+            assertThat(h.nameLine.trim()).isEqualToIgnoringCase("Amina Diallo");
+            // La ligne des coordonnees tient sur une ligne : rien de repousse a la ligne par la colonne de droite.
+            assertThat(h.text.split("\\R")).as("coordonnees sur une seule ligne")
+                    .anyMatch(l -> l.contains("06 12 34 56 78") && l.contains("amina.diallo@example.com") && l.contains("Paris 11e"));
+            assertThat(h.nameLeftMm).as("nom a gauche, ni decale ni coupe").isLessThan(RIGHT_EDGE_MM - READABLE_LOGO_MM);
+        }
+        assertThat(without.nameLeftMm).isCloseTo(with.nameLeftMm, within(0.5f));
+        assertThat(without.nameTopMm).isCloseTo(with.nameTopMm, within(0.5f));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(CvTemplate.class)
+    @DisplayName("Un CV d'une page reste sur une page, avec et sans photo (Classique et Lineaire : la photo sous le logo n'allonge pas l'en-tete)")
+    void onePageCvStaysOnOnePage(CvTemplate template) throws IOException {
+        assertThat(renderService.renderPdf(student(true), data(true), options(template)).pageCount())
+                .as("%s : CV complet avec photo", template).isEqualTo(1);
+        assertThat(renderService.renderPdf(student(false), data(false), options(template)).pageCount())
+                .as("%s : CV complet sans photo", template).isEqualTo(1);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(CvTemplate.class)
+    @DisplayName("Aucun texte ne passe sous le logo ou la photo, avec ou sans profil (le texte qui remonte contourne la colonne)")
+    void noTextUnderTheLogoOrThePhoto(CvTemplate template) throws IOException {
+        for (boolean withSummary : new boolean[]{true, false}) {
+            CvDraftData data = data(true);
+            if (!withSummary) {
+                data.setAccroche("");
+            }
+            byte[] pdf = renderService.renderPdf(student(true), data, options(template)).bytes();
+            try (PDDocument doc = Loader.loadPDF(pdf)) {
+                PDPage page = doc.getPage(0);
+                ImageBoxes images = new ImageBoxes(page.getMediaBox().getHeight());
+                images.processPage(page);
+                List<Box> brand = images.boxes.stream().filter(b -> b.pixelWidth != 170).toList();
+                assertThat(brand).as("logo et photo dessines").hasSize(2);
+                List<String> overlaps = new ArrayList<>();
+                PDFTextStripper stripper = new PDFTextStripper() {
+                    @Override
+                    protected void writeString(String text, List<org.apache.pdfbox.text.TextPosition> positions) {
+                        for (org.apache.pdfbox.text.TextPosition g : positions) {
+                            if (g.getUnicode().isBlank()) {
+                                continue;
+                            }
+                            float left = g.getXDirAdj() / MM;
+                            float right = (g.getXDirAdj() + g.getWidthDirAdj()) / MM;
+                            float bottom = g.getYDirAdj() / MM;
+                            float top = bottom - g.getHeightDir() / MM;
+                            for (Box b : brand) {
+                                float boxLeft = b.x / MM;
+                                if (right > boxLeft && left < b.rightMm() && bottom > b.topMm() && top < b.bottomMm()) {
+                                    overlaps.add(text);
+                                    return;
+                                }
+                            }
+                        }
+                    }
+                };
+                stripper.setStartPage(1);
+                stripper.setEndPage(1);
+                stripper.getText(doc);
+                assertThat(overlaps).as("%s, profil %s : texte sous le logo ou la photo", template, withSummary).isEmpty();
+            }
+        }
+    }
+
+    // ─── Outils ──────────────────────────────────────────────────────────────────────
+
+    private record Box(float x, float y, float w, float h, float pageHeight, int pixelWidth, int pixelHeight) {
+        float widthMm() { return w / MM; }
+        float rightMm() { return (x + w) / MM; }
+        float topMm() { return (pageHeight - (y + h)) / MM; }
+        float bottomMm() { return (pageHeight - y) / MM; }
+    }
+
+    private record Header(Box logo, Box photo, String text, String nameLine, float nameLeftMm, float nameTopMm) {
+    }
+
+    private Header header(CvTemplate template, boolean withPhoto) throws IOException {
+        byte[] pdf = renderService.renderPdf(student(withPhoto), data(withPhoto), options(template)).bytes();
+        try (PDDocument doc = Loader.loadPDF(pdf)) {
+            PDPage page = doc.getPage(0);
+            ImageBoxes images = new ImageBoxes(page.getMediaBox().getHeight());
+            images.processPage(page);
+            // Logo ITIC (PNG 937 x 240 marine ou 929 x 240 blanc) ; le petit symbole du pied (170 x 240) est ecarte.
+            Box logo = images.boxes.stream().filter(b -> b.pixelHeight == 240 && b.pixelWidth > 900).findFirst()
+                    .orElseThrow(() -> new AssertionError("logo introuvable dans le PDF " + template));
+            Box photo = images.boxes.stream().filter(b -> b.pixelHeight != 240).findFirst().orElse(null);
+
+            float[] name = new float[]{Float.MAX_VALUE, 0};
+            String[] nameLine = {""};
+            PDFTextStripper stripper = new PDFTextStripper() {
+                @Override
+                protected void writeString(String text, List<org.apache.pdfbox.text.TextPosition> positions) throws IOException {
+                    if (name[0] == Float.MAX_VALUE && text.trim().equalsIgnoreCase("Amina Diallo")) {
+                        name[0] = positions.get(0).getXDirAdj() / MM;
+                        name[1] = positions.get(0).getYDirAdj() / MM;
+                        nameLine[0] = text;
+                    }
+                    super.writeString(text, positions);
+                }
+            };
+            stripper.setStartPage(1);
+            stripper.setEndPage(1);
+            String text = stripper.getText(doc);
+            assertThat(name[0]).as("nom trouve dans le PDF " + template).isLessThan(Float.MAX_VALUE);
+            return new Header(logo, photo, text, nameLine[0], name[0], name[1]);
+        }
+    }
+
+    private Student student(boolean withPicture) {
+        Student student = new Student();
+        student.setId(UUID.randomUUID());
+        if (withPicture) {
+            student.setProfilePicture("profiles/photo-fictive.png");
+        }
+        return student;
+    }
+
+    private CvDraftData data(boolean showPhoto) {
+        CvDraftData data = CvSampleFixtures.fullCv();
+        data.getIdentite().setAfficherPhoto(showPhoto);
+        return data;
+    }
+
+    private CvRenderOptions options(CvTemplate template) {
+        try {
+            byte[] photo = CvPhotoTestImages.png(300, 360, new Color(0x9AA8BF));
+            when(storage.downloadFile(anyString())).thenAnswer(inv -> new ByteArrayInputStream(photo));
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+        return new CvRenderOptions(template, CvBuilderOptions.DEFAULT_ACCENT_COLOR, "fr");
+    }
+
+    /** Position et taille de chaque image dessinee sur la page (exemple PrintImageLocations de PDFBox). */
+    private static final class ImageBoxes extends PDFStreamEngine {
+        private final List<Box> boxes = new ArrayList<>();
+        private final float pageHeight;
+
+        ImageBoxes(float pageHeight) {
+            this.pageHeight = pageHeight;
+            addOperator(new Concatenate(this));
+            addOperator(new DrawObject(this));
+            addOperator(new SetGraphicsStateParameters(this));
+            addOperator(new Save(this));
+            addOperator(new Restore(this));
+            addOperator(new SetMatrix(this));
+        }
+
+        @Override
+        protected void processOperator(Operator operator, List<COSBase> operands) throws IOException {
+            if ("Do".equals(operator.getName())) {
+                PDXObject xobject = getResources().getXObject((COSName) operands.get(0));
+                if (xobject instanceof PDImageXObject image) {
+                    Matrix m = getGraphicsState().getCurrentTransformationMatrix();
+                    boxes.add(new Box(m.getTranslateX(), m.getTranslateY(), m.getScalingFactorX(), m.getScalingFactorY(),
+                            pageHeight, image.getWidth(), image.getHeight()));
+                } else if (xobject instanceof PDFormXObject form) {
+                    showForm(form);
+                }
+            } else {
+                super.processOperator(operator, operands);
+            }
+        }
+    }
+}
