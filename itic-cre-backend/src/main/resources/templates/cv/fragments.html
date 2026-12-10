@@ -35,7 +35,7 @@
   .entry-facts { color: #4b5563; font-style: italic; font-size: 8.9pt; }
   .entry-text { margin-top: 0.8mm; }
   .muted { color: #6b7280; }
-  .section { margin: 3mm 0 0 0; }
+  .section { margin: 3mm 0 0 0; clear: right; }
   .section-title { page-break-after: avoid; }
   /* Competences, langues, centres d'interet : listes simples separees par des virgules (lisibles par les ATS). */
   .skill-group + .skill-group { margin-top: 0.8mm; }
@@ -49,8 +49,25 @@
   .itic-footer td { padding: 0; vertical-align: middle; }
   .itic-footer img { height: 4.2mm; width: auto; margin-right: 2mm; }
   .itic-footer .text { font-size: 7.6pt; color: #6b7280; }
-  /* Emplacement photo (fragment photoSlot), toujours reserve : sans photo, une boite de la meme taille et de la meme
-     bordure, mais transparente. Rien de visible dans le PDF, et la mise en page ne bouge pas. */
+  /* Emplacement photo (fragment photoSlot) du Moderne et du Bandeau, toujours reserve : sans photo, une boite de la
+     meme taille et de la meme bordure, mais transparente. Rien de visible dans le PDF, et la mise en page ne bouge pas. */
+  /* Classique et Lineaire : colonne de droite de l'en-tete (fragment brandColumn, demande de Jules du 10/12), ou le
+     logo etait a cote de la photo. Logo ITIC tout en haut a droite, a une taille lisible (44 mm, « ENSEIGNEMENT
+     SUPERIEUR PRIVE » compris), puis la photo juste en dessous, sur le meme bord droit. Sans photo, le logo reste seul : aucun emplacement reserve. line-height 0 : pas
+     d'interligne sous les images. */
+  .brand { line-height: 0; text-align: right; }
+  /* La colonne flotte a droite (images seulement, aucun texte : voir l'en-tete ATS ci-dessus). Le texte de gauche (nom, coordonnees, puis le profil) remonte a cote de la photo au lieu de
+     laisser un vide sous les coordonnees : sans cela, logo + photo empiles allongeaient l'en-tete de 14 mm et un
+     CV d'une page passait a deux. Fond blanc et 4 mm de marge interieure : les filets des titres s'arretent avant
+     la photo au lieu de passer dessous. */
+  .brand-aside { float: right; width: 44mm; padding: 0 0 2mm 4mm; background: #ffffff; }
+  /* Nom, poste vise et coordonnees : largeur fixe (contenu moins la colonne), avec ou sans photo, pour qu'ils ne
+     bougent jamais. Seul le profil (section-profile) remonte a cote de la photo ; les autres sections passent sous
+     la colonne (clear) : les tableaux titre / date des entrees ne contournent pas un float dans openhtmltopdf. */
+  .header-identity { margin-right: 48mm; }
+  .section-profile { clear: none; }
+  .brand .logo { width: 44mm; height: auto; }
+  .photo-wrap { line-height: 0; text-align: right; margin-top: 2.5mm; }
   /* Morceau de coordonnees insecable (« Mobilite : Ile-de-France ») : passe a la ligne en entier. Sinon la coupure
      au trait d'union donnait « Ile-de- France » a l'extraction du texte (ATS). Les liens font de meme (.link). */
   .keep { display: inline-block; white-space: nowrap; }
@@ -64,8 +81,8 @@
   }
 </style>
 
-<!-- Apercu de l'editeur seulement (jamais dans le PDF) : l'emplacement photo vide devient « Ajouter une photo ».
-     Rendu par le navigateur, pas par openhtmltopdf : flexbox permis ici. -->
+<!-- Apercu de l'editeur seulement (jamais dans le PDF) : l'emplacement photo vide du Moderne et du Bandeau devient
+     « Ajouter une photo ». Rendu par le navigateur, pas par openhtmltopdf : flexbox permis ici. -->
 <style th:fragment="editorCss">
   .photo.photo-empty { border-style: dashed; border-color: #9aa8bf; background: #f3f5f9; }
   .photo-add { display: flex; height: 100%; align-items: center; justify-content: center; padding: 0 2mm;
@@ -74,10 +91,14 @@
   .band .photo-add { color: #e3ebff; }
 </style>
 
-<!-- Emplacement de la photo, TOUJOURS reserve : meme mise en page avec ou sans photo. La photo (propre au CV ou de
-     profil) est deja recadree au format 5:6 de tous les modeles. data-cv-photo : reperee par la page de l'editeur,
-     qui pose un bouton par-dessus (ajouter ou changer la photo). Aucun texte dans le PDF. -->
+<!-- Moderne et Bandeau : emplacement de la photo, TOUJOURS reserve (meme mise en page avec ou sans photo). La photo
+     (propre au CV ou de profil) est deja recadree au format du modele. data-cv-photo : reperee par la page de
+     l'editeur, qui pose un bouton par-dessus (ajouter ou changer la photo). Aucun texte dans le PDF. -->
 <th:block th:fragment="photoSlot"><img th:if="${photo != null}" class="photo" th:src="${photo}" alt="" data-cv-photo="photo"/><span th:if="${photo == null}" class="photo photo-empty" data-cv-photo="empty"><span th:if="${editor}" class="photo-add" th:text="#{cv.photo.add}">Ajouter une photo</span></span></th:block>
+
+<!-- Classique et Lineaire (demande de Jules du 10/12) : colonne de droite de l'en-tete, logo ITIC en haut, photo juste
+     en dessous s'il y en a une (sinon le logo seul, rien de reserve), alignes sur le bord droit. -->
+<th:block th:fragment="brandColumn(logo)"><div class="brand"><img class="logo" th:src="${logo}" alt=""/></div><div class="photo-wrap" th:if="${photo != null}"><th:block th:replace="~{cv/fragments :: photoSlot}"></th:block></div></th:block>
 
 <!-- Aiguillage : rend la section demandee (nom issu de CvBuilderOptions.SECTIONS). -->
 <th:block th:fragment="section(name)">
