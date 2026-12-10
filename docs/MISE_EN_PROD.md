@@ -448,3 +448,76 @@ Le `.env` du serveur est **réécrit à chaque déploiement** depuis le secret `
   - l'ancien jar trie de nouveau les fils par identifiant : les retours repris (date d'origine, sans mention en tête) s'affichent en fin de fil avec leur date ancienne ; un retour supprimé s'affiche comme un message vide ;
   - l'historique Flyway garde 66.1 et 66.2 : l'ancien jar (qui ne les connaît pas) démarre si `spring.flyway.ignore-migration-patterns` accepte les migrations « futures » (comportement par défaut de Flyway 10 : `*:future` ignoré) ; à revérifier au moment du retour arrière ;
   - pour rejouer la reprise plus tard (après correction), il suffirait de supprimer les messages `CV_FEEDBACK` concernés et de remettre `transferred_at` à null : **ne pas le faire sans décision**, la reprise ne doit pas être doublée (et un retour supprimé depuis n'a plus de ligne dans `cv_commentaires` : il ne serait pas repris).
+
+### 11.1 Procédure de livraison de #109 (retours CV dans la messagerie)
+
+**Principe** : #109 (V66.1 + V66.2) part **seule**, en un seul déploiement, **avant** toute fusion du lot 15 sur `main` (ordre Flyway, voir l'encadré du §11). #105 (bandeau « Installer ») est déjà en production depuis le 10/12 avec #110 (logo du CV) : la branche de #109 a été mise à jour avec ce `main` (fusion, conflits de documentation seulement) et retestée en entier. Samuel lance lui-même chaque script serveur, dans Git Bash ; l'assistant ne se connecte jamais au serveur. Durée : environ 1 h, un matin où quelqu'un peut surveiller jusqu'au soir (l'e-mail du soir part à 18 h).
+
+#### Étape 1 : comptage des retours en prod (Samuel, lecture seule, la veille ou le matin)
+```bash
+ssh root@10.190.0.16 'bash -s' < scripts/prod/comptage_retours_cv.sh
+```
+- Affiche seulement des nombres : version Flyway (attendu **66** en tête), retours CV au total, **retours à reprendre**, étudiants concernés (et sans fil), retours de plus de 3 900 octets, retours sans auteur, messages de la messagerie, fils en attente d'avis.
+- **Garder cette sortie** (la coller à Claude ou dans `SUIVI.md`) : c'est la référence du contrôle d'après.
+- Si Flyway n'est pas à 66, ou si une migration est en échec : **on s'arrête**.
+
+#### Étape 2 : sauvegarde de la base (Samuel, lecture seule, le jour J juste avant la fusion)
+```bash
+bash scripts/prod/sauvegarde_prod.sh
+```
+- Fichier daté dans `~/CRE-sauvegardes-prod/` (hors dépôt, hors OneDrive), avec `….controle.txt` à côté : vérifier `flyway_max=66` et `flyway_echecs=0`.
+- Le script refuse un fichier tronqué (il reste en `.part`) : dans ce cas, **pas de fusion**.
+- Recommandé : test de restauration sur ton poste, dans une base jetable, puis suppression :
+  ```bash
+  createdb -U postgres -E SQL_ASCII -l C -T template0 cre_restore_test
+  pg_restore -U postgres -d cre_restore_test --no-owner ~/CRE-sauvegardes-prod/<fichier>.dump
+  psql -U postgres -d cre_restore_test -Atc "SELECT count(*) FROM users; SELECT count(*) FROM cv_commentaires;"
+  dropdb -U postgres cre_restore_test
+  ```
+  (vraies données : ne rien garder, ne rien copier ailleurs.)
+
+#### Étape 3 : prévenir l'équipe CRE (5 min avant)
+- Pendant ~10 min, ne pas envoyer de retour sur un CV ; après le déploiement, **recharger la page** (Ctrl + F5) avant d'en envoyer un (ancienne version en cache : voir « Anciennes versions du front » au §11).
+
+#### Étape 4 : « go merge » et déploiement
+- Sur le « go merge » de Samuel : mise en file de fusion de **#109** (merge commit). `cd.yml` construit, teste (Maven + Vitest), déploie, contrôle la santé.
+- Suivre le run « Continuous Deployment » jusqu'au vert. En cas d'échec du contrôle de santé, le pipeline remet tout seul le jar et le front précédents (§9.6) : passer directement à l'étape 6.
+
+#### Étape 5 : vérifications (Samuel, lecture seule, juste après)
+1. Déploiement :
+   ```bash
+   ssh root@10.190.0.16 'bash -s' < scripts/prod/verif_deploiement.sh
+   ```
+   Attendu : service `active/running`, `NRestarts=0`, `max=66 echecs=0`, **66.2 et 66.1 en tête** de la liste, « Successfully applied 2 migrations », `lignes ERROR : 0`.
+2. Retours repris :
+   ```bash
+   ssh root@10.190.0.16 'bash -s -- apres' < scripts/prod/comptage_retours_cv.sh
+   ```
+   Attendu :
+   - migrations 66.1 et 66.2 réussies : **2** ;
+   - retours repris = **« à reprendre » de l'étape 1** ; restés de côté : **0** ;
+   - messages repris ≥ retours repris (un retour long donne plusieurs messages) ; messages repris sans lien vers leur retour : **0** ; retours supprimés : **0** (personne n'a encore rien supprimé) ;
+   - taille max ≤ 4 000 octets ;
+   - fils en attente d'avis : à peu près la valeur d'avant (la reprise n'en crée pas) ;
+   - avis envoyés depuis 30 min : quelques-uns au plus (ceux qui étaient déjà dus), **pas des centaines** ;
+   - la ligne « Reprise des retours CV dans la messagerie : N retour(s) repris… » avec N = retours repris ; `lignes ERROR : 0`.
+3. À la main, depuis le réseau de l'école (navigation privée, 5 min) :
+   - admin : « Conversations » s'ouvre ; le fil d'un étudiant qui avait des retours montre « Retour sur le CV », **à sa date d'origine** parmi les autres messages ;
+   - fiche CV d'un étudiant **de test** : envoyer un retour → il apparaît dans son fil avec l'étiquette ; le supprimer (bouton « Supprimer » sous le retour) → « Retour supprimé par le conseiller » à la même place ; l'entrée apparaît dans le journal d'audit, sans le texte ;
+   - compte étudiant de test : « Messages » montre le retour et « Voir mon CV » ouvre le bon CV ; « Mon CV » ne liste plus les retours, seulement le lien vers la messagerie ;
+   - export RGPD de l'étudiant de test (« Mes données ») : le fil y figure, retour supprimé compris (`deleted: true`, sans son texte).
+
+#### Étape 6 : retour arrière (seulement si nécessaire)
+- **Quand** : erreur 500 générale, connexion impossible, retours visiblement faux ou en double, avalanche d'e-mails. Un détail d'affichage ne justifie pas un retour arrière : on corrige par une PR.
+- **Code** (cas normal) : sur le « go » de Samuel, « Revert » de la fusion de #109 sur GitHub (nouvelle PR, file de fusion, nouveau déploiement). **Jamais de force-push sur `main`.** Si le site est hors service en attendant, Samuel peut remettre à la main la version de secours sur le serveur (`/home/github-runner/itic-cre-backups/last-good.jar`, §9.6 ; c'est la version de `main` du 10/12, `4d2b3c5`, avec #110 et #105).
+- **Base, sans restauration** : rien à passer. Les colonnes ajoutées ont une valeur par défaut ou sont nullables, l'ancien jar les ignore, et Flyway 10 laisse de côté les migrations 66.1 et 66.2 qu'il ne connaît pas (`*:future`, comportement par défaut : `verif_deploiement.sh` doit montrer le service actif après le retour). `cv_commentaires` est intacte, sauf les retours supprimés entre-temps : l'ancienne page CV relit ses retours. L'ancien jar trie les fils par identifiant : les retours repris (sans en-tête, à leur date d'origine) s'affichent en fin de fil comme des messages ordinaires, un retour supprimé comme un message vide ; les retours envoyés après le déploiement ne sont que dans la messagerie.
+- **Restauration complète** (seulement si des données sont abîmées ; on perd tout ce qui a été saisi depuis la sauvegarde) : après le « Revert » déployé, Samuel, sur le serveur :
+  ```bash
+  scp ~/CRE-sauvegardes-prod/<fichier>.dump root@10.190.0.16:/tmp/cre.dump
+  ssh root@10.190.0.16
+  systemctl stop itic-backend
+  sudo -u postgres pg_restore --clean --if-exists --no-owner -d <base> /tmp/cre.dump
+  systemctl start itic-backend
+  rm /tmp/cre.dump
+  ```
+  puis `verif_deploiement.sh` (Flyway **66** en tête).
