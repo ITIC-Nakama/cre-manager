@@ -476,8 +476,7 @@ public class CompanyAccessService {
             t.setRevokedBy(actor);
         }
         auditLogService.log(AuditAction.OTHER, actor, AUDIT_TARGET, companyId,
-                "Espace entreprise : accès aux profils retiré à " + c.getCompanyName() + " (" + c.getEmail() + ", "
-                        + usable.size() + " lien(s))");
+                "Espace entreprise : accès aux profils retiré à " + c.getCompanyName() + " (" + usable.size() + " lien(s))");
         return usable.size();
     }
 
@@ -628,9 +627,32 @@ public class CompanyAccessService {
         }
         auditLogService.log(AuditAction.OTHER, currentActor(), AUDIT_TARGET, companyId,
                 "Espace entreprise : fiche entreprise supprimée, " + c.getCompanyName() + (keepBlock ? " (blocage conservé)" : ""));
-        // Effacement à la demande de l'entreprise : ses demandes « Ce profil m'intéresse » (coordonnées) partent aussi.
-        requestRepository.deleteByCompanyId(companyId);
-        companyRepository.deleteOne(companyId);
+        erase(c);
+    }
+
+    /**
+     * Purge de nuit (lot 15.2, durée réglable lot 15.4) : fiches sans visite depuis `before`, hors entreprises bloquées,
+     * effacées comme une suppression. Renvoie le nombre de fiches effacées.
+     */
+    @Transactional
+    public int purgeInactiveSince(Instant before) {
+        List<UUID> ids = companyRepository.findInactiveIdsSince(before);
+        ids.forEach(id -> companyRepository.findById(id).ifPresent(this::erase));
+        return ids.size();
+    }
+
+    /**
+     * Effacement d'une fiche (suppression ou purge) : plus aucune coordonnée de son contact (nom, adresse, téléphone)
+     * ne reste affichée (vérification du 10/12). Partent avec elle : ses liens, consultations et offres non publiées
+     * (clés en cascade) ; ses demandes « Ce profil m'intéresse », rattachées ou envoyées sans lien avec la même adresse ;
+     * ses offres publiées dont l'adresse de candidature est celle du contact sont retirées et perdent cette adresse.
+     * Les messages déjà envoyés aux étudiants restent (« Entreprise supprimée ») ; leur texte n'est pas réécrit.
+     */
+    private void erase(CompanySpaceCompany c) {
+        requestRepository.deleteByCompanyId(c.getId());
+        requestRepository.deleteUnlinkedByEmail(c.getEmail());
+        offerRepository.retirePublishedWithContactEmail(c.getId(), c.getEmail());
+        companyRepository.deleteOne(c.getId());
     }
 
     /** Lot 15.4 (corrections) : entreprises bloquées puis supprimées, la plus récente d'abord. */

@@ -10,14 +10,18 @@ public final class CompanySpaceRepositories {
     /**
      * Lot 15.4 : le critère de contrat est réglable (paramètre {@code :contractRule}, voir
      * {@code CompanySpaceSettings.ContractRule}) : EXCEPT_STAGE (défaut) ne compte pas un stage en cours, ALL compte tout
-     * contrat en cours, NONE n'en compte aucun. Un contrat sans type connu compte toujours (prudence).
+     * contrat en cours, NONE n'en compte aucun. Un contrat sans type connu compte toujours (prudence). Le stage est
+     * reconnu par le code du type de contrat (STAGE, V72), jamais par son libelle ; un type sans code n'est pas un stage
+     * (d'ou {@code ct.code IS NULL OR ...} : sans cela, un code null rendrait la condition inconnue et le contrat ne
+     * compterait plus).
      */
     public static final String ELIGIBLE = "s.active = true AND s.companySpaceVisible = true "
             + "AND c.student = s AND c.statut.code = com.itic.paris.platform.cv.model.CVStatutCode.VALIDE "
             + "AND (:contractRule = 'NONE' OR NOT EXISTS (SELECT a.id FROM Application a LEFT JOIN a.typeContrat ct "
             + "WHERE a.student = s AND a.status.compteCommeContrat = true AND "
             + com.itic.paris.platform.crm.repository.ApplicationRepository.CONTRACT_STILL_ACTIVE
-            + " AND (:contractRule = 'ALL' OR ct IS NULL OR LOWER(TRIM(ct.label)) <> 'stage')))";
+            + " AND (:contractRule = 'ALL' OR ct IS NULL OR ct.code IS NULL OR ct.code <> '"
+            + com.itic.paris.platform.jobboard.model.ContractType.STAGE + "')))";
 
     private CompanySpaceRepositories() {
     }

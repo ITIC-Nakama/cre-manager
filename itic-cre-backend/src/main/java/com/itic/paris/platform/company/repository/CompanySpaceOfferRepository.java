@@ -67,4 +67,14 @@ public interface CompanySpaceOfferRepository extends JpaRepository<CompanySpaceO
 
     /** Lot 15.4 : offres d'une entreprise dans un statut (blocage : celles en attente sont refusées). */
     List<CompanySpaceOffer> findByCompanyIdAndStatus(UUID companyId, CompanySpaceOffer.Status status);
+    /**
+     * Lot 15.4 (verification du 10/12) : effacement d'une fiche. Ses offres publiees dont l'adresse de candidature est
+     * celle de son contact (adresse proposee par defaut a la validation) sont retirees des « Offres d'emploi » et perdent
+     * cette adresse : elle ne s'affiche plus nulle part. Une offre publiee avec une autre adresse reste en ligne.
+     */
+    @Modifying
+    @Query("UPDATE JobOffer j SET j.active = false, j.emailCandidature = NULL "
+            + "WHERE LOWER(j.emailCandidature) = LOWER(:email) "
+            + "AND j.id IN (SELECT o.jobOffer.id FROM CompanySpaceOffer o WHERE o.company.id = :companyId)")
+    int retirePublishedWithContactEmail(@Param("companyId") UUID companyId, @Param("email") String email);
 }

@@ -497,6 +497,48 @@ class CompanySpaceLot154IntegrationTest {
                 && l.getDescription().equals("Espace entreprise : critère de contrat des candidats visibles ALL → NONE"));
     }
 
+    @Test
+    @DisplayName("Stage reconnu par le code STAGE (V72), pas par le libellé : renommé, il reste un stage ; un nouveau type « Stage » sans code n'en est pas un ; code ni modifiable ni supprimable (409)")
+    void stageRecognizedByCode() throws Exception {
+        UUID stageId = contractTypeRepository.findByLabel("Stage").orElseThrow().getId();
+        assertThat(contractTypeRepository.findById(stageId).orElseThrow().getCode()).isEqualTo("STAGE");
+
+        // Renommé depuis l'interface admin (le corps tente aussi de changer le code : ignoré).
+        perform(put("/jobboard/contract-types/" + stageId).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"label\":\"Stage conventionné\",\"description\":\"Convention\",\"active\":true,\"code\":\"CDI\"}"),
+                admin).andExpect(status().isOk());
+        entityManager.flush();
+        assertThat(entityManager.createNativeQuery("SELECT code FROM contract_types WHERE id = ?1")
+                .setParameter(1, stageId).getSingleResult()).isEqualTo("STAGE");
+
+        // Un nouveau type qui reprend le libellé « Stage » n'a pas de code : ce n'est pas un stage.
+        perform(post("/jobboard/contract-types").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"label\":\"Stage\",\"description\":\"Homonyme\",\"code\":\"STAGE\"}"), admin)
+                .andExpect(status().is2xxSuccessful());
+        entityManager.flush();
+        assertThat(contractTypeRepository.findByLabel("Stage").orElseThrow().getCode()).isNull();
+
+        Student stagiaire = student("stagiaire.code154@itic.fr", "Stagiairecode", bachelorRh);
+        Student homonyme = student("homonyme.code154@itic.fr", "Homonyme", bachelorRh);
+        Student cdi = student("cdi.code154@itic.fr", "Cdicode", bachelorRh);
+        contract(stagiaire, "Stage conventionné");
+        contract(homonyme, "Stage");
+        contract(cdi, "CDI");
+        entityManager.flush();
+        // Défaut « tout sauf stage » : le vrai stage (code) ne masque pas ; l'homonyme sans code et le CDI masquent.
+        assertThat(names()).contains("Zéphyrine", "Stagiairecode").doesNotContain("Homonyme", "Cdicode");
+
+        // Un type qui a un code ne se supprime pas ; un type sans code, si.
+        perform(delete("/jobboard/contract-types/" + stageId), admin).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.messageKey").value("contract-type-has-code"));
+        assertThat(contractTypeRepository.findById(stageId)).isPresent();
+        perform(post("/jobboard/contract-types").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"label\":\"Type jetable\",\"description\":\"Test\"}"), admin).andExpect(status().is2xxSuccessful());
+        entityManager.flush();
+        UUID sansCode = contractTypeRepository.findByLabel("Type jetable").orElseThrow().getId();
+        perform(delete("/jobboard/contract-types/" + sansCode), admin).andExpect(status().is2xxSuccessful());
+    }
+
     // ─── Réglages et conservation ─────────────────────────────────────────────────────
 
     @Test
@@ -608,6 +650,77 @@ class CompanySpaceLot154IntegrationTest {
         perform(post("/dashboard/conversations/students/" + zephyrine.getId() + "/messages").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"body\":\"Bonjour, pensez à relancer.\"}"), advisor).andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.companyDeleted").value(false));
+    }
+
+    @Test
+    @DisplayName("Fiche supprimée : le nom, l'adresse et le téléphone du contact ne s'affichent plus nulle part (fil étudiant et équipe, export RGPD, demandes, offres d'emploi, journal d'audit) ; offre publiée avec l'adresse du contact retirée, offre avec une autre adresse gardée")
+    void deletedCompanyLeavesNoContactData() throws Exception {
+        String email = "noe.contact@omega-fictive.test";
+        String contact = "Noé Contactfictif";
+        String phone = "0612345678";
+        Map<String, Object> accessForm = profilesForm(email, "Omega Fictive", contact);
+        accessForm.put("phone", phone);
+        String raw = submitAndCaptureToken(accessForm);
+        publicCall(post("/public/entreprise/acces/ouvrir").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"token\":\"" + raw + "\"}")).andExpect(status().isOk());
+        Cookie cookie = new Cookie(CompanyAccessCookie.NAME, raw);
+        UUID id = companyRepository.findByEmail(email).orElseThrow().getId();
+        assertThat(companyRepository.findById(id).orElseThrow().getPhone()).isEqualTo(phone);
+
+        // Deux offres publiées : l'une avec l'adresse du contact (proposée par défaut), l'autre avec une adresse générique.
+        propose(cookie, proposal()).andExpect(status().isAccepted());
+        propose(cookie, proposal()).andExpect(status().isAccepted());
+        List<UUID> offers = offerRepository.findAll().stream().map(o -> o.getId()).toList();
+        approveWith(offers.get(0), email);
+        approveWith(offers.get(1), "jobs@omega-fictive.test");
+        UUID jobWithContact = offerRepository.findById(offers.get(0)).orElseThrow().getJobOffer().getId();
+        UUID jobOther = offerRepository.findById(offers.get(1)).orElseThrow().getJobOffer().getId();
+        // Une demande « Ce profil m'intéresse » rattachée (lien d'accès), une autre envoyée sans lien avec la même adresse.
+        String request = "{\"slug\":\"bach-rh\",\"candidateId\":\"" + zephyrine.getId() + "\",\"company\":\"Omega Fictive\","
+                + "\"contactName\":\"" + contact + "\",\"email\":\"%s\",\"phone\":\"" + phone + "\",\"message\":\"Bonjour\"}";
+        publicCall(post("/public/entreprise/demandes").cookie(cookie).contentType(MediaType.APPLICATION_JSON)
+                .content(request.formatted(email))).andExpect(status().isAccepted());
+        publicCall(post("/public/entreprise/demandes").contentType(MediaType.APPLICATION_JSON)
+                .content(request.formatted(email.toUpperCase(java.util.Locale.ROOT)))).andExpect(status().isAccepted());
+        perform(post("/company-space/companies/" + id + "/revoke"), advisor).andExpect(status().isOk());
+        entityManager.flush();
+        assertThat(json(get("/company-space/requests"), admin)).contains(contact);
+
+        perform(delete("/company-space/companies/" + id), admin).andExpect(status().isNoContent());
+        entityManager.flush();
+        entityManager.clear();
+
+        List<String> shown = List.of(
+                json(get("/conversation/me"), zephyrine),
+                json(get("/dashboard/conversations/students/" + zephyrine.getId()), advisor),
+                json(get("/gdpr/export"), zephyrine),
+                json(get("/company-space/requests"), admin),
+                json(get("/company-space/companies"), admin));
+        for (String body : shown) {
+            assertThat(body.toLowerCase(java.util.Locale.ROOT)).doesNotContain("noé contactfictif", "contactfictif", email, phone);
+        }
+        assertThat(json(get("/conversation/me"), zephyrine)).contains("\"companyDeleted\":true");
+        assertThat(requestRepository.findAll()).noneMatch(r -> email.equalsIgnoreCase(r.getEmail()));
+        assertThat(jobOfferRepository.findById(jobWithContact).orElseThrow()).satisfies(j -> {
+            assertThat(j.getActive()).isFalse();
+            assertThat(j.getEmailCandidature()).isNull();
+        });
+        assertThat(jobOfferRepository.findById(jobOther).orElseThrow()).satisfies(j -> {
+            assertThat(j.getActive()).isTrue();
+            assertThat(j.getEmailCandidature()).isEqualTo("jobs@omega-fictive.test");
+        });
+        assertThat(auditLogRepository.findAll()).noneMatch(l -> l.getDescription() != null
+                && (l.getDescription().toLowerCase(java.util.Locale.ROOT).contains(email)
+                || l.getDescription().contains("Contactfictif") || l.getDescription().contains(phone)));
+    }
+
+    private void approveWith(UUID offer, String applyEmail) throws Exception {
+        Map<String, Object> form = new LinkedHashMap<>();
+        form.put("title", "Alternant(e) RH H/F");
+        form.put("contractTypeId", contractTypeRepository.findByLabel("Alternance").orElseThrow().getId());
+        form.put("applyEmail", applyEmail);
+        perform(post("/company-space/offers/" + offer + "/approve").contentType(MediaType.APPLICATION_JSON)
+                .content(JSON.writeValueAsString(form)), advisor).andExpect(status().isOk());
     }
 
     // ─── Outils ──────────────────────────────────────────────────────────────────────

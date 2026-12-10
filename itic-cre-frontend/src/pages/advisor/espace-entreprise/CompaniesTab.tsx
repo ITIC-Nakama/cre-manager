@@ -208,7 +208,7 @@ export default function CompaniesTab({ isAdmin = false }: { isAdmin?: boolean })
                 confirmLabel={t('company_admin.companies.block', 'Bloquer')} loading={block.isPending}
                 onConfirm={() => blocking && block.mutate({ id: blocking.id, blocked: true })} onClose={() => setBlocking(null)} />
             <ConfirmDialog isOpen={!!deleting} title={t('company_admin.companies.delete_title', 'Supprimer la fiche de {{company}} ?', { company: deleting?.companyName ?? '' })}
-                message={t('company_admin.companies.delete_message', 'La fiche, ses liens, ses consultations, ses offres non publiées et ses demandes « Ce profil m’intéresse » sont effacés définitivement (demande de l’entreprise, RGPD). Les offres déjà publiées restent dans « Offres d’emploi ».')
+                message={t('company_admin.companies.delete_message', 'La fiche, ses liens, ses consultations, ses offres non publiées et ses demandes « Ce profil m’intéresse » sont effacés définitivement (demande de l’entreprise, RGPD). Les offres déjà publiées restent dans « Offres d’emploi », sauf celles dont l’adresse de candidature est celle du contact : elles sont retirées.')
                     + (deleting?.blocked ? ' ' + t('company_admin.companies.delete_blocked_kept', 'Cette entreprise est bloquée : elle le reste. Seuls son SIRET et une empreinte de son adresse e-mail sont gardés, pour qu’elle ne puisse pas redemander d’accès (blocage levable plus bas, « Entreprises supprimées restées bloquées »).') : '')}
                 confirmLabel={t('company_admin.companies.delete', 'Supprimer')} loading={remove.isPending}
                 onConfirm={() => deleting && remove.mutate(deleting.id)} onClose={() => setDeleting(null)} />

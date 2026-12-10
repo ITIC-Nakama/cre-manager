@@ -38,6 +38,14 @@ public interface CompanySpaceRequestRepository extends JpaRepository<CompanySpac
     @Query("DELETE FROM CompanySpaceRequest r WHERE r.companyAccount.id = :companyId")
     int deleteByCompanyId(@Param("companyId") UUID companyId);
 
+    /**
+     * Lot 15.4 (verification du 10/12) : demandes envoyees sans lien d'acces (donc non rattachees a la fiche) avec la
+     * meme adresse que le contact d'une fiche effacee : elles portent son nom, son adresse et son telephone.
+     */
+    @Modifying
+    @Query("DELETE FROM CompanySpaceRequest r WHERE r.companyAccount IS NULL AND LOWER(r.email) = LOWER(:email)")
+    int deleteUnlinkedByEmail(@Param("email") String email);
+
     @Modifying
     @Query("DELETE FROM CompanySpaceRequest r WHERE r.createdAt < :before")
     int deleteOlderThan(@Param("before") Instant before);
