@@ -16,7 +16,7 @@ PDF produits par le vrai moteur de rendu de l'assistant (`CvRenderService`, celu
 
 | Fichier | CV | Pages |
 |---|---|---|
-| `<modèle>-1-page.pdf` | Amina Diallo, Bachelor en alternance, sans photo (le logo seul en haut à droite) | 1 |
+| `<modèle>-1-page.pdf` | Amina Diallo, Bachelor en alternance, sans photo (Classique et Linéaire : le logo seul ; Moderne et Bandeau : emplacement réservé, vide) | 1 |
 | `<modèle>-1-page-photo.pdf` | Le même CV, avec photo | 1 |
 | `<modèle>-2-pages.pdf` | Sarah Lemoine, reconversion, 5 expériences, sans photo | 2 |
 
@@ -24,7 +24,9 @@ PDF produits par le vrai moteur de rendu de l'assistant (`CvRenderService`, celu
 
 - **Données entièrement fictives** (`CvSampleFixtures.fullCv()` et `longCv()`), e-mails en `example.com`.
 - La photo est une **silhouette dessinée** par le test (aucune vraie personne).
-- Depuis le 10/12/2026 (demande de Jules) : **logo ITIC lisible tout en haut à droite, photo juste en dessous** sur le même bord droit ; sans photo, le logo reste seul, sans emplacement vide. Nom et coordonnées au même endroit avec ou sans photo. Photo carrée pour le Linéaire, portrait 5:6 pour les autres.
+- Classique et Linéaire, depuis le 10/12/2026 (demande de Jules) : **logo ITIC lisible tout en haut à droite, photo juste en dessous** sur le même bord droit ; sans photo, le logo reste seul, sans emplacement vide.
+- Moderne et Bandeau (maquettes de Jules, inchangés) : logo au-dessus du nom, **emplacement de la photo toujours réservé** à droite (sans photo, il reste vide et la mise en page est identique).
+- Photo carrée pour le Linéaire, portrait 5:6 pour les autres ; nom et coordonnées au même endroit avec ou sans photo.
 - Paramètres : langue du CV `fr`, ordre des sections par défaut de chaque modèle.
 - Chaque brouillon passe la validation de l'assistant ; le nombre de pages est vérifié à la génération.
 - Les captures sont la page 1 des PDF `-1-page`, rendue à 90 ppp avec PyMuPDF.

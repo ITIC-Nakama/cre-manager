@@ -45,9 +45,11 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * En-tete des CV generes (demande de Jules, 10/12) : logo ITIC tout en haut a droite, a une taille lisible ; photo
- * juste en dessous, sur le meme bord droit ; sans photo, le logo seul, sans emplacement vide ; nom et coordonnees a
- * gauche ni decales ni coupes. Mesure faite sur le vrai PDF (position des images dessinees) et sur le HTML de
+ * En-tete des CV generes (demande de Jules, 10/12). Classique et Lineaire, ou le logo etait a cote de la photo : logo
+ * ITIC tout en haut a droite, a une taille lisible ; photo juste en dessous, sur le meme bord droit ; sans photo, le
+ * logo seul, sans emplacement vide. Moderne et Bandeau gardent leur maquette (logo en haut a gauche, au-dessus du nom,
+ * photo a droite : decision de Samuel du 10/12). Partout : nom et coordonnees ni decales ni coupes, CV d'une page
+ * toujours sur une page. Mesure faite sur le vrai PDF (position des images dessinees) et sur le HTML de
  * l'apercu. Donnees et photo fictives (CvSampleFixtures, image unie generee).
  */
 class CvHeaderLayoutTest {
@@ -63,7 +65,7 @@ class CvHeaderLayoutTest {
             new CvRenderService(new CvPhotoService(storage, mock(CvPhotoRepository.class)));
 
     @ParameterizedTest(name = "{0}")
-    @EnumSource(CvTemplate.class)
+    @EnumSource(value = CvTemplate.class, names = {"CLASSIQUE", "LINEAIRE"})
     @DisplayName("Avec photo : logo lisible tout en haut a droite, photo juste en dessous sur le meme bord droit")
     void logoTopRightAndPhotoBelow(CvTemplate template) throws IOException {
         Header header = header(template, true);
@@ -81,7 +83,7 @@ class CvHeaderLayoutTest {
     }
 
     @ParameterizedTest(name = "{0}")
-    @EnumSource(CvTemplate.class)
+    @EnumSource(value = CvTemplate.class, names = {"CLASSIQUE", "LINEAIRE"})
     @DisplayName("Sans photo : le logo reste seul en haut a droite, au meme endroit, sans emplacement vide (PDF et apercu)")
     void withoutPhotoTheLogoStaysAlone(CvTemplate template) throws IOException {
         Header with = header(template, true);
@@ -99,7 +101,7 @@ class CvHeaderLayoutTest {
     }
 
     @ParameterizedTest(name = "{0}")
-    @EnumSource(CvTemplate.class)
+    @EnumSource(value = CvTemplate.class, names = {"CLASSIQUE", "LINEAIRE"})
     @DisplayName("Photo demandee mais introuvable : ni l'apercu ni le PDF ne reservent d'emplacement ; avec photo, l'apercu la rend cliquable")
     void noEmptySlotEvenWhenPhotoIsWanted(CvTemplate template) {
         CvDraftData data = data(true);
@@ -108,6 +110,27 @@ class CvHeaderLayoutTest {
         assertThat(renderService.renderHtml(noPicture, data, options(template))).doesNotContain("data-cv-photo");
         // Avec une photo, l'apercu garde son reperage (bouton « Changer la photo » pose par la page de l'editeur).
         assertThat(renderService.renderPreviewHtml(student(true), data, options(template))).contains("data-cv-photo=\"photo\"");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(value = CvTemplate.class, names = {"MODERNE", "BANDEAU"})
+    @DisplayName("Moderne et Bandeau inchanges (maquettes de Jules) : logo en haut a gauche au-dessus du nom, photo en haut a droite")
+    void modernAndBannerKeepTheLogoTopLeft(CvTemplate template) throws IOException {
+        for (boolean withPhoto : new boolean[]{true, false}) {
+            Header h = header(template, withPhoto);
+            float logoLeft = h.logo.x / MM;
+            assertThat(logoLeft).as("%s : logo aligne a gauche sur le nom", template).isCloseTo(h.nameLeftMm, within(1f));
+            assertThat(h.logo.bottomMm()).as("%s : logo au-dessus du nom", template).isLessThan(h.nameTopMm);
+            assertThat(h.logo.widthMm()).as("%s : logo a sa taille de maquette", template).isBetween(30f, 34f);
+            if (withPhoto) {
+                assertThat(h.photo).as("photo dessinee").isNotNull();
+                assertThat(h.photo.rightMm()).as("%s : photo contre le bord droit", template).isCloseTo(RIGHT_EDGE_MM, within(1f));
+                assertThat(h.photo.topMm()).as("%s : photo en haut, a la hauteur du logo", template)
+                        .isCloseTo(h.logo.topMm(), within(1f));
+            } else {
+                assertThat(h.photo).as("aucune photo dessinee").isNull();
+            }
+        }
     }
 
     @ParameterizedTest(name = "{0}")
@@ -129,8 +152,8 @@ class CvHeaderLayoutTest {
 
     @ParameterizedTest(name = "{0}")
     @EnumSource(CvTemplate.class)
-    @DisplayName("Avec photo, un CV d'une page reste sur une page : la photo sous le logo n'allonge pas l'en-tete pour rien")
-    void photoUnderTheLogoKeepsOnePage(CvTemplate template) throws IOException {
+    @DisplayName("Un CV d'une page reste sur une page, avec et sans photo (Classique et Lineaire : la photo sous le logo n'allonge pas l'en-tete)")
+    void onePageCvStaysOnOnePage(CvTemplate template) throws IOException {
         assertThat(renderService.renderPdf(student(true), data(true), options(template)).pageCount())
                 .as("%s : CV complet avec photo", template).isEqualTo(1);
         assertThat(renderService.renderPdf(student(false), data(false), options(template)).pageCount())

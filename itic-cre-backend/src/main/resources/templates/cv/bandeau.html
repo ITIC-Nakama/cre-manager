@@ -1,8 +1,7 @@
 <!DOCTYPE html>
 <!--
   Modele "Bandeau" (maquette Jules) : en-tete marine sur toute la largeur en haut de la premiere page (logo ITIC
-  blanc lisible tout en haut a droite, photo juste en dessous sur le meme bord droit, le logo seul sans photo :
-  demande de Jules du 10/12 ; a gauche nom, poste vise en bleu clair, coordonnees),
+  blanc, nom, poste vise en bleu clair, coordonnees ; emplacement photo a droite toujours reserve, vide sans photo),
   filet bleu clair dessous ; titres de section precedes d'un
   petit carre bleu (dessine en CSS : aucun caractere dans le texte). Ordre par defaut : formation d'abord.
   Pas de marge laterale de page (le bandeau va d'un bord a l'autre) : le corps du CV porte lui-meme ses 15 mm.
@@ -24,9 +23,8 @@
     .content { margin: 0 15mm; }
     .band-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
     .band-table td { padding: 0; vertical-align: top; }
-    .band-table td.aside { width: 44mm; padding-left: 4mm; text-align: right; }
-    /* Le texte reste a plus de 15 mm du haut de la page (CvAtsExtractionTest) : 10 mm de bandeau + 5,5 mm ici. */
-    .band-table td.identity { padding-top: 5.5mm; }
+    .band-table td.aside { width: 30mm; text-align: right; }
+    .logo { width: 31mm; height: auto; margin-bottom: 4mm; }
     .photo { width: 26mm; height: 31.2mm; border: 0.6mm solid #ffffff; }
     .name { font-size: 22pt; font-weight: 700; line-height: 1.1; letter-spacing: 0.2pt; }
     .title { font-size: 10.6pt; font-weight: 500; color: #a9c4ff; margin-top: 1.2mm; }
@@ -49,7 +47,8 @@
 <body>
   <div class="band">
     <table class="band-table"><tr>
-      <td class="identity">
+      <td>
+        <img class="logo" th:src="${logoWhite}" alt=""/>
         <div class="name" th:text="${fullName}">Prénom Nom</div>
         <div class="title" th:if="${fmt.present(cv.identite.titre)}" th:text="${cv.identite.titre}">Poste visé</div>
         <div class="contact">
@@ -62,7 +61,7 @@
           <th:block th:replace="~{cv/fragments :: links}"></th:block>
         </div>
       </td>
-      <td class="aside"><th:block th:replace="~{cv/fragments :: brandColumn(${logoWhite})}"></th:block></td>
+      <td class="aside"><th:block th:replace="~{cv/fragments :: photoSlot}"></th:block></td>
     </tr></table>
   </div>
 

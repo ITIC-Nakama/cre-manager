@@ -77,14 +77,15 @@ public class CvRenderService {
         this.logoMark = pngDataUri(LOGO_MARK);
     }
 
-    /** HTML du PDF (telechargement, envoi). Sans photo, le logo reste seul en haut a droite (rien de reserve). */
+    /** HTML du PDF (telechargement, envoi). Sans photo : logo seul (Classique, Lineaire), emplacement vide et muet (Moderne, Bandeau). */
     public String renderHtml(Student student, CvDraftData data, CvRenderOptions options) {
         return render(student, data, options, false);
     }
 
     /**
-     * HTML de l'apercu de l'editeur : identique au PDF (meme mise en page, avec ou sans photo). Seuls les styles
-     * propres a l'apercu changent (editorCss). Jamais utilise pour le PDF.
+     * HTML de l'apercu de l'editeur : identique au PDF, sauf l'emplacement photo vide du Moderne et du Bandeau qui
+     * affiche « Ajouter une photo » (data-cv-photo : la page de l'editeur place un bouton par-dessus). Jamais utilise
+     * pour le PDF.
      */
     public String renderPreviewHtml(Student student, CvDraftData data, CvRenderOptions options) {
         return render(student, data, options, true);
@@ -107,7 +108,7 @@ public class CvRenderService {
         context.setVariable("logoWhite", logoWhite);
         context.setVariable("logoMark", logoMark);
         context.setVariable("fullName", fullName(cv));
-        // photo = null : pas de photo, et aucun emplacement reserve (le logo reste seul en haut a droite).
+        // photo = null : Classique et Lineaire n'affichent que le logo ; Moderne et Bandeau gardent l'emplacement vide.
         context.setVariable("photo", Boolean.TRUE.equals(cv.getIdentite().getAfficherPhoto())
                 ? photoDataUri(student, options.template()) : null);
         context.setVariable("editor", editor);

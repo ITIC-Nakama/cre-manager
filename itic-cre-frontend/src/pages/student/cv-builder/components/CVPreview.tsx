@@ -24,8 +24,7 @@ interface PhotoSlot { left: number; top: number; width: number; height: number; 
 /**
  * Aperçu exact du PDF : le HTML du modèle rendu par le serveur, affiché dans une iframe sans scripts.
  * allow-same-origin (sans allow-scripts) sert uniquement à mesurer le document : sa hauteur, et l'emplacement
- * photo (data-cv-photo, sous le logo), sur laquelle un vrai bouton « Changer la photo » est posé (au clavier aussi).
- * Sans photo, plus d'emplacement vide dans la feuille (10/12) : on en ajoute une depuis le formulaire.
+ * photo (data-cv-photo), sur lequel un vrai bouton est posé (ajouter ou changer la photo, au clavier aussi).
  */
 export default function CVPreview({ html, loading, error, pageCount, recruiterReady }: Props) {
   const { t } = useTranslation();
