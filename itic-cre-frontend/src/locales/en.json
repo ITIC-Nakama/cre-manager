@@ -2603,7 +2603,16 @@
       "tag_staff": "Feedback on the CV",
       "see_section": "See the section",
       "see_cv": "See my CV",
-      "team": "ITIC team"
+      "team": "ITIC team",
+      "deleted_by_author": "Feedback deleted by the advisor",
+      "deleted_by_team": "Feedback deleted by the ITIC team",
+      "delete": "Delete",
+      "delete_aria": "Delete this CV feedback",
+      "delete_title": "Delete this CV feedback?",
+      "delete_message": "The message will stay in the conversation, marked “Feedback deleted by the advisor”; its text will be erased for everyone.",
+      "delete_message_team": "The message will stay in the conversation, marked “Feedback deleted by the ITIC team”; its text will be erased for everyone.",
+      "deleted_toast": "Feedback deleted.",
+      "delete_error": "The feedback could not be deleted, please try again."
     }
   },
   "drafts": {

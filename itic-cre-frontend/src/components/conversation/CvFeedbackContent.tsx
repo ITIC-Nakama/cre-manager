@@ -22,8 +22,38 @@ interface Props {
 /**
  * Contenu d'un message « Retour sur ton CV » : l'étiquette (avec la section visée s'il y en a une), le texte, et pour
  * l'étudiant un lien vers la section dans l'assistant de CV, ou vers son CV entier (CV déposé en PDF, pas de section).
+ * Retour supprimé : l'étiquette et « Retour supprimé par le conseiller » (ou « … par l'équipe ITIC »), sans lien.
  */
 export default function CvFeedbackContent({ message, audience }: Props) {
+  const { t } = useTranslation();
+  if (message.deletion) {
+    return (
+      <>
+        <FeedbackTag label={audience === 'student'
+          ? t('conversation.cv_feedback.tag_student', 'Retour sur ton CV')
+          : t('conversation.cv_feedback.tag_staff', 'Retour sur le CV')} />
+        <p data-testid="cv-feedback-deleted" className="italic text-slate-500 dark:text-slate-400">
+          {message.deletion === 'TEAM'
+            ? t('conversation.cv_feedback.deleted_by_team', 'Retour supprimé par l’équipe ITIC')
+            : t('conversation.cv_feedback.deleted_by_author', 'Retour supprimé par le conseiller')}
+        </p>
+      </>
+    );
+  }
+  return <FeedbackBody message={message} audience={audience} />;
+}
+
+function FeedbackTag({ label }: { label: string }) {
+  return (
+    <span data-testid="cv-feedback-tag"
+      className="self-start inline-flex items-center gap-1 max-w-full px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 dark:bg-amber-900/60 text-amber-900 dark:text-amber-100">
+      <FileText className="h-3 w-3 shrink-0" aria-hidden="true" />
+      <span className="truncate">{label}</span>
+    </span>
+  );
+}
+
+function FeedbackBody({ message, audience }: Props) {
   const { t } = useTranslation();
   const section = isCvFormSectionKey(message.cvSection) ? message.cvSection : null;
   const sectionLabel = section ? t(`studentCvBuilder.sections.${section}.title`, CV_FORM_SECTION_LABELS[section]) : null;
@@ -33,11 +63,7 @@ export default function CvFeedbackContent({ message, audience }: Props) {
 
   return (
     <>
-      <span data-testid="cv-feedback-tag"
-        className="self-start inline-flex items-center gap-1 max-w-full px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 dark:bg-amber-900/60 text-amber-900 dark:text-amber-100">
-        <FileText className="h-3 w-3 shrink-0" aria-hidden="true" />
-        <span className="truncate">{sectionLabel ? `${tag} · ${sectionLabel}` : tag}</span>
-      </span>
+      <FeedbackTag label={sectionLabel ? `${tag} · ${sectionLabel}` : tag} />
       <p className="whitespace-pre-wrap">{message.body}</p>
       {audience === 'student' && (section ? (
         <Link to={`${CV_BUILDER_PATH}#${cvSectionAnchor(section)}`} className={LINK_CLASS}>

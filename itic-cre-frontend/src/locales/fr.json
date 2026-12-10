@@ -2603,7 +2603,16 @@
       "tag_staff": "Retour sur le CV",
       "see_section": "Voir la section",
       "see_cv": "Voir mon CV",
-      "team": "Équipe ITIC"
+      "team": "Équipe ITIC",
+      "deleted_by_author": "Retour supprimé par le conseiller",
+      "deleted_by_team": "Retour supprimé par l’équipe ITIC",
+      "delete": "Supprimer",
+      "delete_aria": "Supprimer ce retour sur le CV",
+      "delete_title": "Supprimer ce retour sur le CV ?",
+      "delete_message": "Le message restera dans le fil avec la mention « Retour supprimé par le conseiller » ; son texte sera effacé pour tout le monde.",
+      "delete_message_team": "Le message restera dans le fil avec la mention « Retour supprimé par l’équipe ITIC » ; son texte sera effacé pour tout le monde.",
+      "deleted_toast": "Retour supprimé.",
+      "delete_error": "Le retour n’a pas pu être supprimé, réessayez."
     }
   },
   "drafts": {

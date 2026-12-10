@@ -26,6 +26,11 @@ export function sendToStudent(studentId: string, body: string): Promise<Conversa
     .then((r) => unwrap<ConversationMessage>(r));
 }
 
+/** Supprimer un retour sur le CV (son auteur ou un admin) : le message reste dans le fil, texte effacé. */
+export function deleteCvFeedback(studentId: string, messageId: number): Promise<void> {
+  return apiClient.delete(`/dashboard/conversations/students/${studentId}/messages/${messageId}`).then(() => undefined);
+}
+
 export function markStudentThreadRead(studentId: string, lastMessageId: number): Promise<void> {
   return apiClient.post(`/dashboard/conversations/students/${studentId}/read`, { lastMessageId }).then(() => undefined);
 }

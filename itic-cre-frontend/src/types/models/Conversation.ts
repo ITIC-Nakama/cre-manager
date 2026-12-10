@@ -37,9 +37,15 @@ export interface ConversationMessage {
   kind?: ConversationMessageKind;
   /** Retour sur le CV : section visée (clé de l'assistant de CV) ; null = le CV entier. */
   cvSection?: string | null;
+  /**
+   * Retour sur le CV supprimé (texte effacé, le message reste à sa place) : AUTHOR (« Retour supprimé par le
+   * conseiller ») ou TEAM (« … par l'équipe ITIC ») ; null ou absent : pas supprimé.
+   */
+  deletion?: ConversationMessageDeletion | null;
 }
 
 export type ConversationMessageKind = 'MESSAGE' | 'CV_FEEDBACK';
+export type ConversationMessageDeletion = 'AUTHOR' | 'TEAM';
 
 export interface ConversationThread {
   /** null tant qu'aucun message n'a été écrit. */
@@ -78,6 +84,8 @@ export interface ConversationSummary {
   lastMessageFromStudent: boolean;
   lastMessageAuthorName: string | null;
   unreadCount: number;
+  /** Dernier message : retour sur le CV supprimé (aperçu null) ; null ou absent sinon. */
+  lastMessageDeletion?: ConversationMessageDeletion | null;
 }
 
 export interface ConversationSummaryPage {

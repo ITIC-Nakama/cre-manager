@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useInfiniteListQuery } from './useInfiniteListQuery';
 import {
-  fetchConversationUnreadCounts, fetchConversations, fetchMyThread, fetchMyUnreadCount, fetchStudentThread,
+  deleteCvFeedback, fetchConversationUnreadCounts, fetchConversations, fetchMyThread, fetchMyUnreadCount, fetchStudentThread,
   markMyThreadRead, markStudentThreadRead, sendMyMessage, sendToStudent,
 } from '../api-s/requests/ConversationRequest';
 import type { ConversationSummary, ConversationThread, FetchConversationsParams } from '../types/models/Conversation';
@@ -49,6 +49,18 @@ export function useSendToStudent(studentId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: string) => sendToStudent(studentId, body),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: threadKey(studentId) });
+      void queryClient.invalidateQueries({ queryKey: LIST_KEY });
+    },
+  });
+}
+
+/** Supprimer un retour sur le CV : le fil et la liste (aperçu) sont redemandés. */
+export function useDeleteCvFeedback(studentId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (messageId: number) => deleteCvFeedback(studentId, messageId),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: threadKey(studentId) });
       void queryClient.invalidateQueries({ queryKey: LIST_KEY });
