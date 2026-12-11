@@ -441,7 +441,7 @@ public class CompanySpaceAdminService {
         // Lot 15.4 : durée réglable (12 mois par défaut) ; une entreprise bloquée garde sa fiche (le blocage doit durer).
         int months = settingsService.getOrCreate().getCompanyRetentionMonths();
         Instant companiesBefore = java.time.ZonedDateTime.now(java.time.ZoneId.of("Europe/Paris")).minusMonths(months).toInstant();
-        int companies = companyRepository.deleteInactiveSince(companiesBefore);
+        int companies = accessService.purgeInactiveSince(companiesBefore);
         if (companies > 0) {
             log.info("Espace entreprise : {} fiche(s) entreprise sans visite depuis {} mois supprimée(s)", companies, months);
         }

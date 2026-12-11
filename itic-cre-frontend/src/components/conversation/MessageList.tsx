@@ -74,9 +74,11 @@ export default function MessageList({
     : null;
 
   const authorLabel = (m: ConversationMessage) => {
-    if (m.companyName) {
-      // Lot 15.4 : offre d'une entreprise, relue et transmise par l'équipe.
-      const company = t('conversation.common.company_author', { name: m.companyName, defaultValue: 'Entreprise · {{name}}' });
+    if (m.companyName || m.companyDeleted) {
+      // Lot 15.4 : offre d'une entreprise, relue et transmise par l'équipe ; fiche effacée depuis : « Entreprise supprimée ».
+      const company = m.companyName
+        ? t('conversation.common.company_author', { name: m.companyName, defaultValue: 'Entreprise · {{name}}' })
+        : t('conversation.common.company_deleted', 'Entreprise supprimée');
       const by = [m.authorFirstName, m.authorLastName].filter(Boolean).join(' ');
       return audience === 'staff' && by
         ? t('conversation.staff.company_validated_by', { company, name: by, defaultValue: '{{company}} · validée par {{name}}' })
@@ -110,10 +112,11 @@ export default function MessageList({
             const previous = messages[index - 1];
             const newDay = !previous || !sameDay(new Date(previous.createdAt), date);
             const ours = audience === 'staff' ? !m.fromStudent : m.fromStudent;
-            const showAuthor = !!m.companyName || (!m.mine && (!previous || previous.authorId !== m.authorId
-              || previous.fromStudent !== m.fromStudent || !!previous.companyName || newDay));
+            const fromCompany = !!m.companyName || !!m.companyDeleted;
+            const showAuthor = fromCompany || (!m.mine && (!previous || previous.authorId !== m.authorId
+              || previous.fromStudent !== m.fromStudent || !!previous.companyName || !!previous.companyDeleted || newDay));
             // Lot 15.4 : une couleur par expéditeur (étudiant, équipe ITIC, entreprise) ; ses propres messages restent bleus.
-            const sender = m.companyName ? 'company' : m.fromStudent ? 'student' : 'team';
+            const sender = fromCompany ? 'company' : m.fromStudent ? 'student' : 'team';
             return (
               <li key={m.id} className="flex flex-col">
                 {newDay && (

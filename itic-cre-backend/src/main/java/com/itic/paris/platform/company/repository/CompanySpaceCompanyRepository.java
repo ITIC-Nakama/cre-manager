@@ -18,13 +18,13 @@ public interface CompanySpaceCompanyRepository extends JpaRepository<CompanySpac
     List<CompanySpaceCompany> findAllByOrderByUpdatedAtDesc();
 
     /**
-     * Lot 15.2 : fiches sans visite (ni nouveau formulaire) depuis `before`. Liens, consultations et offres partent avec
-     * elles (clés en cascade) ; les demandes « Ce profil m'intéresse » restent, détachées (purge des demandes à un an).
+     * Lot 15.2 : fiches sans visite (ni nouveau formulaire) depuis `before` (hors entreprises bloquées). Lot 15.4 : la
+     * purge les efface comme une suppression (CompanyAccessService.erase : demandes et offres publiées avec l'adresse du
+     * contact comprises).
      */
-    @Modifying
-    @Query("DELETE FROM CompanySpaceCompany c WHERE coalesce(c.lastVisitAt, c.updatedAt) < :before AND c.updatedAt < :before "
+    @Query("SELECT c.id FROM CompanySpaceCompany c WHERE coalesce(c.lastVisitAt, c.updatedAt) < :before AND c.updatedAt < :before "
             + "AND c.blockedAt IS NULL")
-    int deleteInactiveSince(@Param("before") Instant before);
+    List<UUID> findInactiveIdsSince(@Param("before") Instant before);
 
     /** Lot 15.4 : SIRET d'une entreprise bloquée (le blocage ne se contourne pas en changeant d'adresse e-mail). */
     @Query("SELECT count(c) > 0 FROM CompanySpaceCompany c WHERE c.siret = :siret AND c.blockedAt IS NOT NULL")

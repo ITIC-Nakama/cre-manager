@@ -121,6 +121,7 @@ class CompanySpaceLot154IntegrationTest {
     @Autowired private JWTAuthProvider jwtAuthProvider;
     @Autowired private EntityManager entityManager;
     @Autowired private CompanySpaceAdminService adminService;
+    @Autowired private com.itic.paris.platform.company.repository.CompanySpaceBlockedIdentityRepository blockedIdentityRepository;
 
     @MockitoBean private NotificationEmailService emailService;
     @MockitoBean private JavaMailSender javaMailSender;
@@ -240,6 +241,72 @@ class CompanySpaceLot154IntegrationTest {
                 .equals(l.getDescription()));
         propose(cookie, proposal()).andExpect(status().isForbidden());
         perform(delete("/company-space/companies/" + id), admin).andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("Supprimer une entreprise bloquée ne lève pas le blocage : trace minimale (SIRET, empreinte de l'e-mail, sans nom ni adresse en clair) ; même adresse ou même SIRET sans effet ; levée par l'équipe (audit), puis nouvelle demande possible")
+    void deletingBlockedCompanyKeepsTheBlock() throws Exception {
+        access("rh@kappa-fictive.test", "Kappa Fictive", "Rose Martin");
+        UUID id = companyRepository.findByEmail("rh@kappa-fictive.test").orElseThrow().getId();
+        entityManager.createQuery("UPDATE CompanySpaceCompany c SET c.siret = '98765432100019' WHERE c.id = :id")
+                .setParameter("id", id).executeUpdate();
+        entityManager.clear();
+        block(id, true, advisor).andExpect(status().isOk());
+        perform(delete("/company-space/companies/" + id), admin).andExpect(status().isNoContent());
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(companyRepository.findById(id)).isEmpty();
+        assertThat(blockedIdentityRepository.findAll()).singleElement().satisfies(b -> {
+            assertThat(b.getSiret()).isEqualTo("98765432100019");
+            assertThat(b.getEmailSha256()).hasSize(64).doesNotContain("kappa");
+            assertThat(b.getBlockedAt()).isNotNull();
+        });
+        assertThat(auditLogRepository.findAll()).anyMatch(l ->
+                "Espace entreprise : fiche entreprise supprimée, Kappa Fictive (blocage conservé)".equals(l.getDescription()));
+        clearInvocations(emailService);
+
+        // Même adresse (casse différente) : réponse habituelle, rien de créé ni d'envoyé.
+        publicCall(post("/public/entreprise/acces").contentType(MediaType.APPLICATION_JSON)
+                .content(JSON.writeValueAsString(profilesForm("RH@Kappa-Fictive.test", "Kappa Fictive", "Rose Martin"))))
+                .andExpect(status().isAccepted());
+        // Même SIRET, autre adresse : pareil.
+        Map<String, Object> other = profilesForm("contact@kappa2-fictive.test", "Kappa Deux", "Rose Martin");
+        other.put("siret", "98765432100019");
+        publicCall(post("/public/entreprise/acces").contentType(MediaType.APPLICATION_JSON)
+                .content(JSON.writeValueAsString(other))).andExpect(status().isAccepted());
+        entityManager.flush();
+        assertThat(companyRepository.findByEmail("rh@kappa-fictive.test")).isEmpty();
+        assertThat(companyRepository.findByEmail("contact@kappa2-fictive.test")).isEmpty();
+        verify(emailService, never()).sendCompanySpaceAccessLink(anyString(), any(), any(), any(), any(), any());
+
+        // Liste (équipe) : SIRET et dates seulement ; étudiant 403.
+        UUID trace = blockedIdentityRepository.findAll().get(0).getId();
+        perform(get("/company-space/blocked-companies"), zephyrine).andExpect(status().isForbidden());
+        perform(get("/company-space/blocked-companies"), advisor).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].siret").value("98765432100019"))
+                .andExpect(jsonPath("$.data[0].emailSha256").doesNotExist());
+        // Levée : la trace part (audit), l'entreprise peut redemander un accès.
+        perform(delete("/company-space/blocked-companies/" + trace), zephyrine).andExpect(status().isForbidden());
+        perform(delete("/company-space/blocked-companies/" + trace), advisor).andExpect(status().isNoContent());
+        perform(delete("/company-space/blocked-companies/" + trace), advisor).andExpect(status().isNotFound());
+        entityManager.flush();
+        assertThat(blockedIdentityRepository.findAll()).isEmpty();
+        assertThat(auditLogRepository.findAll()).anyMatch(l ->
+                "Espace entreprise : blocage levé pour une entreprise supprimée, SIRET 98765432100019".equals(l.getDescription()));
+        submitAndCaptureToken(profilesForm("rh@kappa-fictive.test", "Kappa Fictive", "Rose Martin"));
+    }
+
+    @Test
+    @DisplayName("Supprimer une entreprise non bloquée ne laisse aucune trace : elle peut redemander un accès")
+    void deletingUnblockedCompanyLeavesNoTrace() throws Exception {
+        access("rh@lambda-fictive.test", "Lambda Fictive", "Paul Simon");
+        UUID id = companyRepository.findByEmail("rh@lambda-fictive.test").orElseThrow().getId();
+        perform(delete("/company-space/companies/" + id), admin).andExpect(status().isNoContent());
+        entityManager.flush();
+        assertThat(blockedIdentityRepository.findAll()).isEmpty();
+        assertThat(auditLogRepository.findAll()).anyMatch(l ->
+                "Espace entreprise : fiche entreprise supprimée, Lambda Fictive".equals(l.getDescription()));
+        submitAndCaptureToken(profilesForm("rh@lambda-fictive.test", "Lambda Fictive", "Paul Simon"));
     }
 
     // ─── Demandes d'accès « après validation par ITIC » ───────────────────────────────
@@ -430,6 +497,48 @@ class CompanySpaceLot154IntegrationTest {
                 && l.getDescription().equals("Espace entreprise : critère de contrat des candidats visibles ALL → NONE"));
     }
 
+    @Test
+    @DisplayName("Stage reconnu par le code STAGE (V72), pas par le libellé : renommé, il reste un stage ; un nouveau type « Stage » sans code n'en est pas un ; code ni modifiable ni supprimable (409)")
+    void stageRecognizedByCode() throws Exception {
+        UUID stageId = contractTypeRepository.findByLabel("Stage").orElseThrow().getId();
+        assertThat(contractTypeRepository.findById(stageId).orElseThrow().getCode()).isEqualTo("STAGE");
+
+        // Renommé depuis l'interface admin (le corps tente aussi de changer le code : ignoré).
+        perform(put("/jobboard/contract-types/" + stageId).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"label\":\"Stage conventionné\",\"description\":\"Convention\",\"active\":true,\"code\":\"CDI\"}"),
+                admin).andExpect(status().isOk());
+        entityManager.flush();
+        assertThat(entityManager.createNativeQuery("SELECT code FROM contract_types WHERE id = ?1")
+                .setParameter(1, stageId).getSingleResult()).isEqualTo("STAGE");
+
+        // Un nouveau type qui reprend le libellé « Stage » n'a pas de code : ce n'est pas un stage.
+        perform(post("/jobboard/contract-types").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"label\":\"Stage\",\"description\":\"Homonyme\",\"code\":\"STAGE\"}"), admin)
+                .andExpect(status().is2xxSuccessful());
+        entityManager.flush();
+        assertThat(contractTypeRepository.findByLabel("Stage").orElseThrow().getCode()).isNull();
+
+        Student stagiaire = student("stagiaire.code154@itic.fr", "Stagiairecode", bachelorRh);
+        Student homonyme = student("homonyme.code154@itic.fr", "Homonyme", bachelorRh);
+        Student cdi = student("cdi.code154@itic.fr", "Cdicode", bachelorRh);
+        contract(stagiaire, "Stage conventionné");
+        contract(homonyme, "Stage");
+        contract(cdi, "CDI");
+        entityManager.flush();
+        // Défaut « tout sauf stage » : le vrai stage (code) ne masque pas ; l'homonyme sans code et le CDI masquent.
+        assertThat(names()).contains("Zéphyrine", "Stagiairecode").doesNotContain("Homonyme", "Cdicode");
+
+        // Un type qui a un code ne se supprime pas ; un type sans code, si.
+        perform(delete("/jobboard/contract-types/" + stageId), admin).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.messageKey").value("contract-type-has-code"));
+        assertThat(contractTypeRepository.findById(stageId)).isPresent();
+        perform(post("/jobboard/contract-types").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"label\":\"Type jetable\",\"description\":\"Test\"}"), admin).andExpect(status().is2xxSuccessful());
+        entityManager.flush();
+        UUID sansCode = contractTypeRepository.findByLabel("Type jetable").orElseThrow().getId();
+        perform(delete("/jobboard/contract-types/" + sansCode), admin).andExpect(status().is2xxSuccessful());
+    }
+
     // ─── Réglages et conservation ─────────────────────────────────────────────────────
 
     @Test
@@ -511,6 +620,107 @@ class CompanySpaceLot154IntegrationTest {
         perform(post("/dashboard/conversations/students/" + zephyrine.getId() + "/messages").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"body\":\"Bonjour, pensez à relancer.\"}"), advisor).andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.companyName").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("Messagerie : après l'effacement de la fiche, le message de l'entreprise porte « Entreprise supprimée » (sans nom), côté étudiant comme côté équipe")
+    void deletedCompanyMessageIsLabelled() throws Exception {
+        Cookie cookie = access("rh@chi-fictive.test", "Chi Fictive", "Jeanne Roux");
+        propose(cookie, proposal()).andExpect(status().isAccepted());
+        UUID offer = offerRepository.findAll().get(0).getId();
+        Map<String, Object> form = new LinkedHashMap<>();
+        form.put("title", "Alternant(e) RH H/F");
+        form.put("contractTypeId", contractTypeRepository.findByLabel("Alternance").orElseThrow().getId());
+        form.put("applyEmail", "candidatures@chi-fictive.test");
+        perform(post("/company-space/offers/" + offer + "/approve").contentType(MediaType.APPLICATION_JSON)
+                .content(JSON.writeValueAsString(form)), advisor).andExpect(status().isOk());
+        perform(get("/conversation/me"), zephyrine).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.messages[0].companyDeleted").value(false));
+        UUID id = companyRepository.findByEmail("rh@chi-fictive.test").orElseThrow().getId();
+        perform(delete("/company-space/companies/" + id), admin).andExpect(status().isNoContent());
+        entityManager.flush();
+        entityManager.clear();
+
+        perform(get("/conversation/me"), zephyrine).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.messages[0].companyName").doesNotExist())
+                .andExpect(jsonPath("$.data.messages[0].companyDeleted").value(true));
+        perform(get("/dashboard/conversations/students/" + zephyrine.getId()), advisor).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.messages[0].companyDeleted").value(true));
+        // Un message ordinaire de l'équipe n'est jamais marqué.
+        perform(post("/dashboard/conversations/students/" + zephyrine.getId() + "/messages").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"body\":\"Bonjour, pensez à relancer.\"}"), advisor).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.companyDeleted").value(false));
+    }
+
+    @Test
+    @DisplayName("Fiche supprimée : le nom, l'adresse et le téléphone du contact ne s'affichent plus nulle part (fil étudiant et équipe, export RGPD, demandes, offres d'emploi, journal d'audit) ; offre publiée avec l'adresse du contact retirée, offre avec une autre adresse gardée")
+    void deletedCompanyLeavesNoContactData() throws Exception {
+        String email = "noe.contact@omega-fictive.test";
+        String contact = "Noé Contactfictif";
+        String phone = "0612345678";
+        Map<String, Object> accessForm = profilesForm(email, "Omega Fictive", contact);
+        accessForm.put("phone", phone);
+        String raw = submitAndCaptureToken(accessForm);
+        publicCall(post("/public/entreprise/acces/ouvrir").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"token\":\"" + raw + "\"}")).andExpect(status().isOk());
+        Cookie cookie = new Cookie(CompanyAccessCookie.NAME, raw);
+        UUID id = companyRepository.findByEmail(email).orElseThrow().getId();
+        assertThat(companyRepository.findById(id).orElseThrow().getPhone()).isEqualTo(phone);
+
+        // Deux offres publiées : l'une avec l'adresse du contact (proposée par défaut), l'autre avec une adresse générique.
+        propose(cookie, proposal()).andExpect(status().isAccepted());
+        propose(cookie, proposal()).andExpect(status().isAccepted());
+        List<UUID> offers = offerRepository.findAll().stream().map(o -> o.getId()).toList();
+        approveWith(offers.get(0), email);
+        approveWith(offers.get(1), "jobs@omega-fictive.test");
+        UUID jobWithContact = offerRepository.findById(offers.get(0)).orElseThrow().getJobOffer().getId();
+        UUID jobOther = offerRepository.findById(offers.get(1)).orElseThrow().getJobOffer().getId();
+        // Une demande « Ce profil m'intéresse » rattachée (lien d'accès), une autre envoyée sans lien avec la même adresse.
+        String request = "{\"slug\":\"bach-rh\",\"candidateId\":\"" + zephyrine.getId() + "\",\"company\":\"Omega Fictive\","
+                + "\"contactName\":\"" + contact + "\",\"email\":\"%s\",\"phone\":\"" + phone + "\",\"message\":\"Bonjour\"}";
+        publicCall(post("/public/entreprise/demandes").cookie(cookie).contentType(MediaType.APPLICATION_JSON)
+                .content(request.formatted(email))).andExpect(status().isAccepted());
+        publicCall(post("/public/entreprise/demandes").contentType(MediaType.APPLICATION_JSON)
+                .content(request.formatted(email.toUpperCase(java.util.Locale.ROOT)))).andExpect(status().isAccepted());
+        perform(post("/company-space/companies/" + id + "/revoke"), advisor).andExpect(status().isOk());
+        entityManager.flush();
+        assertThat(json(get("/company-space/requests"), admin)).contains(contact);
+
+        perform(delete("/company-space/companies/" + id), admin).andExpect(status().isNoContent());
+        entityManager.flush();
+        entityManager.clear();
+
+        List<String> shown = List.of(
+                json(get("/conversation/me"), zephyrine),
+                json(get("/dashboard/conversations/students/" + zephyrine.getId()), advisor),
+                json(get("/gdpr/export"), zephyrine),
+                json(get("/company-space/requests"), admin),
+                json(get("/company-space/companies"), admin));
+        for (String body : shown) {
+            assertThat(body.toLowerCase(java.util.Locale.ROOT)).doesNotContain("noé contactfictif", "contactfictif", email, phone);
+        }
+        assertThat(json(get("/conversation/me"), zephyrine)).contains("\"companyDeleted\":true");
+        assertThat(requestRepository.findAll()).noneMatch(r -> email.equalsIgnoreCase(r.getEmail()));
+        assertThat(jobOfferRepository.findById(jobWithContact).orElseThrow()).satisfies(j -> {
+            assertThat(j.getActive()).isFalse();
+            assertThat(j.getEmailCandidature()).isNull();
+        });
+        assertThat(jobOfferRepository.findById(jobOther).orElseThrow()).satisfies(j -> {
+            assertThat(j.getActive()).isTrue();
+            assertThat(j.getEmailCandidature()).isEqualTo("jobs@omega-fictive.test");
+        });
+        assertThat(auditLogRepository.findAll()).noneMatch(l -> l.getDescription() != null
+                && (l.getDescription().toLowerCase(java.util.Locale.ROOT).contains(email)
+                || l.getDescription().contains("Contactfictif") || l.getDescription().contains(phone)));
+    }
+
+    private void approveWith(UUID offer, String applyEmail) throws Exception {
+        Map<String, Object> form = new LinkedHashMap<>();
+        form.put("title", "Alternant(e) RH H/F");
+        form.put("contractTypeId", contractTypeRepository.findByLabel("Alternance").orElseThrow().getId());
+        form.put("applyEmail", applyEmail);
+        perform(post("/company-space/offers/" + offer + "/approve").contentType(MediaType.APPLICATION_JSON)
+                .content(JSON.writeValueAsString(form)), advisor).andExpect(status().isOk());
     }
 
     // ─── Outils ──────────────────────────────────────────────────────────────────────

@@ -8,6 +8,7 @@ import com.itic.paris.platform.auth.model.Student;
 import com.itic.paris.platform.auth.model.User;
 import com.itic.paris.platform.auth.repository.UserRepository;
 import com.itic.paris.platform.company.model.CompanySpaceAccessToken;
+import com.itic.paris.platform.company.model.CompanySpaceBlockedIdentity;
 import com.itic.paris.platform.company.model.CompanySpaceCompany;
 import com.itic.paris.platform.company.model.CompanySpaceOffer;
 import com.itic.paris.platform.company.model.CompanySpaceProfileView;
@@ -129,6 +130,10 @@ public class CompanyAccessService {
     public record AdminView(Instant viewedAt, String kind, UUID studentId, String studentName, String promotion) {
     }
 
+    /** Lot 15.4 (corrections) : entreprise bloquée puis supprimée (rien d'autre que le SIRET n'est montré). */
+    public record BlockedDeleted(UUID id, String siret, Instant blockedAt, Instant deletedAt) {
+    }
+
     private final CompanySpaceSettingsService settingsService;
     private final CompanySpaceCompanyRepository companyRepository;
     private final CompanySpaceAccessTokenRepository tokenRepository;
@@ -141,6 +146,7 @@ public class CompanyAccessService {
     private final UserRepository userRepository;
     private final CompanyOfferValidators offerValidators;
     private final CompanySpaceRequestRepository requestRepository;
+    private final com.itic.paris.platform.company.repository.CompanySpaceBlockedIdentityRepository blockedIdentityRepository;
 
     @Value("${app.frontend.url}")
     private String frontendUrl;
@@ -214,9 +220,12 @@ public class CompanyAccessService {
 
         Optional<CompanySpaceCompany> known = companyRepository.findByEmail(email);
         if ((known.isPresent() && known.get().isBlocked())
-                || (details.siret() != null && companyRepository.existsBlockedSiret(details.siret()))) {
-            // Lot 15.4 : entreprise bloquée par l'équipe (même adresse, ou même SIRET avec une autre adresse). Même
-            // réponse que d'habitude, mais rien n'est créé ni envoyé.
+                || (details.siret() != null && companyRepository.existsBlockedSiret(details.siret()))
+                || blockedIdentityRepository.existsByEmailSha256(hash(email))
+                || (details.siret() != null && blockedIdentityRepository.existsBySiret(details.siret()))) {
+            // Lot 15.4 : entreprise bloquée par l'équipe (même adresse, ou même SIRET avec une autre adresse), y compris
+            // une entreprise bloquée dont la fiche a été supprimée depuis. Même réponse que d'habitude, mais rien n'est
+            // créé ni envoyé.
             return;
         }
         boolean needsApproval = settings.isAccessApprovalRequired()
@@ -467,8 +476,7 @@ public class CompanyAccessService {
             t.setRevokedBy(actor);
         }
         auditLogService.log(AuditAction.OTHER, actor, AUDIT_TARGET, companyId,
-                "Espace entreprise : accès aux profils retiré à " + c.getCompanyName() + " (" + c.getEmail() + ", "
-                        + usable.size() + " lien(s))");
+                "Espace entreprise : accès aux profils retiré à " + c.getCompanyName() + " (" + usable.size() + " lien(s))");
         return usable.size();
     }
 
@@ -601,15 +609,67 @@ public class CompanyAccessService {
                         null, null));
     }
 
-    /** Suppression à la demande (admin) : fiche, liens, consultations et offres non publiées. Journal d'audit. */
+    /**
+     * Suppression à la demande (admin) : fiche, liens, consultations et offres non publiées. Journal d'audit. Une
+     * entreprise bloquée le reste (décision du 10/12) : son SIRET et l'empreinte de son adresse sont gardés.
+     */
     @Transactional
     public void delete(UUID companyId) {
         CompanySpaceCompany c = company(companyId);
+        boolean keepBlock = c.isBlocked();
+        if (keepBlock) {
+            CompanySpaceBlockedIdentity trace = new CompanySpaceBlockedIdentity();
+            trace.setSiret(c.getSiret());
+            trace.setEmailSha256(hash(c.getEmail().trim().toLowerCase(Locale.ROOT)));
+            trace.setBlockedAt(c.getBlockedAt());
+            trace.setDeletedAt(Instant.now());
+            blockedIdentityRepository.save(trace);
+        }
         auditLogService.log(AuditAction.OTHER, currentActor(), AUDIT_TARGET, companyId,
-                "Espace entreprise : fiche entreprise supprimée, " + c.getCompanyName());
-        // Effacement à la demande de l'entreprise : ses demandes « Ce profil m'intéresse » (coordonnées) partent aussi.
-        requestRepository.deleteByCompanyId(companyId);
-        companyRepository.deleteOne(companyId);
+                "Espace entreprise : fiche entreprise supprimée, " + c.getCompanyName() + (keepBlock ? " (blocage conservé)" : ""));
+        erase(c);
+    }
+
+    /**
+     * Purge de nuit (lot 15.2, durée réglable lot 15.4) : fiches sans visite depuis `before`, hors entreprises bloquées,
+     * effacées comme une suppression. Renvoie le nombre de fiches effacées.
+     */
+    @Transactional
+    public int purgeInactiveSince(Instant before) {
+        List<UUID> ids = companyRepository.findInactiveIdsSince(before);
+        ids.forEach(id -> companyRepository.findById(id).ifPresent(this::erase));
+        return ids.size();
+    }
+
+    /**
+     * Effacement d'une fiche (suppression ou purge) : plus aucune coordonnée de son contact (nom, adresse, téléphone)
+     * ne reste affichée (vérification du 10/12). Partent avec elle : ses liens, consultations et offres non publiées
+     * (clés en cascade) ; ses demandes « Ce profil m'intéresse », rattachées ou envoyées sans lien avec la même adresse ;
+     * ses offres publiées dont l'adresse de candidature est celle du contact sont retirées et perdent cette adresse.
+     * Les messages déjà envoyés aux étudiants restent (« Entreprise supprimée ») ; leur texte n'est pas réécrit.
+     */
+    private void erase(CompanySpaceCompany c) {
+        requestRepository.deleteByCompanyId(c.getId());
+        requestRepository.deleteUnlinkedByEmail(c.getEmail());
+        offerRepository.retirePublishedWithContactEmail(c.getId(), c.getEmail());
+        companyRepository.deleteOne(c.getId());
+    }
+
+    /** Lot 15.4 (corrections) : entreprises bloquées puis supprimées, la plus récente d'abord. */
+    @Transactional(readOnly = true)
+    public List<BlockedDeleted> blockedDeleted() {
+        return blockedIdentityRepository.findAllByOrderByDeletedAtDesc().stream()
+                .map(b -> new BlockedDeleted(b.getId(), b.getSiret(), b.getBlockedAt(), b.getDeletedAt())).toList();
+    }
+
+    /** Lever le blocage d'une entreprise supprimée : sa trace est effacée, elle peut redemander un accès. Audit. */
+    @Transactional
+    public void liftBlockedDeleted(UUID id) {
+        CompanySpaceBlockedIdentity b = blockedIdentityRepository.findById(id)
+                .orElseThrow(CompanySpaceSettingsService::notFound);
+        blockedIdentityRepository.delete(b);
+        auditLogService.log(AuditAction.OTHER, currentActor(), AUDIT_TARGET, id,
+                "Espace entreprise : blocage levé pour une entreprise supprimée" + (b.getSiret() != null ? ", SIRET " + b.getSiret() : ""));
     }
 
     private CompanySpaceAccessToken awaiting(UUID tokenId) {

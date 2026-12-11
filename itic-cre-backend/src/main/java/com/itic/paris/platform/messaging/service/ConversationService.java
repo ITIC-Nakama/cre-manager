@@ -184,6 +184,7 @@ public class ConversationService {
         }
         ConversationMessage message = post(student, validator, false, body);
         message.setCompany(company);
+        message.setFromCompany(true);
         messageRepository.save(message);
         Conversation c = message.getConversation();
         if (orZero(c.getStudentNotifiedMessageId()) < message.getId()
@@ -359,7 +360,8 @@ public class ConversationService {
                 known ? author.getLastName() : null,
                 known ? UserMapper.roleOf(author).name() : null,
                 formerStaff,
-                m.getCompany() != null ? m.getCompany().getCompanyName() : null);
+                m.getCompany() != null ? m.getCompany().getCompanyName() : null,
+                m.isFromCompany() && m.getCompany() == null);
     }
 
     private ConversationSummaryDto summary(Conversation c, UUID me, ConversationMessage last, long unread) {
