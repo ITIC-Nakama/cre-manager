@@ -130,3 +130,67 @@ describe('Onglet « Conversations » (conseiller)', () => {
     expect(screen.queryByPlaceholderText('Écrire à Inès…')).toBeNull();
   });
 });
+
+describe('Onglet « Conversations » : supprimer un retour sur le CV', () => {
+  const feedback = (id: number, mine: boolean, body: string): ConversationMessage => ({
+    ...message(id, false, body), mine, authorId: mine ? 'a1' : 'a2', authorFirstName: mine ? 'Romain' : 'Claire',
+    authorLastName: mine ? 'Référent' : 'Collègue', kind: 'CV_FEEDBACK', cvSection: null,
+  });
+
+  beforeEach(() => {
+    api.delete.mockReset();
+    api.delete.mockResolvedValue({ data: null });
+  });
+
+  it('conseiller : « Supprimer » sur son propre retour seulement ; confirmé, la suppression part et le fil est redemandé', async () => {
+    serve(thread({ unreadCount: 0, lastReadMessageId: 7, messages: [feedback(7, true, 'Mon retour'), feedback(8, false, 'Retour de Claire')] }));
+    await renderAt('/supervisor/conversations/s1');
+
+    const list = await screen.findByTestId('message-list');
+    const buttons = within(list).getAllByRole('button', { name: 'Supprimer ce retour sur le CV' });
+    expect(buttons).toHaveLength(1);
+    fireEvent.click(buttons[0]);
+    expect(await screen.findByText(/Retour supprimé par le conseiller/)).toBeTruthy();
+    const threadCalls = () => api.get.mock.calls.filter(([u]) => String(u).startsWith('/dashboard/conversations/students/')).length;
+    const before = threadCalls();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Supprimer' })); });
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
+
+    expect(api.delete).toHaveBeenCalledWith('/dashboard/conversations/students/s1/messages/7');
+    expect(api.delete).toHaveBeenCalledTimes(1);
+    expect(threadCalls()).toBeGreaterThan(before);
+  });
+
+  it('admin : « Supprimer » aussi sur le retour d’un collègue, avec la mention « équipe ITIC »', async () => {
+    useUserStore.setState({ user: { id: 'admin1', role: Role.ADMIN } as never });
+    serve(thread({ unreadCount: 0, lastReadMessageId: 8, messages: [feedback(8, false, 'Retour de Claire')] }));
+    await renderAt('/supervisor/conversations/s1');
+
+    const list = await screen.findByTestId('message-list');
+    fireEvent.click(within(list).getByRole('button', { name: 'Supprimer ce retour sur le CV' }));
+    expect(await screen.findByText(/Retour supprimé par l’équipe ITIC/)).toBeTruthy();
+  });
+
+  it('liste : un retour supprimé en dernier message s’affiche « Retour supprimé par l’équipe ITIC »', async () => {
+    serve(thread(), [{ ...ines, lastMessagePreview: null, lastMessageFromStudent: false, lastMessageAuthorName: 'Alice Admin',
+      lastMessageDeletion: 'TEAM' }]);
+    await renderAt('/supervisor/conversations');
+
+    expect(await screen.findByText('Retour supprimé par l’équipe ITIC')).toBeTruthy();
+    expect(screen.queryByTestId('cv-feedback-badge')).toBeNull();
+  });
+
+  it('liste : un retour sur le CV en dernier message porte le badge « Retour CV » (sans date), un message ordinaire non', async () => {
+    serve(thread(), [
+      { ...ines, lastMessagePreview: 'Ton accroche est trop longue.', lastMessageFromStudent: false,
+        lastMessageAuthorName: 'Claire Conseil', lastMessageCvFeedback: true },
+      { ...ines, conversationId: 'conv-2', studentId: 'stu-2', studentFirstName: 'Paul', lastMessagePreview: 'Bonjour',
+        lastMessageFromStudent: true, lastMessageCvFeedback: false }]);
+    await renderAt('/supervisor/conversations');
+
+    const badge = await screen.findByTestId('cv-feedback-badge');
+    expect(badge.textContent).toBe('Retour CV');
+    expect(badge.closest('p')?.textContent).toContain('Claire Conseil : Ton accroche est trop longue.');
+    expect(screen.getAllByTestId('cv-feedback-badge')).toHaveLength(1);
+  });
+});

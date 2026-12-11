@@ -31,6 +31,19 @@ export const CV_LANGUAGE_LEVELS: CvLanguageLevel[] = ['A1', 'A2', 'B1', 'B2', 'C
 export const CV_SECTIONS: CvSectionKey[] = [
     'experiences', 'formations', 'projets', 'competences', 'langues', 'certifications', 'centresInteret',
 ];
+/** Sections du formulaire, dans l'ordre par défaut : l'en-tête puis les sections ordonnables. */
+export const CV_FORM_SECTIONS: CvFormSectionKey[] = ['identite', 'accroche', ...CV_SECTIONS];
+/** Titre de chaque section (avant traduction, clé studentCvBuilder.sections.<clé>.title). */
+export const CV_FORM_SECTION_LABELS: Record<CvFormSectionKey, string> = {
+    identite: 'Identité et contact', accroche: 'Accroche', experiences: 'Expériences', formations: 'Formation',
+    projets: 'Projets', competences: 'Compétences', langues: 'Langues', certifications: 'Certifications',
+    centresInteret: 'Centres d’intérêt',
+};
+export function isCvFormSectionKey(value: unknown): value is CvFormSectionKey {
+    return typeof value === 'string' && (CV_FORM_SECTIONS as string[]).includes(value);
+}
+/** Ancre d'une section dans l'assistant (cv-section-<clé>) : un lien …/assistant#cv-section-<clé> l'ouvre. */
+export const cvSectionAnchor = (key: CvFormSectionKey) => `cv-section-${key}`;
 
 /** Limites de validation serveur (CvDraftValidator) reprises dans le formulaire. */
 export const CV_LIMITS = {

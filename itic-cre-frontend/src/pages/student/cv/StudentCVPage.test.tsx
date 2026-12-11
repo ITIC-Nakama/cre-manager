@@ -115,7 +115,6 @@ describe('Mon CV', () => {
   it('étudiant sans CV ni brouillon : la page s’affiche et chaque endpoint n’est appelé qu’une fois', async () => {
     serve({
       'GET /cv/me': notFound,
-      'GET /cv/me/comments': notFound,
       'GET /cv/builder/me': draft(false),
       'GET /cv/builder/me/score': score,
     });
@@ -129,7 +128,7 @@ describe('Mon CV', () => {
     const counts = getCounts();
     expect(counts['/cv/me']).toBe(1);
     expect(counts['/cv/builder/me']).toBe(1);
-    expect(counts['/cv/me/comments'] ?? 0).toBe(0); // pas de CV : pas de commentaires à demander
+    expect(counts['/cv/me/comments'] ?? 0).toBe(0); // les retours sont dans la messagerie : plus de liste à demander
     Object.entries(counts).forEach(([url, n]) => expect(n, url).toBeLessThanOrEqual(1));
 
     // « Déposer un fichier » reste utilisable, sans nouvel appel à /cv/me.
@@ -139,7 +138,7 @@ describe('Mon CV', () => {
     expect(getCounts()['/cv/me']).toBe(1);
   });
 
-  it('API à jour : sans CV, GET /cv/me répond 204 (corps vide) et les commentaires [] — même résultat', async () => {
+  it('API à jour : sans CV, GET /cv/me répond 204 (corps vide) — même résultat', async () => {
     serve({
       'GET /cv/builder/me': draft(false, draftData({
         experiences: [{
@@ -148,7 +147,6 @@ describe('Mon CV', () => {
         }],
       })),
       'GET /cv/builder/me/score': score,
-      'GET /cv/me/comments': [],
     });
     const base = api.get.getMockImplementation()!;
     api.get.mockImplementation((url: string) => (url === '/cv/me' ? Promise.resolve({ data: '' }) : base(url)));
@@ -166,7 +164,6 @@ describe('Mon CV', () => {
   it('a déjà déposé un fichier : « Mon CV » ouvre quand même l’onglet modèle, le dépôt est à un clic', async () => {
     serve({
       'GET /cv/me': cv('UPLOAD'),
-      'GET /cv/me/comments': [],
       'GET /cv/builder/me': draft(false),
       'GET /cv/builder/me/score': score,
     });
@@ -184,7 +181,6 @@ describe('Mon CV', () => {
   it('lien direct /student/cv/depot : l’onglet dépôt et la fiche du CV déposé, un appel par endpoint', async () => {
     serve({
       'GET /cv/me': cv('UPLOAD'),
-      'GET /cv/me/comments': [],
     });
     renderAt('/student/cv/depot');
 
@@ -193,14 +189,13 @@ describe('Mon CV', () => {
     await settle();
     const counts = getCounts();
     expect(counts['/cv/me']).toBe(1);
-    expect(counts['/cv/me/comments']).toBe(1);
+    expect(counts['/cv/me/comments'] ?? 0).toBe(0);
     Object.entries(counts).forEach(([url, n]) => expect(n, url).toBeLessThanOrEqual(1));
   });
 
   it('CV de l’assistant sans brouillon enregistré : l’assistant s’ouvre, un appel par endpoint', async () => {
     serve({
       'GET /cv/me': cv('BUILDER'),
-      'GET /cv/me/comments': [],
       'GET /cv/builder/me': draft(false),
       'GET /cv/builder/me/score': score,
     });
@@ -214,7 +209,6 @@ describe('Mon CV', () => {
   it('étudiant sous contrat (expérience proposée, CV à corriger) : la page s’affiche, un appel par endpoint', async () => {
     serve({
       'GET /cv/me': cv('BUILDER', { nom: 'À corriger', code: 'A_CORRIGER', ordre: 3 } as never),
-      'GET /cv/me/comments': [{ id: 'c1', contenu: 'Ajoute tes réalisations en alternance.', createdAt: '2026-11-12T10:00:00Z' }],
       'GET /cv/builder/me': draft(true, draftData({
         experiences: [{
           id: 'e1', poste: 'Chargée RH en alternance', entreprise: 'Entreprise Démo', ville: 'Paris', typeContrat: 'Alternance',
@@ -225,9 +219,65 @@ describe('Mon CV', () => {
     });
     renderAt('/student/cv');
 
-    expect(await screen.findByText('Ajoute tes réalisations en alternance.', {}, { timeout: 5000 })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: '1. Choisis un modèle' }, { timeout: 5000 })).toBeTruthy();
     await settle();
-    expect(screen.getByRole('heading', { name: '1. Choisis un modèle' })).toBeTruthy();
     Object.entries(getCounts()).forEach(([url, n]) => expect(n, url).toBeLessThanOrEqual(1));
+  });
+});
+
+describe('Mon CV : les retours du conseiller sont dans la messagerie', () => {
+  it('onglet modèle : seulement le rappel, avec un lien vers la messagerie ; aucune liste de retours demandée', async () => {
+    serve({
+      'GET /cv/me': cv('BUILDER', { nom: 'À corriger', code: 'A_CORRIGER', ordre: 3 } as never),
+      'GET /cv/builder/me': draft(true),
+      'GET /cv/builder/me/score': score,
+    });
+    renderAt('/student/cv');
+
+    const reminder = await screen.findByTestId('cv-feedback-reminder', {}, { timeout: 5000 });
+    expect(reminder.textContent).toContain('Les retours de ton conseiller sont dans ta messagerie');
+    expect(screen.getByRole('link', { name: /Ouvrir ma messagerie/ }).getAttribute('href')).toBe('/student/messages');
+    expect(await screen.findByRole('heading', { name: '2. Complète ton CV' }, { timeout: 5000 })).toBeTruthy();
+    await settle(500);
+    expect(screen.queryByText('Retours du conseiller')).toBeNull();
+    expect(getCounts()['/cv/me/comments'] ?? 0).toBe(0);
+  });
+
+  it('onglet dépôt (CV en PDF) : la fiche du CV et le rappel, sans colonne de retours', async () => {
+    serve({ 'GET /cv/me': cv('UPLOAD') });
+    renderAt('/student/cv/depot');
+
+    expect(await screen.findByText('Remplacer mon CV', {}, { timeout: 5000 })).toBeTruthy();
+    expect(screen.getByTestId('cv-feedback-reminder')).toBeTruthy();
+    expect(screen.getAllByTestId('cv-feedback-reminder')).toHaveLength(1);
+    expect(getCounts()['/cv/me/comments'] ?? 0).toBe(0);
+  });
+
+  it('lien « Voir la section » d’un retour (…/assistant#cv-section-langues) : la section Langues est ouverte', async () => {
+    serve({
+      'GET /cv/me': cv('BUILDER'),
+      'GET /cv/builder/me': draft(true),
+      'GET /cv/builder/me/score': score,
+    });
+    renderAt('/student/cv/assistant#cv-section-langues');
+
+    await screen.findByRole('heading', { name: '2. Complète ton CV' }, { timeout: 5000 });
+    const section = await screen.findByText((_, el) => el?.id === 'cv-section-langues', {}, { timeout: 5000 });
+    expect(section.querySelector('[aria-expanded]')?.getAttribute('aria-expanded')).toBe('true');
+    const other = document.getElementById('cv-section-projets');
+    expect(other?.querySelector('[aria-expanded]')?.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('ancre mal formée (…#cv-section-%E0) : la page s’affiche quand même, seule la première section est ouverte', async () => {
+    serve({
+      'GET /cv/me': cv('BUILDER'),
+      'GET /cv/builder/me': draft(true),
+      'GET /cv/builder/me/score': score,
+    });
+    renderAt('/student/cv/assistant#cv-section-%E0');
+
+    await screen.findByRole('heading', { name: '2. Complète ton CV' }, { timeout: 5000 });
+    const langues = await screen.findByText((_, el) => el?.id === 'cv-section-langues', {}, { timeout: 5000 });
+    expect(langues.querySelector('[aria-expanded]')?.getAttribute('aria-expanded')).toBe('false');
   });
 });

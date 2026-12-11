@@ -4,7 +4,7 @@
  * formation ne se charge pas), offre déjà publiée réenregistrable sans formation, pas de nouvel essai sur un 4xx.
  */
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import DeleteAccountDialog from './DeleteAccountDialog';
@@ -89,11 +89,11 @@ describe('Offres de l’étudiant au lendemain du déploiement', () => {
             return Promise.resolve({ data: { data: url.includes('recommendations') ? { hasFormation: true, offers: [] } : [] } });
         });
         wrap(<StudentOffresPage />);
-        await flush();
-        await flush();
+        // Attente explicite plutôt qu'un nombre fixe de tours : sous charge (suite complète en
+        // parallèle), deux pauses de 40 ms ne suffisent pas toujours à enchaîner les requêtes.
+        await waitFor(() => expect(screen.getAllByText('Chargé de recrutement').length).toBeGreaterThan(0));
         expect(screen.getByRole('button', { name: 'Toutes les offres' }).getAttribute('aria-pressed')).toBe('true');
         expect(screen.getByTestId('empty-mine-note')).toBeTruthy();
-        expect(screen.getAllByText('Chargé de recrutement').length).toBeGreaterThan(0);
     });
 
     it('formation impossible à charger : la liste s’affiche quand même (aucun écran blanc)', async () => {

@@ -196,6 +196,25 @@ class ConversationNotificationIntegrationTest {
     }
 
     @Test
+    @DisplayName("Compte réactivé : un vieux message resté non lu pendant la désactivation (série traitée sans e-mail) ne fait "
+            + "pas partir l'avis d'un nouveau message avant le délai ; un avis après le délai")
+    void handledSeriesDoesNotShortenTheDelayOfANewMessage() throws Exception {
+        long old = sendTo(student, referent, "Pendant la désactivation");
+        age(old, t0.minus(Duration.ofDays(2)));
+        student.setActive(false);
+        studentRepository.saveAndFlush(student);
+        UUID conversation = conversationId(student);
+        assertThat(notificationService.notifyIfDue(conversation, t0)).as("compte désactivé : série traitée sans e-mail").isZero();
+
+        student.setActive(true);
+        studentRepository.saveAndFlush(student);
+        sendTo(student, referent, "Après la réactivation");
+        assertThat(notificationService.notifyIfDue(conversation, t0.plus(JUST_BEFORE))).as("avant le délai").isZero();
+        assertThat(notificationService.notifyIfDue(conversation, t0.plus(AFTER_DELAY))).isEqualTo(1);
+        verify(emailService, times(1)).sendConversationMessageNotification(anyString(), anyString(), anyString(), any(), anyString(), anyBoolean());
+    }
+
+    @Test
     @DisplayName("Sans référent : aucun e-mail, fil traité ; un référent nommé ensuite est prévenu des messages suivants")
     void noReferentNoEmailThenNewReferentIsNotified() throws Exception {
         Student alone = student("hugo.avis@itic.fr", "Hugo", "Moreau", null, "fr");

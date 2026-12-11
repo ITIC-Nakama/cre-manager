@@ -9,13 +9,17 @@ import UserAvatar from '../../../components/shared/UserAvatar';
 import InfiniteScrollSentinel from '../../../components/shared/InfiniteScrollSentinel';
 import MessageList from '../../../components/conversation/MessageList';
 import MessageComposer from '../../../components/conversation/MessageComposer';
+import ConfirmDialog from '../../../components/shared/ConfirmDialog';
 import { useThreadReading } from '../../../components/conversation/useThreadReading';
 import {
-  useConversationUnreadCounts, useConversationsInfinite, useMarkStudentThreadRead, useSendToStudent, useStudentThread,
+  useConversationUnreadCounts, useConversationsInfinite, useDeleteCvFeedback, useMarkStudentThreadRead, useSendToStudent,
+  useStudentThread,
 } from '../../../hooks/useConversations';
 import { useUserStore } from '../../../store/UserStore';
 import { Role } from '../../../types/models/Auth';
-import { CONVERSATION_PAGE, type ConversationScope, type ConversationSummary } from '../../../types/models/Conversation';
+import {
+  CONVERSATION_PAGE, type ConversationMessage, type ConversationScope, type ConversationSummary,
+} from '../../../types/models/Conversation';
 
 /**
  * Onglet « Conversations » (conseillers et admins) : la liste des fils, triée par dernier message, avec les filtres
@@ -100,6 +104,11 @@ function ConversationList({ selectedStudentId }: { selectedStudentId?: string })
   };
 
   const preview = (c: ConversationSummary) => {
+    if (c.lastMessageDeletion) {
+      return c.lastMessageDeletion === 'TEAM'
+        ? t('conversation.cv_feedback.deleted_by_team', 'Retour supprimé par l’équipe ITIC')
+        : t('conversation.cv_feedback.deleted_by_author', 'Retour supprimé par le conseiller');
+    }
     if (!c.lastMessagePreview) return '';
     if (c.lastMessageFromStudent) return c.lastMessagePreview;
     const who = c.lastMessageAuthorName ?? t('conversation.common.former_staff', 'Compte supprimé');
@@ -161,7 +170,15 @@ function ConversationList({ selectedStudentId }: { selectedStudentId?: string })
                         <span className={`shrink-0 text-[11px] ${c.unreadCount ? 'text-[#E2762F] font-semibold' : 'text-slate-400'}`}>{formatWhen(c.lastMessageAt)}</span>
                       </div>
                       <div className="flex items-center justify-between gap-2 mt-0.5">
-                        <p className={`text-xs truncate ${c.unreadCount ? 'text-slate-700 dark:text-slate-200' : 'text-slate-500 dark:text-slate-400'}`}>{preview(c)}</p>
+                        <p className={`text-xs truncate ${c.unreadCount ? 'text-slate-700 dark:text-slate-200' : 'text-slate-500 dark:text-slate-400'}`}>
+                          {c.lastMessageCvFeedback && !c.lastMessageDeletion && (
+                            <span data-testid="cv-feedback-badge"
+                              className="mr-1.5 inline-block align-[1px] px-1.5 rounded-full text-[10px] leading-4 font-bold bg-amber-100 dark:bg-amber-900/60 text-amber-900 dark:text-amber-100">
+                              {t('conversation.cv_feedback.badge', 'Retour CV')}
+                            </span>
+                          )}
+                          {preview(c)}
+                        </p>
                         {c.unreadCount > 0 && (
                           <span className="shrink-0 min-w-[20px] h-5 px-1.5 rounded-full bg-[#E2762F] text-white text-[10px] font-bold flex items-center justify-center"
                             aria-label={t('conversation.staff.unread_aria', { count: c.unreadCount, defaultValue: '{{count}} non lu(s)' })}>
@@ -197,6 +214,21 @@ function StaffThread({ studentId }: { studentId: string }) {
   const send = useSendToStudent(studentId);
   const markRead = useMarkStudentThreadRead(studentId);
   const firstUnreadId = useThreadReading(studentId, thread, false, markRead.mutate);
+  // Supprimer un retour sur le CV : son auteur ou un admin (le serveur vérifie aussi), après confirmation.
+  const isAdmin = useUserStore((state) => state.user?.role) === Role.ADMIN;
+  const removeFeedback = useDeleteCvFeedback(studentId);
+  const [toDelete, setToDelete] = useState<ConversationMessage | null>(null);
+  const canDelete = (m: ConversationMessage) => m.mine || isAdmin;
+  const confirmDelete = () => {
+    if (!toDelete) return;
+    removeFeedback.mutate(toDelete.id, {
+      onSuccess: () => {
+        setToDelete(null);
+        toast.success(t('conversation.cv_feedback.deleted_toast', 'Retour supprimé.'));
+      },
+      onError: (err) => toast.error(getApiErrorMessage(err, t('conversation.cv_feedback.delete_error', 'Le retour n’a pas pu être supprimé, réessayez.'))),
+    });
+  };
 
   if (isLoading) {
     return <div className="flex-1 flex items-center justify-center"><Loader2 className="h-6 w-6 text-slate-400 animate-spin" /></div>;
@@ -252,11 +284,25 @@ function StaffThread({ studentId }: { studentId: string }) {
         hasMore={thread.hasMore}
         loadingMore={isFetching && limit > thread.messages.length}
         onLoadMore={() => setLimit((l) => l + CONVERSATION_PAGE)}
+        canDelete={canDelete}
+        onDelete={setToDelete}
         empty={
           <p className="max-w-sm text-center text-sm text-slate-500 dark:text-slate-400">
             {t('conversation.staff.empty_thread', { name: student.firstName, defaultValue: 'Aucun message avec {{name}} pour l’instant. Écrivez-lui : {{name}} sera prévenu(e) par e-mail si le message reste non lu.' })}
           </p>
         }
+      />
+
+      <ConfirmDialog
+        isOpen={toDelete !== null}
+        title={t('conversation.cv_feedback.delete_title', 'Supprimer ce retour sur le CV ?')}
+        message={toDelete && !toDelete.mine
+          ? t('conversation.cv_feedback.delete_message_team', 'Le message restera dans le fil avec la mention « Retour supprimé par l’équipe ITIC » ; son texte sera effacé pour tout le monde.')
+          : t('conversation.cv_feedback.delete_message', 'Le message restera dans le fil avec la mention « Retour supprimé par le conseiller » ; son texte sera effacé pour tout le monde.')}
+        confirmLabel={t('conversation.cv_feedback.delete', 'Supprimer')}
+        loading={removeFeedback.isPending}
+        onConfirm={confirmDelete}
+        onClose={() => { if (!removeFeedback.isPending) setToDelete(null); }}
       />
 
       <MessageComposer

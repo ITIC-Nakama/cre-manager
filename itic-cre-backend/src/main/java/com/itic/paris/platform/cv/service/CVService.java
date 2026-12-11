@@ -8,23 +8,25 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import com.itic.paris.platform.auth.model.Student;
 import com.itic.paris.platform.auth.model.User;
+import com.itic.paris.platform.auth.model.enums.RoleEnum;
 import com.itic.paris.platform.auth.repository.AdvisorRepository;
 import com.itic.paris.platform.auth.repository.StudentRepository;
 import com.itic.paris.platform.auth.repository.UserRepository;
 import com.itic.paris.platform.cv.model.CV;
 import com.itic.paris.platform.cv.model.CVCommentaire;
 import com.itic.paris.platform.cv.model.CVStatut;
+import com.itic.paris.platform.cv.model.CvBuilderOptions;
 import com.itic.paris.platform.cv.model.CvSource;
 import com.itic.paris.platform.cv.model.dtos.CVCommentaireCreateDto;
 import com.itic.paris.platform.cv.model.dtos.CVStatusUpdateDto;
 import com.itic.paris.platform.cv.repository.CVCommentaireRepository;
-import com.itic.paris.platform.auth.model.enums.RoleEnum;
 import com.itic.paris.platform.cv.repository.CVRepository;
 import com.itic.paris.platform.cv.repository.CVStatutRepository;
 import com.itic.paris.platform.gamification.model.enums.ActionXP;
 import com.itic.paris.platform.gamification.service.GamificationService;
+import com.itic.paris.platform.messaging.model.dtos.ConversationMessageDto;
+import com.itic.paris.platform.messaging.service.ConversationService;
 import com.itic.paris.platform.shared.local.MessageKey;
-import com.itic.paris.platform.shared.notification.event.CVCommentAddedEvent;
 import com.itic.paris.platform.shared.notification.event.CVStatusChangedEvent;
 import com.itic.paris.platform.shared.storage.ICloudStorage;
 import lombok.RequiredArgsConstructor;
@@ -51,10 +53,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 @Service
 @RequiredArgsConstructor
 public class CVService {
+
+    /** Retour sur le CV : sections de l'assistant (l'en-tete, identite et accroche, puis les sections ordonnables). */
+    static final List<String> FEEDBACK_SECTIONS = Stream.concat(
+            Stream.of("identite", "accroche"), CvBuilderOptions.SECTIONS.stream()).toList();
 
     private final CVRepository cvRepository;
     private final CVCommentaireRepository commentaireRepository;
@@ -66,6 +73,7 @@ public class CVService {
     private final AuditLogService auditLogService;
     private final ApplicationEventPublisher eventPublisher;
     private final GamificationService gamificationService;
+    private final ConversationService conversationService;
 
     /** Comptage des puces par statut avec la specification de la liste (getCVStats). */
     @PersistenceContext
@@ -225,28 +233,39 @@ public class CVService {
         }
     }
 
+    /**
+     * Retour de l'equipe sur un CV (V66.1) : il part dans la messagerie de l'etudiant, comme un message de l'equipe,
+     * avec l'etiquette « Retour sur ton CV » et la section visee (facultative). Il n'est plus enregistre dans
+     * cv_commentaires et ne declenche plus d'e-mail immediat (CVCommentAddedEvent) : l'avis habituel de la messagerie
+     * previent l'etudiant. Droits : tout conseiller ou admin (route), comme la messagerie et les anciens retours.
+     */
     @Transactional
-    public Map<String, Object> addComment(UUID cvId, CVCommentaireCreateDto dto, UUID actorId) {
+    public ConversationMessageDto addComment(UUID cvId, CVCommentaireCreateDto dto, UUID actorId) {
         CV cv = findById(cvId);
         User actor = userRepository.findById(actorId)
                 .orElseThrow(() -> new AppException(HttpStatus.NOT_FOUND, MessageKey.USER_NOT_FOUND));
 
-        CVCommentaire commentaire = new CVCommentaire();
-        commentaire.setCv(cv);
-        commentaire.setAdvisor(actor);
-        commentaire.setContenu(dto.getContenu());
-
-        CVCommentaire saved = commentaireRepository.save(commentaire);
+        ConversationMessageDto message = conversationService.sendCvFeedback(
+                cv.getStudent(), actor, dto.getContenu(), feedbackSection(cv, dto.getSection()));
         auditLogService.log(AuditAction.CV_COMMENTED, actor, cv.getId(),
-                "Commentaire ajouté sur le CV de l'étudiant "
+                "Retour envoyé dans la messagerie sur le CV de l'étudiant "
                         + cv.getStudent().getFirstName() + " " + cv.getStudent().getLastName());
+        return message;
+    }
 
-        eventPublisher.publishEvent(new CVCommentAddedEvent(
-                cv.getStudent().getEmail(),
-                cv.getStudent().getFirstName(),
-                dto.getContenu()));
-
-        return buildCommentResponse(saved);
+    /**
+     * Section visee par un retour : une cle de l'assistant de CV, ou null (CV entier). Un CV depose en PDF n'a pas de
+     * sections : la section est alors ignoree (le lien mene au CV entier).
+     */
+    static String feedbackSection(CV cv, String requested) {
+        String section = requested == null ? null : requested.strip();
+        if (section == null || section.isEmpty()) {
+            return null;
+        }
+        if (!FEEDBACK_SECTIONS.contains(section)) {
+            throw new AppException(HttpStatus.BAD_REQUEST, MessageKey.CV_FEEDBACK_SECTION_INVALID);
+        }
+        return cv.getSource() == CvSource.BUILDER ? section : null;
     }
 
     @Transactional(readOnly = true)
@@ -256,23 +275,27 @@ public class CVService {
         return list.stream().map(this::buildCommentResponse).toList();
     }
 
+    /**
+     * Ancienne route de suppression d'un retour (anciennes versions du front). Meme regle que dans la messagerie :
+     * seulement par son auteur ou un admin (sinon 403). Retour repris dans la messagerie (V66_2) : ses messages sont
+     * supprimes comme un retour de la messagerie (ConversationService). Retour jamais repris : la ligne est supprimee,
+     * comme avant.
+     */
     @Transactional
     public void deleteComment(UUID commentId, UUID actorId) {
-        CVCommentaire comment = commentaireRepository.findById(commentId)
-                .orElseThrow(() -> new AppException(HttpStatus.NOT_FOUND, MessageKey.CV_COMMENT_NOT_FOUND));
-
         User actor = userRepository.findById(actorId)
                 .orElseThrow(() -> new AppException(HttpStatus.NOT_FOUND, MessageKey.USER_NOT_FOUND));
-
+        if (conversationService.deleteTransferredCvFeedback(commentId, actor)) {
+            return;
+        }
+        CVCommentaire comment = commentaireRepository.findById(commentId)
+                .orElseThrow(() -> new AppException(HttpStatus.NOT_FOUND, MessageKey.CV_COMMENT_NOT_FOUND));
         boolean isOwner = comment.getAdvisor() != null && comment.getAdvisor().getId().equals(actorId);
         boolean isAdmin = actor.getRole() != null && RoleEnum.ADMIN.equals(actor.getRole().getName());
-
         if (!isOwner && !isAdmin) {
             throw new AppException(HttpStatus.FORBIDDEN, MessageKey.ACCESS_DENIED);
         }
-
         commentaireRepository.delete(comment);
-
         auditLogService.log(AuditAction.OTHER, actor, comment.getCv().getId(),
                 "Commentaire supprimé sur le CV de l'étudiant "
                         + comment.getCv().getStudent().getFirstName() + " " + comment.getCv().getStudent().getLastName());

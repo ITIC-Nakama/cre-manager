@@ -12,15 +12,18 @@ import com.itic.paris.platform.crm.model.Application;
 import com.itic.paris.platform.crm.repository.ApplicationRepository;
 import com.itic.paris.platform.crm.repository.ApplicationStatusRepository;
 import com.itic.paris.platform.cv.model.CV;
-import com.itic.paris.platform.cv.model.CVCommentaire;
 import com.itic.paris.platform.cv.model.CVStatutCode;
 import com.itic.paris.platform.cv.model.dtos.builder.CvDraftData;
 import com.itic.paris.platform.cv.model.dtos.builder.CvDraftRequest;
-import com.itic.paris.platform.cv.repository.CVCommentaireRepository;
 import com.itic.paris.platform.cv.repository.CVRepository;
 import com.itic.paris.platform.cv.repository.CVStatutRepository;
 import com.itic.paris.platform.cv.service.CvBuilderService;
 import com.itic.paris.platform.jobboard.repository.ContractTypeRepository;
+import com.itic.paris.platform.messaging.model.Conversation;
+import com.itic.paris.platform.messaging.model.ConversationMessage;
+import com.itic.paris.platform.messaging.model.ConversationMessageKind;
+import com.itic.paris.platform.messaging.repository.ConversationMessageRepository;
+import com.itic.paris.platform.messaging.repository.ConversationRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -41,7 +44,7 @@ import java.util.List;
  * uniquement avec les seeders de test (app.test.seeders.enabled), comme les autres Test*Seeder.
  * <ul>
  *   <li>demo.assistant@itic.fr : sans CV, une candidature au contrat valide (montre le prerempli) ;</li>
- *   <li>demo.corriger@itic.fr : brouillon complet deja envoye, CV « À corriger » avec un commentaire.</li>
+ *   <li>demo.corriger@itic.fr : brouillon complet deja envoye, CV « À corriger » avec un retour (dans la messagerie).</li>
  * </ul>
  */
 // TODO: SUPPRIMER CE SEEDER AVANT LA MISE EN PRODUCTION (comme les autres Test*Seeder)
@@ -63,7 +66,8 @@ public class TestCvBuilderSeeder implements ApplicationRunner {
     private final ContractTypeRepository contractTypeRepository;
     private final CVRepository cvRepository;
     private final CVStatutRepository cvStatutRepository;
-    private final CVCommentaireRepository cvCommentaireRepository;
+    private final ConversationRepository conversationRepository;
+    private final ConversationMessageRepository conversationMessageRepository;
     private final CvBuilderService cvBuilderService;
     private final PasswordEncoder passwordEncoder;
 
@@ -110,7 +114,7 @@ public class TestCvBuilderSeeder implements ApplicationRunner {
         log.info("Seeded CV builder demo student (sans CV) : {}", DEMO_NEW_EMAIL);
     }
 
-    /** Brouillon complet envoye par le vrai chemin (submit), puis passe « À corriger » avec un commentaire. */
+    /** Brouillon complet envoye par le vrai chemin (submit), puis passe « À corriger » avec un retour dans la messagerie. */
     private void seedStudentWithCvToFix(Role role, User advisor) throws Exception {
         Student student = newStudent(role, advisor, DEMO_TO_FIX_EMAIL, "Yanis", "Lefort", "06 55 66 77 88");
 
@@ -130,14 +134,39 @@ public class TestCvBuilderSeeder implements ApplicationRunner {
                 });
 
         if (advisor != null) {
-            CVCommentaire comment = new CVCommentaire();
-            comment.setCv(cv);
-            comment.setAdvisor(advisor);
-            comment.setContenu("Bonne base ! Deux corrections avant validation : précise ton niveau d'anglais "
-                    + "et ajoute un résultat chiffré à ton expérience chez Studio Pixel (ex. : nombre de pages intégrées).");
-            cvCommentaireRepository.save(comment);
+            seedCvFeedback(student, advisor, "Bonne base ! Deux corrections avant validation : précise ton niveau d'anglais "
+                    + "et ajoute un résultat chiffré à ton expérience chez Studio Pixel (ex. : nombre de pages intégrées).",
+                    "experiences");
         }
         log.info("Seeded CV builder demo student (CV à corriger) : {}", DEMO_TO_FIX_EMAIL);
+    }
+
+    /**
+     * Retour sur le CV dans la messagerie (V66.1), ecrit directement : marque comme deja signale, il ne declenche aucun
+     * e-mail vers le compte de demo.
+     */
+    private void seedCvFeedback(Student student, User advisor, String body, String section) {
+        Instant now = Instant.now();
+        Conversation conversation = conversationRepository.findByStudentId(student.getId()).orElseGet(() -> {
+            Conversation created = new Conversation();
+            created.setStudent(student);
+            created.setCreatedAt(now);
+            created.setLastMessageAt(now);
+            return conversationRepository.save(created);
+        });
+        ConversationMessage message = new ConversationMessage();
+        message.setConversation(conversation);
+        message.setAuthor(advisor);
+        message.setFromStudent(false);
+        message.setBody(body);
+        message.setCreatedAt(now);
+        message.setKind(ConversationMessageKind.CV_FEEDBACK);
+        message.setCvSection(section);
+        conversationMessageRepository.saveAndFlush(message);
+        conversation.setLastMessageAt(now);
+        conversation.setLastStaffMessageId(message.getId());
+        conversation.setStudentNotifiedMessageId(message.getId());
+        conversationRepository.save(conversation);
     }
 
     private Student newStudent(Role role, User advisor, String email, String firstName, String lastName, String phone) {

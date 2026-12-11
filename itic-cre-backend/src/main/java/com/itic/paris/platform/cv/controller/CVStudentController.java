@@ -42,7 +42,8 @@ public class CVStudentController {
     }
 
     @GetMapping("/comments")
-    @Operation(summary = "Voir les commentaires du conseiller sur son CV (liste vide sans CV)")
+    @Operation(summary = "Anciens retours du conseiller sur son CV (liste vide sans CV) ; les retours sont désormais "
+            + "dans la messagerie")
     public ResponseEntity<?> getMyComments() {
         return cvService.findMyCv(SecurityContextHelper.currentUserId())
                 .<ResponseEntity<?>>map(cv -> ResponseEntity.ok(cvService.getComments((java.util.UUID) cv.get("id"))))

@@ -1,14 +1,15 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useFormDraft } from '../../hooks/useFormDraft';
 import { useCloseGuard } from '../../hooks/useCloseGuard';
 import DraftRestoreBanner from './DraftRestoreBanner';
 import { Link } from 'react-router-dom';
-import { X, FileText, MessageSquare, Send, Loader2, CheckCircle, Clock, AlertTriangle, ChevronDown, Trash2, Eye, Download, ArrowUpRight } from 'lucide-react';
+import { X, FileText, MessageSquare, Send, Loader2, CheckCircle, Clock, AlertTriangle, ChevronDown, Eye, Download, ArrowUpRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import { useCVComments, useUpdateCVStatus, useAddCVComment, useDeleteCVComment } from '../../hooks/useCV';
-import { useUserStore } from '../../store/UserStore';
-import { Role } from '../../types/models/Auth';
+import { useUpdateCVStatus, useSendCVFeedback } from '../../hooks/useCV';
+import { getApiErrorMessage } from '../../utils/errorHelper';
+import { CONVERSATION_MESSAGE_MAX, CONVERSATION_MESSAGE_MAX_BYTES, isMessageTooLong, messageSize } from '../../types/models/Conversation';
+import { CV_FORM_SECTIONS, CV_FORM_SECTION_LABELS } from '../../types/models/CVBuilder';
 import type { CVRow, CVStatut } from '../../types/models/CV';
 import UserAvatar from './UserAvatar';
 import PdfViewerModal from './PdfViewerModal';
@@ -48,22 +49,26 @@ export default function CVDetailModal({ cv: initialCv, statuts, onClose, student
     const { t } = useTranslation();
     const [cv, setCv] = useState<CVRow>(initialCv);
     const [newComment, setNewComment] = useState('');
-    // Brouillon du commentaire (navigateur), confirmation avant de fermer la fiche si un commentaire est en cours.
+    // Section visée par le retour ('' = tout le CV) ; seulement pour un CV de l'assistant (un PDF n'a pas de sections).
+    const [section, setSection] = useState('');
+    // Brouillon du retour (navigateur), confirmation avant de fermer la fiche si un retour est en cours.
     const commentDraft = useFormDraft(`cv-commentaire:${initialCv.id}`, newComment, '');
     const { requestClose, dialog: closeDialog } = useCloseGuard(commentDraft.dirty, onClose, 'staff');
     const [statusDropdownOpen, setStatusDropdownOpen] = useState(false);
     const [previewOpen, setPreviewOpen] = useState(false);
     const covered = useModalLayer();
 
-    useEffect(() => {
+    // Nouvelle fiche reçue du parent : on l'affiche (ajustement pendant le rendu, sans effet).
+    const [shownInitialCv, setShownInitialCv] = useState<CVRow>(initialCv);
+    if (initialCv !== shownInitialCv) {
+        setShownInitialCv(initialCv);
         setCv(initialCv);
-    }, [initialCv]);
+    }
 
-    const { user } = useUserStore();
-    const { data: comments = [], isLoading: commentsLoading } = useCVComments(cv.id);
     const updateStatus = useUpdateCVStatus();
-    const addComment = useAddCVComment();
-    const deleteComment = useDeleteCVComment();
+    const sendFeedback = useSendCVFeedback();
+    const hasSections = cv.source === 'BUILDER';
+    const inactive = cv.student?.accountActive === false;
 
     const handleStatusChange = async (statut: CVStatut) => {
         setStatusDropdownOpen(false);
@@ -76,25 +81,20 @@ export default function CVDetailModal({ cv: initialCv, statuts, onClose, student
         }
     };
 
-    const handleAddComment = async () => {
+    const feedbackTooLong = isMessageTooLong(newComment);
+
+    /** Le retour part dans la messagerie de l'étudiant (message « Retour sur ton CV »), avec la section choisie. */
+    const handleSendFeedback = async () => {
         const contenu = newComment.trim();
-        if (!contenu) return;
+        if (!contenu || feedbackTooLong) return;
         try {
-            await addComment.mutateAsync({ cvId: cv.id, contenu });
+            await sendFeedback.mutateAsync({ cvId: cv.id, studentId: cv.studentId, contenu, section: hasSections && section ? section : null });
             commentDraft.clear();
             setNewComment('');
-            toast.success(t('dashboard.cv.toast.comment_added', 'Commentaire ajouté.'));
-        } catch {
-            toast.error(t('dashboard.cv.toast.error', 'Une erreur est survenue.'));
-        }
-    };
-
-    const handleDeleteComment = async (commentId: string) => {
-        try {
-            await deleteComment.mutateAsync({ cvId: cv.id, commentId });
-            toast.success(t('dashboard.cv.toast.comment_deleted', 'Commentaire supprimé.'));
-        } catch {
-            toast.error(t('dashboard.cv.toast.error', 'Une erreur est survenue.'));
+            setSection('');
+            toast.success(t('dashboard.cv.toast.feedback_sent', 'Retour envoyé dans la messagerie de l’étudiant.'));
+        } catch (error) {
+            toast.error(getApiErrorMessage(error, t('dashboard.cv.toast.error', 'Une erreur est survenue.')));
         }
     };
 
@@ -273,94 +273,89 @@ export default function CVDetailModal({ cv: initialCv, statuts, onClose, student
                         </div>
                     </div>
 
-                    {/* Comments Section */}
+                    {/* Retour sur le CV : il part dans la messagerie de l'étudiant (« Retour sur ton CV ») */}
                     <div>
-                        <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-3 flex items-center gap-1.5">
-                            <MessageSquare className="h-3.5 w-3.5" />
-                            {t('dashboard.cv.detail.comments_label', 'Commentaires conseiller')}
+                        <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                            <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                                <MessageSquare className="h-3.5 w-3.5" />
+                                {t('dashboard.cv.detail.feedback.label', 'Retour sur le CV')}
+                            </p>
+                            <Link
+                                to={`/supervisor/conversations/${cv.studentId}`}
+                                className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline underline-offset-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded"
+                            >
+                                {t('dashboard.cv.detail.feedback.open_thread', 'Ouvrir le fil de l’étudiant')}
+                                <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                            </Link>
+                        </div>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 mb-3">
+                            {t('dashboard.cv.detail.feedback.hint', 'Votre retour est envoyé dans la messagerie de l’étudiant, avec l’étiquette « Retour sur ton CV ». Comme tout message, il ne se supprime pas.')}
                         </p>
 
-                        <div className="space-y-3.5 mb-4 max-h-[350px] overflow-y-auto pr-1">
-                            {commentsLoading ? (
-                                <div className="flex justify-center py-4">
-                                    <Loader2 className="h-5 w-5 text-slate-400 animate-spin" />
-                                </div>
-                            ) : comments.length === 0 ? (
-                                <div className="text-center py-6 text-sm text-slate-400 bg-slate-50 dark:bg-slate-950 rounded-xl border border-slate-100 dark:border-slate-800">
-                                    {t('dashboard.cv.detail.no_comments', 'Aucun commentaire pour l\'instant.')}
-                                </div>
-                            ) : (
-                                comments.map((c) => {
-                                    const isCommentOwner = user && c.advisor && String(c.advisor.id) === String(user.id);
-                                    const isUserAdmin = user && user.role === Role.ADMIN;
-                                    return (
-                                        <div key={c.id} className="bg-slate-50 dark:bg-slate-950 border border-slate-100 dark:border-slate-800 rounded-xl p-5 animate-fadeIn min-w-0">
-                                            <div className="flex items-center gap-2.5 mb-3 min-w-0">
-                                                <UserAvatar
-                                                    profilePicture={c.advisor?.profilePicture}
-                                                    firstName={c.advisor?.firstName ?? 'C'}
-                                                    lastName={c.advisor?.lastName ?? ''}
-                                                    className="h-8 w-8 flex-shrink-0"
-                                                    enlargeOnClick
-                                                />
-                                                <span className="text-sm font-bold text-slate-700 dark:text-slate-300 truncate">
-                                                    {c.advisor
-                                                        ? `${c.advisor.firstName} ${c.advisor.lastName}`
-                                                        : t('conversation.common.former_staff', 'Compte supprimé')}
-                                                </span>
-                                                <span className="text-sm text-slate-400 ml-auto flex-shrink-0">{formatDateTime(c.createdAt)}</span>
-                                                {(isCommentOwner || isUserAdmin) && (
-                                                    <button
-                                                        onClick={() => handleDeleteComment(c.id)}
-                                                        disabled={deleteComment.isPending}
-                                                        className="p-1 rounded-lg hover:bg-red-50 dark:hover:bg-red-950/20 text-slate-400 hover:text-red-500 transition-colors cursor-pointer disabled:opacity-40 ml-1 flex-shrink-0"
-                                                        title={t('dashboard.cv.detail.delete_comment', 'Supprimer le commentaire')}
-                                                    >
-                                                        <Trash2 className="h-4 w-4" />
-                                                    </button>
-                                                )}
-                                            </div>
-                                            <p className="text-sm sm:text-base text-slate-800 dark:text-slate-200 whitespace-pre-wrap break-words [overflow-wrap:anywhere] min-w-0 max-w-full leading-relaxed">{c.contenu}</p>
-                                        </div>
-                                    );
-                                })
-                            )}
-                        </div>
-
-                        {/* Add Comment */}
+                        {inactive ? (
+                            <p className="text-sm text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-950 border border-slate-100 dark:border-slate-800 rounded-xl px-4 py-3">
+                                {t('dashboard.cv.detail.feedback.inactive', 'Compte désactivé : l’étudiant ne peut plus recevoir de message.')}
+                            </p>
+                        ) : (
                         <div className="space-y-2">
+                            {hasSections && (
+                                <div>
+                                    <label htmlFor={`cv-feedback-section-${cv.id}`} className="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">
+                                        {t('dashboard.cv.detail.feedback.section', 'Section concernée (facultatif)')}
+                                    </label>
+                                    <select
+                                        id={`cv-feedback-section-${cv.id}`}
+                                        value={section}
+                                        onChange={(e) => setSection(e.target.value)}
+                                        className="w-full rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 px-3 py-2 text-sm text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                                    >
+                                        <option value="">{t('dashboard.cv.detail.feedback.whole_cv', 'Tout le CV')}</option>
+                                        {CV_FORM_SECTIONS.map((key) => (
+                                            <option key={key} value={key}>
+                                                {t(`studentCvBuilder.sections.${key}.title`, CV_FORM_SECTION_LABELS[key])}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+                            )}
                             <div className="flex items-center justify-between">
-                                <label className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                                    {t('dashboard.cv.detail.add_comment', 'Ajouter un commentaire')}
+                                <label htmlFor={`cv-feedback-text-${cv.id}`} className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                                    {t('dashboard.cv.detail.feedback.text', 'Votre retour')}
                                 </label>
-                                <span className="text-xs text-slate-400">{newComment.length}/10000</span>
+                                {/* Compté comme le serveur : une lettre accentuée prend 2 places, un emoji 4. */}
+                                <span data-testid="cv-feedback-size"
+                                    className={`text-xs ${feedbackTooLong ? 'text-rose-600 font-semibold' : 'text-slate-400'}`} aria-live="polite">
+                                    {messageSize(newComment)}/{CONVERSATION_MESSAGE_MAX_BYTES}
+                                </span>
                             </div>
                             {commentDraft.pending && (
                                 <DraftRestoreBanner savedAt={commentDraft.pending.savedAt} audience="staff"
                                     onRestore={() => { const v = commentDraft.restore(); if (v !== null) setNewComment(v); }} onDiscard={commentDraft.discard} />
                             )}
                             <textarea
+                                id={`cv-feedback-text-${cv.id}`}
                                 value={newComment}
                                 onChange={(e) => setNewComment(e.target.value)}
-                                maxLength={10000}
+                                maxLength={CONVERSATION_MESSAGE_MAX}
                                 rows={4}
-                                placeholder={t('dashboard.cv.detail.comment_placeholder', 'Votre commentaire pour l\'étudiant…')}
+                                placeholder={t('dashboard.cv.detail.feedback.placeholder', 'Un conseil ou une correction à apporter…')}
                                 className="w-full rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 px-3.5 py-3 text-base text-slate-800 dark:text-slate-200 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-none"
                             />
                             <div className="flex justify-end">
                                 <button
-                                    onClick={handleAddComment}
-                                    disabled={!newComment.trim() || addComment.isPending}
+                                    onClick={handleSendFeedback}
+                                    disabled={!newComment.trim() || feedbackTooLong || sendFeedback.isPending}
                                     className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                                 >
-                                    {addComment.isPending
+                                    {sendFeedback.isPending
                                         ? <Loader2 className="h-4 w-4 animate-spin" />
                                         : <Send className="h-4 w-4" />
                                     }
-                                    {t('dashboard.cv.detail.send_comment', 'Envoyer')}
+                                    {t('dashboard.cv.detail.feedback.send', 'Envoyer dans la messagerie')}
                                 </button>
                             </div>
                         </div>
+                        )}
                     </div>
                 </div>
             </div>

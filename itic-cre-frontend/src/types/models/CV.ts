@@ -75,15 +75,3 @@ export interface CVResponse {
     source?: CVSource;
     templateCode?: string | null;
 }
-
-export interface CVComment {
-    id: string;
-    contenu: string;
-    createdAt: string;
-    advisor?: {
-        id: string;
-        firstName: string;
-        lastName: string;
-        profilePicture?: string | null;
-    };
-}

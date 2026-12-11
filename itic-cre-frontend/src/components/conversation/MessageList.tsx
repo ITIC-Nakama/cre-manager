@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CheckCheck, Loader2 } from 'lucide-react';
+import { CheckCheck, Loader2, Trash2 } from 'lucide-react';
 import type { ConversationMessage } from '../../types/models/Conversation';
+import CvFeedbackContent from './CvFeedbackContent';
 
 interface Props {
   messages: ConversationMessage[];
@@ -16,6 +17,10 @@ interface Props {
   onLoadMore: () => void;
   /** Contenu quand le fil est vide. */
   empty: React.ReactNode;
+  /** Vue équipe : ce retour sur le CV peut-il être supprimé par la personne connectée (son auteur ou un admin) ? */
+  canDelete?: (message: ConversationMessage) => boolean;
+  /** Vue équipe : « Supprimer » sur un retour sur le CV (la confirmation est demandée par la page). */
+  onDelete?: (message: ConversationMessage) => void;
 }
 
 const sameDay = (a: Date, b: Date) =>
@@ -26,7 +31,7 @@ const sameDay = (a: Date, b: Date) =>
  * message, il descend en bas (sauf si l'on est remonté lire l'historique et que le message n'est pas le sien).
  */
 export default function MessageList({
-  messages, audience, firstUnreadId, studentLastReadMessageId, hasMore, loadingMore, onLoadMore, empty,
+  messages, audience, firstUnreadId, studentLastReadMessageId, hasMore, loadingMore, onLoadMore, empty, canDelete, onDelete,
 }: Props) {
   const { t, i18n } = useTranslation();
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -36,16 +41,22 @@ export default function MessageList({
   const shownFirstId = useRef<number | null>(null);
   const heightBefore = useRef(0);
 
-  // Messages plus anciens ajoutés en haut : on garde la position de lecture.
+  // Messages plus anciens ajoutés en haut : on garde la position de lecture. Le fil est trié par date (un ancien retour
+  // repris a une date ancienne et un identifiant récent) : « ajoutés en haut » = l'ancien premier message est toujours
+  // là, plus bas, et non « un identifiant plus petit ».
   useLayoutEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
-    if (shownFirstId.current !== null && firstId !== null && firstId < shownFirstId.current) {
+    if (firstId === shownFirstId.current) {
+      heightBefore.current = el.scrollHeight;
+      return;
+    }
+    if (shownFirstId.current !== null && firstId !== null && messages.some((m) => m.id === shownFirstId.current)) {
       el.scrollTop += el.scrollHeight - heightBefore.current;
     }
     shownFirstId.current = firstId;
     heightBefore.current = el.scrollHeight;
-  }, [firstId]);
+  }, [firstId, messages]);
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -74,6 +85,8 @@ export default function MessageList({
     : null;
 
   const authorLabel = (m: ConversationMessage) => {
+    // Retour sur le CV dont l'auteur n'existe plus (anciens retours repris compris) : signé « Équipe ITIC ».
+    if (m.formerStaff && m.kind === 'CV_FEEDBACK') return t('conversation.cv_feedback.team', 'Équipe ITIC');
     if (m.formerStaff) return t('conversation.common.former_staff', 'Compte supprimé');
     const name = [m.authorFirstName, m.authorLastName].filter(Boolean).join(' ');
     if (audience === 'student' && !m.fromStudent) {
@@ -103,6 +116,9 @@ export default function MessageList({
             const newDay = !previous || !sameDay(new Date(previous.createdAt), date);
             const ours = audience === 'staff' ? !m.fromStudent : m.fromStudent;
             const showAuthor = !m.mine && (!previous || previous.authorId !== m.authorId || previous.fromStudent !== m.fromStudent || newDay);
+            // « Retour sur ton CV » : même place qu'un message, couleur ambre distincte (clair et sombre), étiquette et lien.
+            const cvFeedback = m.kind === 'CV_FEEDBACK';
+            const deletable = audience === 'staff' && cvFeedback && !m.deletion && !!onDelete && !!canDelete?.(m);
             return (
               <li key={m.id} className="flex flex-col">
                 {newDay && (
@@ -125,14 +141,17 @@ export default function MessageList({
                   {showAuthor && (
                     <span className="px-1 mb-0.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">{authorLabel(m)}</span>
                   )}
-                  <div className={`px-3.5 py-2 rounded-2xl text-sm leading-relaxed whitespace-pre-wrap break-words [overflow-wrap:anywhere] ${
-                    m.mine
-                      ? 'bg-[#3f74ff] text-white rounded-br-md'
-                      : ours
-                        ? 'bg-indigo-50 dark:bg-indigo-950/50 text-slate-800 dark:text-slate-100 rounded-br-md'
-                        : 'bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-bl-md'
+                  <div data-kind={cvFeedback ? 'cv-feedback' : undefined} data-deleted={m.deletion ? 'true' : undefined}
+                    className={`px-3.5 py-2 rounded-2xl text-sm leading-relaxed break-words [overflow-wrap:anywhere] ${
+                    cvFeedback
+                      ? `flex flex-col gap-1.5 bg-amber-50 dark:bg-amber-950/40 text-slate-800 dark:text-slate-100 border ${m.deletion ? 'border-dashed' : ''} border-amber-300 dark:border-amber-700/70 ${ours ? 'rounded-br-md' : 'rounded-bl-md'}`
+                      : m.mine
+                        ? 'whitespace-pre-wrap bg-[#3f74ff] text-white rounded-br-md'
+                        : ours
+                          ? 'whitespace-pre-wrap bg-indigo-50 dark:bg-indigo-950/50 text-slate-800 dark:text-slate-100 rounded-br-md'
+                          : 'whitespace-pre-wrap bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-bl-md'
                   }`}>
-                    {m.body}
+                    {cvFeedback ? <CvFeedbackContent message={m} audience={audience} /> : m.body}
                   </div>
                   <span className="px-1 mt-0.5 inline-flex items-center gap-1 text-[10px] text-slate-400">
                     <time dateTime={m.createdAt}>{formatTime(date)}</time>
@@ -141,6 +160,14 @@ export default function MessageList({
                         <CheckCheck className="h-3 w-3" />
                         {t('conversation.staff.read_by_student', 'Lu')}
                       </span>
+                    )}
+                    {deletable && (
+                      <button type="button" onClick={() => onDelete?.(m)}
+                        className="ml-1 inline-flex items-center gap-0.5 px-1 rounded text-slate-400 hover:text-red-600 dark:hover:text-red-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 cursor-pointer"
+                        aria-label={t('conversation.cv_feedback.delete_aria', 'Supprimer ce retour sur le CV')}>
+                        <Trash2 className="h-3 w-3" aria-hidden="true" />
+                        {t('conversation.cv_feedback.delete', 'Supprimer')}
+                      </button>
                     )}
                   </span>
                 </div>

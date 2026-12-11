@@ -112,8 +112,16 @@ public class ConversationNotificationService {
         if (notifiedAt != null && orZero(notifiedMessageId) > read) {
             return Decision.NOTHING; // un rappel est deja parti et n'a pas ete lu depuis : pas de relance
         }
-        Instant oldestUnread = messageRepository.oldestFromSideAfter(c.getId(), fromStudent, read);
-        if (oldestUnread == null || oldestUnread.isAfter(now.minus(delay()))) {
+        // Le delai part du plus ancien message ni lu NI deja traite : une serie deja traitee sans e-mail (destinataire
+        // injoignable a l'epoque, anciens retours repris en V66_2) ne fait pas partir l'avis d'un nouveau message
+        // avant la fin du delai.
+        long handled = Math.max(read, orZero(notifiedMessageId));
+        Instant oldestUnread = messageRepository.oldestFromSideAfter(c.getId(), fromStudent, handled);
+        if (oldestUnread == null) {
+            // Restent seulement des retours sur le CV supprimes ou des anciens retours repris (V66_2) : jamais d'avis.
+            return Decision.HANDLED_WITHOUT_EMAIL;
+        }
+        if (oldestUnread.isAfter(now.minus(delay()))) {
             return Decision.NOTHING; // pas encore reste non lu pendant tout le delai
         }
         return Decision.SEND;

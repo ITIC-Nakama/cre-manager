@@ -16,6 +16,7 @@ import com.itic.paris.platform.cv.repository.CVCommentaireRepository;
 import com.itic.paris.platform.cv.repository.CVRepository;
 import com.itic.paris.platform.cv.repository.CVStatutRepository;
 import com.itic.paris.platform.cv.service.CVService;
+import com.itic.paris.platform.messaging.model.dtos.ConversationMessageDto;
 import com.itic.paris.platform.shared.storage.ICloudStorage;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -226,7 +227,7 @@ public class CVIntegrationTest {
     }
 
     @Test
-    public void testAddComment_ShouldSaveCommentAndAssociation() throws Exception {
+    public void testAddComment_ShouldPostCvFeedbackInMessagingNotInCvCommentaires() throws Exception {
         // Given
         CV cv = new CV();
         cv.setStudent(testStudent);
@@ -237,23 +238,16 @@ public class CVIntegrationTest {
         CVCommentaireCreateDto commentDto = new CVCommentaireCreateDto();
         commentDto.setContenu("Le CV a besoin de plus de détails sur l'expérience Java.");
 
-        // When
-        Map<String, Object> response = cvService.addComment(cv.getId(), commentDto, testAdvisor.getId());
+        // When : depuis V66.1, le retour part dans la messagerie de l'étudiant
+        ConversationMessageDto message = cvService.addComment(cv.getId(), commentDto, testAdvisor.getId());
 
         // Then
-        assertThat(response).containsKey("id");
-        UUID commentId = (UUID) response.get("id");
-
-        var commentOpt = cvCommentaireRepository.findById(commentId);
-        assertThat(commentOpt).isPresent();
-        assertThat(commentOpt.get().getContenu()).isEqualTo(commentDto.getContenu());
-        assertThat(commentOpt.get().getAdvisor().getId()).isEqualTo(testAdvisor.getId());
-        assertThat(commentOpt.get().getCv().getId()).isEqualTo(cv.getId());
-
-        // Verify we can fetch the comments via service
-        List<Map<String, Object>> comments = cvService.getComments(cv.getId());
-        assertThat(comments).hasSize(1);
-        assertThat(comments.get(0).get("contenu")).isEqualTo(commentDto.getContenu());
+        assertThat(message.kind()).isEqualTo("CV_FEEDBACK");
+        assertThat(message.body()).isEqualTo(commentDto.getContenu());
+        assertThat(message.fromStudent()).isFalse();
+        assertThat(message.authorId()).isEqualTo(testAdvisor.getId());
+        assertThat(cvCommentaireRepository.count()).as("plus rien dans cv_commentaires").isZero();
+        assertThat(cvService.getComments(cv.getId())).isEmpty();
     }
 
     @Test

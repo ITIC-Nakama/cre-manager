@@ -147,6 +147,10 @@ public enum MessageKey {
     CV_STATUT_NAME_ALREADY_EXISTS("cv-statut-name-already-exists", "Un statut CV avec ce nom existe déjà", "A CV status with this name already exists"),
     CV_STATUT_SYSTEM_NOT_DELETABLE("cv-statut-system-not-deletable", "Ce statut est reconnu par l'application : il ne peut pas être supprimé, seulement renommé ou désactivé", "This status is used by the application: it cannot be deleted, only renamed or deactivated"),
     CV_COMMENT_NOT_FOUND("cv-comment-not-found", "Commentaire de CV introuvable", "CV comment not found"),
+    // Retours sur le CV, passes dans la messagerie (V66.1)
+    CV_FEEDBACK_SECTION_INVALID("cv-feedback-section-invalid",
+            "Cette section du CV n'existe pas.",
+            "This CV section does not exist."),
     // Assistant de creation de CV (docs/CV_BUILDER_SPEC.md)
     CV_BUILDER_TOO_MANY_EXPERIENCES("cv-builder-too-many-experiences", "15 expériences au maximum", "15 experiences at most"),
     CV_BUILDER_TOO_MANY_FORMATIONS("cv-builder-too-many-formations", "10 formations au maximum", "10 education entries at most"),
@@ -277,6 +281,15 @@ public enum MessageKey {
     CONVERSATION_MESSAGE_TOO_LONG("conversation-message-too-long",
             "Le message dépasse 4000 caractères.",
             "The message is longer than 4,000 characters."),
+    CONVERSATION_MESSAGE_NOT_FOUND("conversation-message-not-found",
+            "Ce message est introuvable dans ce fil.",
+            "This message cannot be found in this conversation."),
+    CONVERSATION_MESSAGE_NOT_DELETABLE("conversation-message-not-deletable",
+            "Seuls les retours sur le CV peuvent être supprimés.",
+            "Only CV feedback can be deleted."),
+    CONVERSATION_MESSAGE_TOO_LONG_BYTES("conversation-message-too-long-bytes",
+            "Le message est trop long : les lettres accentuées et les emojis prennent plus de place qu'une lettre simple. Raccourcissez-le un peu.",
+            "The message is too long: accented letters and emojis take more room than a plain letter. Please shorten it."),
     // Alumni
     ALUMNI_CONTACT_NOT_FOUND("alumni-contact-not-found", "Fiche alumni introuvable", "Alumni record not found"),
     ALUMNI_EXIT_YEAR_INVALID("alumni-exit-year-invalid",

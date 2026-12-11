@@ -1677,9 +1677,8 @@
       "status_paused": "en pause",
       "toast": {
         "status_updated": "Statut du CV mis à jour !",
-        "comment_added": "Commentaire ajouté au CV !",
-        "comment_deleted": "Commentaire supprimé !",
-        "error": "Erreur lors du traitement du CV."
+        "error": "Erreur lors du traitement du CV.",
+        "feedback_sent": "Retour envoyé dans la messagerie de l’étudiant."
       },
       "detail": {
         "cv_title": "Détail du CV",
@@ -1692,14 +1691,19 @@
         "updated_at": "Dernière mise à jour le",
         "view_cv": "Visualiser",
         "download_cv": "Télécharger",
-        "comments_label": "Commentaires du conseiller",
-        "no_comments": "Aucun commentaire pour le moment.",
-        "delete_comment": "Supprimer ce commentaire",
-        "add_comment": "Ajouter un commentaire",
-        "comment_placeholder": "Rédiger un conseil ou une demande de correction...",
-        "send_comment": "Envoyer le commentaire",
         "source": "Origine",
-        "open_student": "Ouvrir la fiche de {{name}}"
+        "open_student": "Ouvrir la fiche de {{name}}",
+        "feedback": {
+          "label": "Retour sur le CV",
+          "open_thread": "Ouvrir le fil de l’étudiant",
+          "hint": "Votre retour est envoyé dans la messagerie de l’étudiant, avec l’étiquette « Retour sur ton CV ». Comme tout message, il ne se supprime pas.",
+          "inactive": "Compte désactivé : l’étudiant ne peut plus recevoir de message.",
+          "section": "Section concernée (facultatif)",
+          "whole_cv": "Tout le CV",
+          "text": "Votre retour",
+          "placeholder": "Un conseil ou une correction à apporter…",
+          "send": "Envoyer dans la messagerie"
+        }
       },
       "filter_all_statuts": "Tous les statuts",
       "table": {
@@ -2092,12 +2096,6 @@
       "fallbackName": "Mon CV.pdf",
       "editInBuilderBtn": "Modifier dans l’assistant"
     },
-    "comments": {
-      "title": "Retours du conseiller",
-      "empty": "Aucun commentaire pour le moment.",
-      "emptyDesc": "Votre conseiller vous informera de ses retours ici.",
-      "fallbackAdvisor": "Conseiller"
-    },
     "replaceModal": {
       "title": "Remplacer votre CV ?",
       "body": "Vous vous apprêtez à téléverser le fichier",
@@ -2131,6 +2129,11 @@
       "builder": "Créer avec un modèle ITIC",
       "new": "Nouveau",
       "upload": "Déposer un fichier"
+    },
+    "feedbackReminder": {
+      "title": "Les retours de ton conseiller sont dans ta messagerie",
+      "desc": "Chacun arrive avec l’étiquette « Retour sur ton CV » et un lien vers la partie du CV concernée.",
+      "link": "Ouvrir ma messagerie"
     }
   },
   "studentCvBuilder": {
@@ -2550,7 +2553,8 @@
       "new_messages": "Nouveaux messages",
       "send": "Envoyer",
       "send_hint": "Envoyer (Ctrl + Entrée)",
-      "send_error": "Le message n’a pas pu être envoyé, réessayez."
+      "send_error": "Le message n’a pas pu être envoyé, réessayez.",
+      "too_long": "Trop long : les lettres accentuées et les emojis comptent pour plusieurs signes."
     },
     "staff": {
       "title": "Conversations",
@@ -2593,6 +2597,23 @@
       "placeholder": "Écris ton message…",
       "send_error": "Ton message n’a pas pu être envoyé, réessaie.",
       "staff_author": "{{name}} · équipe CRE"
+    },
+    "cv_feedback": {
+      "badge": "Retour CV",
+      "tag_student": "Retour sur ton CV",
+      "tag_staff": "Retour sur le CV",
+      "see_section": "Voir la section",
+      "see_cv": "Voir mon CV",
+      "team": "Équipe ITIC",
+      "deleted_by_author": "Retour supprimé par le conseiller",
+      "deleted_by_team": "Retour supprimé par l’équipe ITIC",
+      "delete": "Supprimer",
+      "delete_aria": "Supprimer ce retour sur le CV",
+      "delete_title": "Supprimer ce retour sur le CV ?",
+      "delete_message": "Le message restera dans le fil avec la mention « Retour supprimé par le conseiller » ; son texte sera effacé pour tout le monde.",
+      "delete_message_team": "Le message restera dans le fil avec la mention « Retour supprimé par l’équipe ITIC » ; son texte sera effacé pour tout le monde.",
+      "deleted_toast": "Retour supprimé.",
+      "delete_error": "Le retour n’a pas pu être supprimé, réessayez."
     }
   },
   "drafts": {

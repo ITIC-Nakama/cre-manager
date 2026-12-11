@@ -18,6 +18,7 @@ import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -66,6 +67,14 @@ public class StaffConversationController {
     public ResponseEntity<ConversationMessageDto> send(@PathVariable UUID studentId,
                                                        @Valid @RequestBody SendMessageRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(conversationService.sendAsStaff(studentId, request.body()));
+    }
+
+    @DeleteMapping("/students/{studentId}/messages/{messageId}")
+    @Operation(summary = "Supprimer un retour sur le CV : par son auteur ou un admin (sinon 403) ; seulement un retour sur "
+            + "le CV (sinon 400). Le message reste dans le fil, texte effacé ; trace au journal d'audit, sans le texte")
+    public ResponseEntity<Void> deleteCvFeedback(@PathVariable UUID studentId, @PathVariable Long messageId) {
+        conversationService.deleteCvFeedbackAsStaff(studentId, messageId);
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/students/{studentId}/read")

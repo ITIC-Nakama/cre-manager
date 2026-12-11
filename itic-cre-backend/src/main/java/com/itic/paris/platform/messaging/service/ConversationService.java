@@ -1,17 +1,22 @@
 package com.itic.paris.platform.messaging.service;
 
+import com.itic.paris.platform.audit.model.AuditAction;
+import com.itic.paris.platform.audit.service.AuditLogService;
 import com.itic.paris.platform.auth.core.exception.AppException;
 import com.itic.paris.platform.auth.core.security.SecurityContextHelper;
 import com.itic.paris.platform.auth.model.Advisor;
 import com.itic.paris.platform.auth.model.Student;
 import com.itic.paris.platform.auth.model.User;
+import com.itic.paris.platform.auth.model.enums.RoleEnum;
 import com.itic.paris.platform.auth.model.mapper.UserMapper;
 import com.itic.paris.platform.auth.repository.StudentRepository;
 import com.itic.paris.platform.auth.repository.UserRepository;
+import com.itic.paris.platform.cv.repository.CVCommentaireRepository;
 import com.itic.paris.platform.gdpr.dto.GdprDataExportDto;
 import com.itic.paris.platform.messaging.event.ConversationMessagePostedEvent;
 import com.itic.paris.platform.messaging.model.Conversation;
 import com.itic.paris.platform.messaging.model.ConversationMessage;
+import com.itic.paris.platform.messaging.model.ConversationMessageKind;
 import com.itic.paris.platform.messaging.model.ConversationRead;
 import com.itic.paris.platform.messaging.model.dtos.ConversationMessageDto;
 import com.itic.paris.platform.messaging.model.dtos.ConversationSummaryDto;
@@ -32,6 +37,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -69,6 +75,17 @@ public class ConversationService {
     private static final int PREVIEW_LENGTH = 140;
     /** Auteur d'un message de l'equipe dont le compte a ete supprime (export RGPD ; l'ecran traduit lui-meme). */
     static final String FORMER_STAFF_LABEL = "Compte supprimé";
+    /** Auteur d'un retour sur le CV dont le compte n'existe plus (export RGPD ; l'ecran traduit lui-meme). */
+    static final String TEAM_LABEL = "Équipe ITIC";
+    /** Export RGPD : etiquette d'un retour sur le CV. */
+    static final String CV_FEEDBACK_LABEL = "Retour sur ton CV";
+    /** Retour sur le CV supprime par son auteur (export RGPD ; l'ecran traduit lui-meme). */
+    static final String DELETED_BY_AUTHOR_LABEL = "Retour supprimé par le conseiller";
+    /** Retour sur le CV supprime par un admin qui n'en est pas l'auteur (decision provisoire, a confirmer). */
+    static final String DELETED_BY_TEAM_LABEL = "Retour supprimé par l'équipe ITIC";
+    /** Champ « deletion » des DTO : retour supprime par son auteur, ou par un admin (l'equipe). */
+    static final String DELETION_AUTHOR = "AUTHOR";
+    static final String DELETION_TEAM = "TEAM";
 
     private final ConversationRepository conversationRepository;
     private final ConversationMessageRepository messageRepository;
@@ -76,6 +93,8 @@ public class ConversationService {
     private final StudentRepository studentRepository;
     private final UserRepository userRepository;
     private final ApplicationEventPublisher eventPublisher;
+    private final AuditLogService auditLogService;
+    private final CVCommentaireRepository commentaireRepository;
 
     // ─── Etudiant ───────────────────────────────────────────────────────────
 
@@ -134,14 +153,21 @@ public class ConversationService {
         }
 
         List<UUID> ids = page.getContent().stream().map(Conversation::getId).toList();
-        List<Long> lastIds = page.getContent().stream().map(Conversation::lastMessageId).filter(id -> id > 0).toList();
+        // Apercu : le dernier message, sauf un ancien retour repris (V66_2) qui ne remplace jamais le dernier vrai
+        // message (une question de l'etudiant restee sans reponse reste visible) ; fil sans autre message : le retour.
+        Map<UUID, Long> previewIds = new HashMap<>();
+        for (Object[] row : messageRepository.findLastNotImportedIds(ids)) {
+            previewIds.put((UUID) row[0], ((Number) row[1]).longValue());
+        }
+        page.getContent().forEach(c -> previewIds.putIfAbsent(c.getId(), c.lastMessageId()));
+        List<Long> lastIds = previewIds.values().stream().filter(id -> id > 0).toList();
         Map<Long, ConversationMessage> lastMessages = messageRepository.findAllWithAuthorByIdIn(lastIds).stream()
                 .collect(Collectors.toMap(ConversationMessage::getId, Function.identity()));
         Map<UUID, Long> unread = new HashMap<>();
         for (Object[] row : messageRepository.countUnreadFromStudent(ids, me)) {
             unread.put((UUID) row[0], ((Number) row[1]).longValue());
         }
-        return page.map(c -> summary(c, me, lastMessages.get(c.lastMessageId()), unread.getOrDefault(c.getId(), 0L)));
+        return page.map(c -> summary(c, me, lastMessages.get(previewIds.get(c.getId())), unread.getOrDefault(c.getId(), 0L)));
     }
 
     /** Compteurs de fils non lus : badge du menu (mes etudiants + sans referent), « Mes etudiants », « Tous ». */
@@ -171,11 +197,105 @@ public class ConversationService {
         return toDto(post(student, actor, false, body), actor.getId());
     }
 
+    /**
+     * Retour de l'equipe sur le CV de l'etudiant : un message de son fil, de type CV_FEEDBACK (etiquette « Retour sur
+     * ton CV »), avec la section visee (null : le CV entier). Memes regles qu'un message de l'equipe : tout conseiller
+     * ou admin, 4000 caracteres et 4000 octets au plus, compte desactive ou anonymise refuse (409), avis par e-mail habituel de la
+     * messagerie (aucun e-mail immediat). Les droits sur la route sont verifies par l'appelant (CVService).
+     */
+    @Transactional
+    public ConversationMessageDto sendCvFeedback(Student student, User author, String body, String cvSection) {
+        if (!student.isActive() || student.isAnonymized()) {
+            throw new AppException(HttpStatus.CONFLICT, MessageKey.CONVERSATION_STUDENT_INACTIVE);
+        }
+        ConversationMessage message = post(student, author, false, body, ConversationMessageKind.CV_FEEDBACK, cvSection);
+        return toDto(message, author.getId());
+    }
+
     @Transactional
     public void markReadAsStaff(UUID studentId, Long lastMessageId) {
         User actor = currentUser();
         conversationRepository.findByStudentId(findStudent(studentId).getId())
                 .ifPresent(c -> markRead(c, actor.getId(), lastMessageId));
+    }
+
+    /**
+     * Suppression d'un retour sur le CV, cote equipe : seulement par son auteur ou un admin (sinon 403), seulement un
+     * retour sur le CV (un message ordinaire ne se supprime pas : 400). Le message reste dans le fil, texte efface.
+     */
+    @Transactional
+    public void deleteCvFeedbackAsStaff(UUID studentId, Long messageId) {
+        User actor = currentUser();
+        Conversation c = conversationRepository.findByStudentId(findStudent(studentId).getId())
+                .orElseThrow(() -> new AppException(HttpStatus.NOT_FOUND, MessageKey.CONVERSATION_MESSAGE_NOT_FOUND));
+        ConversationMessage message = messageRepository.findById(messageId)
+                .filter(m -> m.getConversation().getId().equals(c.getId()))
+                .orElseThrow(() -> new AppException(HttpStatus.NOT_FOUND, MessageKey.CONVERSATION_MESSAGE_NOT_FOUND));
+        deleteCvFeedback(message, actor);
+    }
+
+    /**
+     * Ancienne route de suppression d'un commentaire de CV (DELETE /cv/comments/{id}), pour les anciennes versions du
+     * front : un ancien retour repris dans la messagerie (V66_2) se supprime comme un retour de la messagerie, avec la
+     * meme regle (son auteur ou un admin). Renvoie false si aucun message ne vient de ce retour (pas encore repris).
+     */
+    @Transactional
+    public boolean deleteTransferredCvFeedback(UUID cvCommentId, User actor) {
+        List<ConversationMessage> parts = messageRepository.findAllByCvCommentIdOrderByIdAsc(cvCommentId);
+        if (parts.isEmpty()) {
+            return false;
+        }
+        deleteCvFeedback(parts.get(0), actor);
+        return true;
+    }
+
+    /**
+     * Regle commune de suppression d'un retour sur le CV :
+     * <ul>
+     *   <li>seul son auteur ou un admin peut le supprimer (sinon 403) ; auteur dont le compte n'existe plus : un admin ;</li>
+     *   <li>le message reste dans le fil a sa place : texte et section effaces en base, date de suppression gardee ;
+     *       l'ecran affiche « Retour supprimé par le conseiller » (son auteur) ou « … par l'équipe ITIC » (un admin) ;</li>
+     *   <li>un ancien retour repris (V66_2), decoupe en plusieurs messages, se supprime en entier, et sa ligne
+     *       d'origine dans cv_commentaires aussi (le texte n'existe plus nulle part en base) ;</li>
+     *   <li>une trace au journal d'audit : qui, quand, quels messages, sans le texte ;</li>
+     *   <li>aucun avis par e-mail et rien a lire pour l'etudiant (ConversationNotificationService, countFromSideAfter).</li>
+     * </ul>
+     * Deja supprime : rien ne change (pas de seconde trace).
+     */
+    private void deleteCvFeedback(ConversationMessage message, User actor) {
+        if (message.getKind() != ConversationMessageKind.CV_FEEDBACK) {
+            throw new AppException(HttpStatus.BAD_REQUEST, MessageKey.CONVERSATION_MESSAGE_NOT_DELETABLE);
+        }
+        User author = message.getAuthor();
+        boolean isAuthor = author != null && author.getId().equals(actor.getId());
+        boolean isAdmin = actor.getRole() != null && RoleEnum.ADMIN.equals(actor.getRole().getName());
+        if (!isAuthor && !isAdmin) {
+            throw new AppException(HttpStatus.FORBIDDEN, MessageKey.ACCESS_DENIED);
+        }
+        if (message.isDeleted()) {
+            return;
+        }
+        List<ConversationMessage> parts = message.getCvCommentId() == null
+                ? List.of(message)
+                : messageRepository.findAllByCvCommentIdOrderByIdAsc(message.getCvCommentId());
+        Instant now = Instant.now();
+        for (ConversationMessage part : parts) {
+            part.setBody("");
+            part.setCvSection(null);
+            part.setDeletedAt(now);
+            part.setDeletedByAuthor(isAuthor);
+        }
+        messageRepository.saveAll(parts);
+        if (message.getCvCommentId() != null) {
+            commentaireRepository.deleteById(message.getCvCommentId());
+        }
+
+        Student student = message.getConversation().getStudent();
+        String ids = parts.stream().map(m -> "n° " + m.getId()).collect(Collectors.joining(", "));
+        auditLogService.log(AuditAction.OTHER, actor, student.getId(),
+                "Retour sur le CV supprimé (message " + ids + ") dans le fil de l'étudiant "
+                        + student.getFirstName() + " " + student.getLastName()
+                        + (isAuthor ? ", par son auteur" : ", par un admin (équipe ITIC)"));
     }
 
     // ─── RGPD ───────────────────────────────────────────────────────────────
@@ -193,7 +313,7 @@ public class ConversationService {
         });
     }
 
-    /** Export RGPD : tout le fil de l'etudiant, dans l'ordre. */
+    /** Export RGPD : tout le fil de l'etudiant, dans l'ordre d'affichage ; un retour supprime y figure comme supprime. */
     @Transactional(readOnly = true)
     public List<GdprDataExportDto.ConversationMessageData> exportFor(UUID studentId) {
         return conversationRepository.findByStudentId(studentId)
@@ -202,7 +322,10 @@ public class ConversationService {
                                 .date(m.getCreatedAt())
                                 .fromStudent(m.isFromStudent())
                                 .author(exportAuthor(m))
-                                .message(m.getBody())
+                                .message(m.isDeleted() ? deletedLabel(m) : m.getBody())
+                                .label(m.getKind() == ConversationMessageKind.CV_FEEDBACK ? CV_FEEDBACK_LABEL : null)
+                                .cvSection(m.getCvSection())
+                                .deleted(m.isDeleted())
                                 .build())
                         .toList())
                 .orElse(List.of());
@@ -240,6 +363,11 @@ public class ConversationService {
     }
 
     private ConversationMessage post(Student student, User author, boolean fromStudent, String rawBody) {
+        return post(student, author, fromStudent, rawBody, ConversationMessageKind.MESSAGE, null);
+    }
+
+    private ConversationMessage post(Student student, User author, boolean fromStudent, String rawBody,
+                                     ConversationMessageKind kind, String cvSection) {
         String body = normalize(rawBody);
         Instant now = Instant.now();
         Conversation conversation = conversationRepository.findByStudentId(student.getId()).orElseGet(() -> {
@@ -256,6 +384,8 @@ public class ConversationService {
         message.setFromStudent(fromStudent);
         message.setBody(body);
         message.setCreatedAt(now);
+        message.setKind(kind);
+        message.setCvSection(cvSection);
         messageRepository.saveAndFlush(message);
 
         conversation.setLastMessageAt(now);
@@ -270,7 +400,11 @@ public class ConversationService {
         return message;
     }
 
-    /** Fins de ligne unifiees, espaces de debut et de fin retires ; vide ou trop long : refuse. */
+    /**
+     * Fins de ligne unifiees, espaces de debut et de fin retires ; vide ou trop long : refuse. Deux limites : 4000
+     * caracteres, et 4000 octets UTF-8 (base de production en SQL_ASCII, ou varchar(4000) compte des octets : sans ce
+     * controle, un texte accentue de 3 000 caracteres echouait en erreur 500).
+     */
     static String normalize(String raw) {
         String body = raw == null ? "" : raw.replace("\r\n", "\n").replace('\r', '\n').strip();
         if (body.isEmpty()) {
@@ -279,16 +413,33 @@ public class ConversationService {
         if (body.codePointCount(0, body.length()) > ConversationMessage.MAX_LENGTH) {
             throw new AppException(HttpStatus.BAD_REQUEST, MessageKey.CONVERSATION_MESSAGE_TOO_LONG);
         }
+        if (body.getBytes(StandardCharsets.UTF_8).length > ConversationMessage.MAX_BYTES) {
+            throw new AppException(HttpStatus.BAD_REQUEST, MessageKey.CONVERSATION_MESSAGE_TOO_LONG_BYTES);
+        }
         return body;
     }
 
-    /** Lu jusqu'au message demande (sans depasser le dernier du fil, sans jamais revenir en arriere). */
+    /**
+     * Lu jusqu'au message demande (sans depasser le dernier du fil, sans jamais revenir en arriere). Le fil s'affiche
+     * dans l'ordre (date, identifiant) : « lu jusqu'au message affiche X » marque lu tout ce qui est affiche avant X,
+     * y compris un ancien retour repris (V66_2) qui a une date ancienne mais un identifiant plus grand que X. Le front
+     * envoie le dernier message affiche.
+     */
     private void markRead(Conversation conversation, UUID userId, Long upTo) {
         long last = conversation.lastMessageId();
         if (last == 0) {
             return;
         }
         long target = upTo == null ? last : Math.min(upTo, last);
+        if (upTo != null) {
+            ConversationMessage shown = messageRepository.findById(upTo)
+                    .filter(m -> m.getConversation().getId().equals(conversation.getId()))
+                    .orElse(null);
+            if (shown != null) {
+                Long before = messageRepository.maxIdDisplayedUpTo(conversation.getId(), shown.getCreatedAt(), shown.getId());
+                target = Math.min(last, Math.max(target, orZero(before)));
+            }
+        }
         ConversationRead.Key key = new ConversationRead.Key(conversation.getId(), userId);
         ConversationRead read = readRepository.findById(key).orElseGet(() -> {
             ConversationRead created = new ConversationRead();
@@ -328,7 +479,22 @@ public class ConversationService {
                 known ? author.getFirstName() : null,
                 known ? author.getLastName() : null,
                 known ? UserMapper.roleOf(author).name() : null,
-                formerStaff);
+                formerStaff,
+                m.getKind().name(),
+                m.getCvSection(),
+                deletion(m));
+    }
+
+    /** null : pas supprime ; AUTHOR : par son auteur ; TEAM : par un admin qui n'en est pas l'auteur. */
+    private static String deletion(ConversationMessage m) {
+        if (!m.isDeleted()) {
+            return null;
+        }
+        return Boolean.FALSE.equals(m.getDeletedByAuthor()) ? DELETION_TEAM : DELETION_AUTHOR;
+    }
+
+    private static String deletedLabel(ConversationMessage m) {
+        return DELETION_TEAM.equals(deletion(m)) ? DELETED_BY_TEAM_LABEL : DELETED_BY_AUTHOR_LABEL;
     }
 
     private ConversationSummaryDto summary(Conversation c, UUID me, ConversationMessage last, long unread) {
@@ -346,10 +512,12 @@ public class ConversationService {
                 referent != null ? fullName(referent) : null,
                 referent != null && referent.getId().equals(me),
                 c.getLastMessageAt(),
-                last != null ? preview(last.getBody()) : null,
+                last != null && !last.isDeleted() ? preview(last.getBody()) : null,
                 last != null && last.isFromStudent(),
                 authorName,
-                unread);
+                unread,
+                last != null ? deletion(last) : null,
+                last != null && !last.isDeleted() && last.getKind() == ConversationMessageKind.CV_FEEDBACK);
     }
 
     private static ConversationThreadDto.Referent referentOf(Student student) {
@@ -364,7 +532,7 @@ public class ConversationService {
     private static String exportAuthor(ConversationMessage m) {
         User author = m.getAuthor();
         if (!m.isFromStudent() && (author == null || author.isAnonymized())) {
-            return FORMER_STAFF_LABEL;
+            return m.getKind() == ConversationMessageKind.CV_FEEDBACK ? TEAM_LABEL : FORMER_STAFF_LABEL;
         }
         return author != null ? fullName(author) : null;
     }

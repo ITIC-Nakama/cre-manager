@@ -412,3 +412,113 @@ Le `.env` du serveur est **réécrit à chaque déploiement** depuis le secret `
 - **Rien ne change pour personne au déploiement** : aucun étudiant n'a de lien, les cartes de l'Espace entreprise restent identiques tant qu'un étudiant n'en a pas saisi. Aucun e-mail, aucune variable.
 - **Recette** (données fictives) : en local (profil étudiant, cartes de l'Espace entreprise, fiche de l'équipe, 1280 et 390 px) et sur la version de test (profil, lien invalide refusé, « https:// » complété, cartes avec et sans portfolio, fiche de la conseillère). Deux défauts trouvés sur la version de test et corrigés : la fiche de l'équipe refusait une adresse sans « https:// » (contrôle du navigateur), et une panne du serveur s'affichait « Lien non valide ». Captures : `docs/captures/lot14/`.
 - **Retour arrière** : retour au jar précédent ; la colonne V66 est ignorée par l'ancien jar.
+
+## 11. Retours sur le CV dans la messagerie (V66.1 et V66.2)
+
+> ⚠️ **Ordre de livraison obligatoire** : V66.1 et V66.2 doivent arriver en production **AVANT** la branche d'intégration de l'Espace entreprise (V67 à V70). Si V67 est appliquée d'abord, Flyway refuse au démarrage une migration plus ancienne que la dernière appliquée (« Detected resolved migration not applied to database ») : il faudrait alors renuméroter ces deux migrations après la dernière version en prod (par exemple V71 et V72) et refaire la recette de migration.
+>
+> **Bases locales et branches du lot 15** : une base locale déjà passée en V67 ou plus (branches de l'Espace entreprise) **refusera de démarrer** avec cette branche, et inversement une base en V66.2 refusera les branches qui ne connaissent pas V66.1/V66.2 tant qu'elles n'ont pas été rebasées. Travailler sur une copie jetable de la base (ou, en local seulement, `SPRING_FLYWAY_OUT_OF_ORDER=true`) ; jamais en prod.
+>
+> **Conflits attendus avec les branches du lot 15** au moment de rebaser : `ConversationMessage` (colonnes `kind`, `cv_section`, `imported`, `cv_comment_id`, `deleted_at`, `deleted_by_author`), `ConversationMessageRepository` (ordre du fil par date puis identifiant), `ConversationService` (envoi et suppression d'un retour, limite en octets, aperçu de la liste, lecture « jusqu'au message affiché »), `ConversationNotificationService` (délai), `ConversationMessageDto` et `ConversationSummaryDto` (records **positionnels**, nouveaux champs `deletion` et `lastMessageDeletion` en dernier : tout champ ajouté d'un côté oblige à reprendre chaque `new ConversationMessageDto(...)` de l'autre), `MessageKey`, `fr.json`/`en.json`. À résoudre à la main, puis relancer toute la suite de tests.
+
+- **Migrations** (Flyway passe de 66 à 66.2) :
+  - **V66.1** (SQL, ASCII seul) : `conversation_messages.kind varchar(32) NOT NULL DEFAULT 'MESSAGE'`, `conversation_messages.cv_section varchar(64)` (nullable), `conversation_messages.imported boolean NOT NULL DEFAULT false`, `conversation_messages.cv_comment_id uuid`, `conversation_messages.deleted_at timestamptz` et `conversation_messages.deleted_by_author boolean` (nullables : retour repris, suppression d'un retour), `cv_commentaires.transferred_at timestamptz` et `cv_commentaires.transferred_message_id bigint` (nullables). Ajout de colonnes seulement (PostgreSQL 11+ : instantané, pas de réécriture de la table) ; tous les messages existants deviennent `MESSAGE`.
+  - **V66.2** (Java, `CvFeedbackTransfer`) : reprise des anciens retours dans la messagerie (règles : `REGLES_METIER.md` §26). Messages à la **date d'origine** du retour (le fil est trié par date puis identifiant), texte tel quel (plus de mention « Retour sur ton CV du … » en tête), reliés à leur retour (`cv_comment_id`) ; lus si l'étudiant avait tout lu (`conversation_reads` avancé, jamais reculé) ; date de dernier message d'un fil avancée jusqu'au retour repris s'il est plus récent, jamais reculée. Aucune ligne de `cv_commentaires` n'est supprimée ni modifiée, hormis les deux colonnes de reprise. **Aucun e-mail** au déploiement ; un avis déjà en attente part à son heure.
+- **Nombre attendu, à vérifier en prod** :
+  - **avant** le déploiement : `SELECT count(*) FROM cv_commentaires c JOIN cvs v ON v.id = c.cv_id JOIN users u ON u.id = v.student_id WHERE lower(u.email) NOT LIKE '%@rgpd.deleted' AND lower(u.email) NOT LIKE 'deleted\_%';` = nombre de retours à reprendre (noter aussi `SELECT count(*) FROM cv_commentaires;`) ;
+  - **après** : le journal du démarrage affiche « Reprise des retours CV dans la messagerie : N retour(s) repris, M message(s) créé(s), K retour(s) d'étudiants anonymisés laissé(s) de côté » ; contrôles `SELECT count(*) FROM cv_commentaires WHERE transferred_at IS NOT NULL;` (= N) et `SELECT count(*) FROM conversation_messages WHERE kind = 'CV_FEEDBACK';` (= M, M ≥ N : un retour long donne plusieurs messages) ; `SELECT count(*) FROM conversation_messages WHERE imported;` (= M) et `SELECT count(*) FROM conversation_messages WHERE imported AND cv_comment_id IS NULL;` (= 0) ; `SELECT max(octet_length(body)) FROM conversation_messages WHERE kind = 'CV_FEEDBACK';` ≤ 3900 ;
+  - aucun fil en attente d'avis à cause de la reprise : `SELECT count(*) FROM conversations WHERE coalesce(last_staff_message_id, 0) > coalesce(student_notified_message_id, 0);` ne doit pas augmenter entre avant et après.
+- **Recette de migration** (données fictives, refaite le 10/12 après les décisions sur la suppression et l'ordre du fil) : base jetable SQL_ASCII (`itic_cre_cvmsg_ascii`, recréée depuis une base locale en Flyway 64, sans V65) avec 72 retours, dont un de 9 000 caractères accentués avec emojis (9 731 octets), un de plus de 3 900 octets, un sans auteur, un seul caractère visible de 5 000 octets (lettre + accents combinants), quatre fils de test : A (question de l'étudiant sans réponse), B (prévenu par e-mail puis tout lu), C (message de l'équipe en attente d'avis), D (prévenu, pas encore lu), et un fil E qui **mélange** messages et anciens retours (message de l'équipe du 10/09, retours du 01/10 et du 20/10 de deux conseillers, message de l'étudiante du 05/11, réponse du 06/11, tout lu). V66 et V66.1 rejouées en SQL (transaction annulée, ASCII seul, 88/88 messages en `MESSAGE`, six colonnes ajoutées), puis démarrage du backend (Flyway 64 → 66.2 en 0,79 s, validation Hibernate du schéma) : 72 retours repris, 76 messages créés (tous `imported`, reliés à leur retour, **à la date d'origine du retour**, aucun en-tête), 3 891 octets au plus, UTF-8 valide. Fil E en base : ordre par identifiant E1 E4 E5 E2 E3, affiché E1 E2 E3 E4 E5 (date puis identifiant) ; repris lus (elle avait tout lu). A : l'aperçu de l'équipe reste la question ; B : repris lus, série traitée sans e-mail ; C : avis toujours en attente, parti à son heure (seul e-mail du démarrage) ; D : lecture inchangée. Délai des avis réglé à 2 min : nouveau message de l'équipe à B → un seul avis, 132 s après ; aucun e-mail « Nouveau commentaire » ; aucun avis pour A, D, l'orphelin ni le fil E (retours supprimés compris). Recette Playwright 1280 et 390 px (clair et sombre) : 58/59 contrôles. Suppression : la conseillère autrice voit « Supprimer » sur son seul retour, confirme, le retour devient « Retour supprimé par le conseiller » à sa place (texte effacé en base, 0 octet, ligne `cv_commentaires` supprimée, journal d'audit `OTHER` sans le texte) ; un admin supprime le retour d'un autre conseiller : « Retour supprimé par l'équipe ITIC » ; côté étudiante (390 px), même ordre, aucun texte supprimé visible, aucun non-lu. Le contrôle manqué était une attente fausse du script (l'admin voyait deux boutons « Supprimer » au lieu d'un : le fil E contient aussi un ancien retour du jeu de données de test, qu'un admin peut supprimer ; vérifié en base).
+- **Ce qui change dès le déploiement** :
+  - les étudiants qui avaient des retours voient dans « Messages » des messages « Retour sur ton CV », à leur date d'origine parmi les autres messages, déjà comptés comme lus s'ils avaient tout lu (sinon ils s'ajoutent à leurs non-lus) ; aucun e-mail pour ceux-là ;
+  - **tous les fils** sont affichés par date (puis identifiant) au lieu de l'ordre d'arrivée : les anciennes demandes d'aide reprises par V64, déjà en prod et jusqu'ici en fin de fil avec leur date d'origine, **remontent à leur date**. Lire le fil jusqu'au dernier message marque lu tout ce qui est affiché avant, ces messages compris ;
+  - côté équipe, l'aperçu de la liste ne change pas (un retour repris ne remplace pas une question d'étudiant restée sans réponse) ; la date de dernier message d'un fil peut avancer jusqu'au retour repris le plus récent, et le fil remonter un peu dans la liste ;
+  - tout message de la messagerie (retours compris) est limité à 4 000 octets en plus des 4 000 caractères : un long texte accentué est refusé avec un message clair (400) au lieu d'une erreur 500, et les compteurs de l'écran comptent de la même façon ;
+  - la page « Mon CV » n'affiche plus la liste des retours, seulement le rappel vers la messagerie ;
+  - un nouveau retour n'envoie plus l'e-mail « Nouveau commentaire sur votre CV » (décision provisoire) : l'étudiant reçoit l'avis habituel de la messagerie, après le délai ;
+  - un retour sur le CV se supprime seulement par son auteur ou un admin (bouton « Supprimer » sous le retour, côté équipe) : il reste dans le fil avec la mention « Retour supprimé par le conseiller » (ou « … par l'équipe ITIC » pour un admin, décision provisoire), texte effacé en base, trace au journal d'audit sans le texte, aucun avis.
+- **Anciennes versions du front encore en cache (PWA)** pendant la transition (jusqu'au rechargement automatique du front, §9.6, en général quelques minutes) :
+  - fiche CV de l'équipe : « Ajouter » envoie bien le retour dans la messagerie (sans section) et affiche « Commentaire ajouté », **mais le retour n'apparaît pas dans la liste** de l'ancienne fiche (elle lit `cv_commentaires`) : le conseiller peut croire à un échec et le renvoyer, d'où des **doublons** dans le fil de l'étudiant ;
+  - « Supprimer » un ancien retour suit la nouvelle règle : son auteur ou un admin le supprime (dans la messagerie, il devient « Retour supprimé par le conseiller ») ; un autre conseiller reçoit 403 et l'ancien écran affiche une erreur ;
+  - page « Mon CV » de l'étudiant : l'ancienne liste des retours (`GET /cv/me/comments`) reste lisible, sans les nouveaux ;
+  - **que faire** : prévenir l'équipe CRE le jour du déploiement de **recharger la page** (Ctrl + F5, ou fermer et rouvrir l'onglet) avant d'envoyer un retour ; si l'ancienne version reste affichée, vider le cache du site (le mécanisme du §9.6 désinscrit le service worker de lui-même s'il voit encore l'ancienne version après rechargement). Un doublon éventuel peut être supprimé par son auteur (ou un admin) depuis le fil : il reste alors « Retour supprimé par le conseiller ».
+- **Retour arrière** :
+  - retour au jar précédent : les colonnes ajoutées sont ignorées par l'ancien jar (`kind` a une valeur par défaut, les autres sont nullables) ; l'ancienne page CV affiche à nouveau la liste `cv_commentaires`, intacte ;
+  - les retours envoyés **après** le déploiement ne sont que dans la messagerie (pas dans `cv_commentaires`) : l'ancien jar les affiche comme des messages ordinaires, sans étiquette ;
+  - l'ancien jar trie de nouveau les fils par identifiant : les retours repris (date d'origine, sans mention en tête) s'affichent en fin de fil avec leur date ancienne ; un retour supprimé s'affiche comme un message vide ;
+  - l'historique Flyway garde 66.1 et 66.2 : l'ancien jar (qui ne les connaît pas) démarre si `spring.flyway.ignore-migration-patterns` accepte les migrations « futures » (comportement par défaut de Flyway 10 : `*:future` ignoré) ; à revérifier au moment du retour arrière ;
+  - pour rejouer la reprise plus tard (après correction), il suffirait de supprimer les messages `CV_FEEDBACK` concernés et de remettre `transferred_at` à null : **ne pas le faire sans décision**, la reprise ne doit pas être doublée (et un retour supprimé depuis n'a plus de ligne dans `cv_commentaires` : il ne serait pas repris).
+
+### 11.1 Procédure de livraison de #109 (retours CV dans la messagerie)
+
+**Principe** : #109 (V66.1 + V66.2) part **seule**, en un seul déploiement, **avant** toute fusion du lot 15 sur `main` (ordre Flyway, voir l'encadré du §11). #105 (bandeau « Installer ») est déjà en production depuis le 10/12 avec #110 (logo du CV) : la branche de #109 a été mise à jour avec ce `main` (fusion, conflits de documentation seulement) et retestée en entier. Samuel lance lui-même chaque script serveur, dans Git Bash ; l'assistant ne se connecte jamais au serveur. Durée : environ 1 h, un matin où quelqu'un peut surveiller jusqu'au soir (l'e-mail du soir part à 18 h).
+
+#### Étape 1 : comptage des retours en prod (Samuel, lecture seule, la veille ou le matin)
+```bash
+ssh root@10.190.0.16 'bash -s' < scripts/prod/comptage_retours_cv.sh
+```
+- Affiche seulement des nombres : version Flyway (attendu **66** en tête), retours CV au total, **retours à reprendre**, étudiants concernés (et sans fil), retours de plus de 3 900 octets, retours sans auteur, messages de la messagerie, fils en attente d'avis.
+- **Garder cette sortie** (la coller à Claude ou dans `SUIVI.md`) : c'est la référence du contrôle d'après.
+- Si Flyway n'est pas à 66, ou si une migration est en échec : **on s'arrête**.
+
+#### Étape 2 : sauvegarde de la base (Samuel, lecture seule, le jour J juste avant la fusion)
+```bash
+bash scripts/prod/sauvegarde_prod.sh
+```
+- Fichier daté dans `~/CRE-sauvegardes-prod/` (hors dépôt, hors OneDrive), avec `….controle.txt` à côté : vérifier `flyway_max=66` et `flyway_echecs=0`.
+- Le script refuse un fichier tronqué (il reste en `.part`) : dans ce cas, **pas de fusion**.
+- Recommandé : test de restauration sur ton poste, dans une base jetable, puis suppression :
+  ```bash
+  createdb -U postgres -E SQL_ASCII -l C -T template0 cre_restore_test
+  pg_restore -U postgres -d cre_restore_test --no-owner ~/CRE-sauvegardes-prod/<fichier>.dump
+  psql -U postgres -d cre_restore_test -Atc "SELECT count(*) FROM users; SELECT count(*) FROM cv_commentaires;"
+  dropdb -U postgres cre_restore_test
+  ```
+  (vraies données : ne rien garder, ne rien copier ailleurs.)
+
+#### Étape 3 : prévenir l'équipe CRE (5 min avant)
+- **Prévenir aussi du reclassement des anciens messages** : après le déploiement, chaque fil est trié par date. Les anciens retours sur le CV apparaissent à leur date d'origine, avec l'étiquette « Retour sur le CV » ; les anciennes demandes d'aide remontent elles aussi à leur date. Un fil peut donc sembler « réordonné », mais aucun message n'est perdu ni dupliqué.
+- Pendant ~10 min, ne pas envoyer de retour sur un CV ; après le déploiement, **recharger la page** (Ctrl + F5) avant d'en envoyer un (ancienne version en cache : voir « Anciennes versions du front » au §11).
+
+#### Étape 4 : « go merge » et déploiement
+- Sur le « go merge » de Samuel : mise en file de fusion de **#109** (merge commit). `cd.yml` construit, teste (Maven + Vitest), déploie, contrôle la santé.
+- Suivre le run « Continuous Deployment » jusqu'au vert. En cas d'échec du contrôle de santé, le pipeline remet tout seul le jar et le front précédents (§9.6) : passer directement à l'étape 6.
+
+#### Étape 5 : vérifications (Samuel, lecture seule, juste après)
+1. Déploiement :
+   ```bash
+   ssh root@10.190.0.16 'bash -s' < scripts/prod/verif_deploiement.sh
+   ```
+   Attendu : service `active/running`, `NRestarts=0`, `max=66 echecs=0`, **66.2 et 66.1 en tête** de la liste, « Successfully applied 2 migrations », `lignes ERROR : 0`.
+2. Retours repris :
+   ```bash
+   ssh root@10.190.0.16 'bash -s -- apres' < scripts/prod/comptage_retours_cv.sh
+   ```
+   Attendu :
+   - migrations 66.1 et 66.2 réussies : **2** ;
+   - retours repris = **« à reprendre » de l'étape 1** ; restés de côté : **0** ;
+   - messages repris ≥ retours repris (un retour long donne plusieurs messages) ; messages repris sans lien vers leur retour : **0** ; retours supprimés : **0** (personne n'a encore rien supprimé) ;
+   - taille max ≤ 4 000 octets ;
+   - fils en attente d'avis : à peu près la valeur d'avant (la reprise n'en crée pas) ;
+   - avis envoyés depuis 30 min : quelques-uns au plus (ceux qui étaient déjà dus), **pas des centaines** ;
+   - la ligne « Reprise des retours CV dans la messagerie : N retour(s) repris… » avec N = retours repris ; `lignes ERROR : 0`.
+3. À la main, depuis le réseau de l'école (navigation privée, 5 min) :
+   - admin : « Conversations » s'ouvre ; le fil d'un étudiant qui avait des retours montre « Retour sur le CV », **à sa date d'origine** parmi les autres messages ;
+   - fiche CV d'un étudiant **de test** : envoyer un retour → il apparaît dans son fil avec l'étiquette ; le supprimer (bouton « Supprimer » sous le retour) → « Retour supprimé par le conseiller » à la même place ; l'entrée apparaît dans le journal d'audit, sans le texte ;
+   - compte étudiant de test : « Messages » montre le retour et « Voir mon CV » ouvre le bon CV ; « Mon CV » ne liste plus les retours, seulement le lien vers la messagerie ;
+   - export RGPD de l'étudiant de test (« Mes données ») : le fil y figure, retour supprimé compris (`deleted: true`, sans son texte).
+
+#### Étape 6 : retour arrière (seulement si nécessaire)
+- **Quand** : erreur 500 générale, connexion impossible, retours visiblement faux ou en double, avalanche d'e-mails. Un détail d'affichage ne justifie pas un retour arrière : on corrige par une PR.
+- **Code** (cas normal) : sur le « go » de Samuel, « Revert » de la fusion de #109 sur GitHub (nouvelle PR, file de fusion, nouveau déploiement). **Jamais de force-push sur `main`.** Si le site est hors service en attendant, Samuel peut remettre à la main la version de secours sur le serveur (`/home/github-runner/itic-cre-backups/last-good.jar`, §9.6 ; c'est la version de `main` du 10/12, `4d2b3c5`, avec #110 et #105).
+- **Base, sans restauration** : rien à passer. Les colonnes ajoutées ont une valeur par défaut ou sont nullables, l'ancien jar les ignore, et Flyway 10 laisse de côté les migrations 66.1 et 66.2 qu'il ne connaît pas (`*:future`, comportement par défaut : `verif_deploiement.sh` doit montrer le service actif après le retour). `cv_commentaires` est intacte, sauf les retours supprimés entre-temps : l'ancienne page CV relit ses retours. L'ancien jar trie les fils par identifiant : les retours repris (sans en-tête, à leur date d'origine) s'affichent en fin de fil comme des messages ordinaires, un retour supprimé comme un message vide ; les retours envoyés après le déploiement ne sont que dans la messagerie.
+- **Restauration complète** (seulement si des données sont abîmées ; on perd tout ce qui a été saisi depuis la sauvegarde) : après le « Revert » déployé, Samuel, sur le serveur :
+  ```bash
+  scp ~/CRE-sauvegardes-prod/<fichier>.dump root@10.190.0.16:/tmp/cre.dump
+  ssh root@10.190.0.16
+  systemctl stop itic-backend
+  sudo -u postgres pg_restore --clean --if-exists --no-owner -d <base> /tmp/cre.dump
+  systemctl start itic-backend
+  rm /tmp/cre.dump
+  ```
+  puis `verif_deploiement.sh` (Flyway **66** en tête).
