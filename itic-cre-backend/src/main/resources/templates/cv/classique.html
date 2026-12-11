@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <!--
   Modele "Classique" (maquette Jules) : une colonne, sobre. En-tete : nom en marine, poste vise, coordonnees,
-  logo ITIC tout en haut a droite, lisible, et photo (portrait 5:6) juste en dessous, sur le meme bord droit ;
-  sans photo, le logo seul (demande de Jules du 10/12). Pied « Etudiant(e) ITIC Paris ».
+  photo (portrait 5:6) seule en haut a droite ; sans photo, nom et coordonnees sur toute la largeur. Logo ITIC en bas
+  a droite de chaque page (demande de Jules du 11/12). Pied « Etudiant(e) ITIC Paris » apres la derniere section.
   Titres en capitales espacees, filet gris. Ordre par defaut : formation d'abord (CvTemplate.CLASSIQUE).
 -->
 <html xmlns:th="http://www.thymeleaf.org" th:lang="${lang}">
@@ -27,11 +27,15 @@
                      color: [(${navy})]; margin: 0 0 1.8mm 0; padding-bottom: 0.9mm; border-bottom: 0.25mm solid #d5dbe5; }
     .entry-title { color: #111827; }
     .entry-sub { font-style: italic; }
+    /* Avec photo : nom et coordonnees a cote de la colonne photo (22 mm + 4 mm d'ecart). Sans photo : toute la largeur. */
+    .with-photo .header-identity { margin-right: 26mm; }
   </style>
+  <style th:replace="~{cv/fragments :: pageLogoCss}"></style>
 </head>
 <body>
-  <div class="header">
-    <div class="brand-aside"><th:block th:replace="~{cv/fragments :: brandColumn(${logoNavy})}"></th:block></div>
+  <div th:replace="~{cv/fragments :: pageLogo(${logoNavy})}"></div>
+  <div class="header" th:classappend="${photo != null} ? 'with-photo'">
+    <div th:replace="~{cv/fragments :: photoColumn}"></div>
     <div class="header-identity">
       <div class="name" th:text="${fullName}">Prénom Nom</div>
       <div class="title" th:if="${fmt.present(cv.identite.titre)}" th:text="${cv.identite.titre}">Poste visé</div>
