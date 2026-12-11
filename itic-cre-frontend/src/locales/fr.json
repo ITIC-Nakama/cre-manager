@@ -2599,6 +2599,7 @@
       "staff_author": "{{name}} · équipe CRE"
     },
     "cv_feedback": {
+      "badge": "Retour CV",
       "tag_student": "Retour sur ton CV",
       "tag_staff": "Retour sur le CV",
       "see_section": "Voir la section",

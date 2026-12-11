@@ -239,6 +239,20 @@ class CvFeedbackDeletionIntegrationTest {
     }
 
     @Test
+    @DisplayName("Liste des fils de l'équipe : un retour sur le CV en dernier message est signalé (badge « Retour CV »), un message ordinaire non, un retour supprimé non plus (il a sa propre mention)")
+    void listPreviewFlagsCvFeedback() throws Exception {
+        long feedback = feedback(referent, TEXT, null);
+        perform(get("/dashboard/conversations?q=ines.suppretour"), referent)
+                .andExpect(jsonPath("$.data.content[0].lastMessageCvFeedback").value(true));
+        perform(deleteFeedback(feedback), referent).andExpect(status().isNoContent());
+        perform(get("/dashboard/conversations?q=ines.suppretour"), referent)
+                .andExpect(jsonPath("$.data.content[0].lastMessageCvFeedback").value(false));
+        sendMessage("Bonjour, pense à relancer l'entreprise.");
+        perform(get("/dashboard/conversations?q=ines.suppretour"), referent)
+                .andExpect(jsonPath("$.data.content[0].lastMessageCvFeedback").value(false));
+    }
+
+    @Test
     @DisplayName("Export RGPD : un retour supprimé y figure comme supprimé, sans son texte")
     void gdprExportShowsDeletedFeedback() throws Exception {
         long feedback = feedback(referent, TEXT, "accroche");

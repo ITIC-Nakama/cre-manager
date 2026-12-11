@@ -177,5 +177,20 @@ describe('Onglet « Conversations » : supprimer un retour sur le CV', () => {
     await renderAt('/supervisor/conversations');
 
     expect(await screen.findByText('Retour supprimé par l’équipe ITIC')).toBeTruthy();
+    expect(screen.queryByTestId('cv-feedback-badge')).toBeNull();
+  });
+
+  it('liste : un retour sur le CV en dernier message porte le badge « Retour CV » (sans date), un message ordinaire non', async () => {
+    serve(thread(), [
+      { ...ines, lastMessagePreview: 'Ton accroche est trop longue.', lastMessageFromStudent: false,
+        lastMessageAuthorName: 'Claire Conseil', lastMessageCvFeedback: true },
+      { ...ines, conversationId: 'conv-2', studentId: 'stu-2', studentFirstName: 'Paul', lastMessagePreview: 'Bonjour',
+        lastMessageFromStudent: true, lastMessageCvFeedback: false }]);
+    await renderAt('/supervisor/conversations');
+
+    const badge = await screen.findByTestId('cv-feedback-badge');
+    expect(badge.textContent).toBe('Retour CV');
+    expect(badge.closest('p')?.textContent).toContain('Claire Conseil : Ton accroche est trop longue.');
+    expect(screen.getAllByTestId('cv-feedback-badge')).toHaveLength(1);
   });
 });

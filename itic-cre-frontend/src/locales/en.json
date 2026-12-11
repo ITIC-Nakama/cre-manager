@@ -2599,6 +2599,7 @@
       "staff_author": "{{name}} · career team"
     },
     "cv_feedback": {
+      "badge": "CV feedback",
       "tag_student": "Feedback on your CV",
       "tag_staff": "Feedback on the CV",
       "see_section": "See the section",

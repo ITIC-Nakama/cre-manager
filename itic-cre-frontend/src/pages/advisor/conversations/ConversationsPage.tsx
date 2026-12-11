@@ -170,7 +170,15 @@ function ConversationList({ selectedStudentId }: { selectedStudentId?: string })
                         <span className={`shrink-0 text-[11px] ${c.unreadCount ? 'text-[#E2762F] font-semibold' : 'text-slate-400'}`}>{formatWhen(c.lastMessageAt)}</span>
                       </div>
                       <div className="flex items-center justify-between gap-2 mt-0.5">
-                        <p className={`text-xs truncate ${c.unreadCount ? 'text-slate-700 dark:text-slate-200' : 'text-slate-500 dark:text-slate-400'}`}>{preview(c)}</p>
+                        <p className={`text-xs truncate ${c.unreadCount ? 'text-slate-700 dark:text-slate-200' : 'text-slate-500 dark:text-slate-400'}`}>
+                          {c.lastMessageCvFeedback && !c.lastMessageDeletion && (
+                            <span data-testid="cv-feedback-badge"
+                              className="mr-1.5 inline-block align-[1px] px-1.5 rounded-full text-[10px] leading-4 font-bold bg-amber-100 dark:bg-amber-900/60 text-amber-900 dark:text-amber-100">
+                              {t('conversation.cv_feedback.badge', 'Retour CV')}
+                            </span>
+                          )}
+                          {preview(c)}
+                        </p>
                         {c.unreadCount > 0 && (
                           <span className="shrink-0 min-w-[20px] h-5 px-1.5 rounded-full bg-[#E2762F] text-white text-[10px] font-bold flex items-center justify-center"
                             aria-label={t('conversation.staff.unread_aria', { count: c.unreadCount, defaultValue: '{{count}} non lu(s)' })}>

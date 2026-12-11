@@ -477,6 +477,7 @@ bash scripts/prod/sauvegarde_prod.sh
   (vraies données : ne rien garder, ne rien copier ailleurs.)
 
 #### Étape 3 : prévenir l'équipe CRE (5 min avant)
+- **Prévenir aussi du reclassement des anciens messages** : après le déploiement, chaque fil est trié par date. Les anciens retours sur le CV apparaissent à leur date d'origine, avec l'étiquette « Retour sur le CV » ; les anciennes demandes d'aide remontent elles aussi à leur date. Un fil peut donc sembler « réordonné », mais aucun message n'est perdu ni dupliqué.
 - Pendant ~10 min, ne pas envoyer de retour sur un CV ; après le déploiement, **recharger la page** (Ctrl + F5) avant d'en envoyer un (ancienne version en cache : voir « Anciennes versions du front » au §11).
 
 #### Étape 4 : « go merge » et déploiement

@@ -86,6 +86,8 @@ export interface ConversationSummary {
   unreadCount: number;
   /** Dernier message : retour sur le CV supprimé (aperçu null) ; null ou absent sinon. */
   lastMessageDeletion?: ConversationMessageDeletion | null;
+  /** Dernier message : un retour sur le CV (non supprimé) : badge « Retour CV » devant l'aperçu. */
+  lastMessageCvFeedback?: boolean;
 }
 
 export interface ConversationSummaryPage {

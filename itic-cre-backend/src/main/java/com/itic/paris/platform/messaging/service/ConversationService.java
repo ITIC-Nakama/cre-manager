@@ -516,7 +516,8 @@ public class ConversationService {
                 last != null && last.isFromStudent(),
                 authorName,
                 unread,
-                last != null ? deletion(last) : null);
+                last != null ? deletion(last) : null,
+                last != null && !last.isDeleted() && last.getKind() == ConversationMessageKind.CV_FEEDBACK);
     }
 
     private static ConversationThreadDto.Referent referentOf(Student student) {
