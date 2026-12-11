@@ -52,21 +52,22 @@
   /* Emplacement photo (fragment photoSlot) du Moderne et du Bandeau, toujours reserve : sans photo, une boite de la
      meme taille et de la meme bordure, mais transparente. Rien de visible dans le PDF, et la mise en page ne bouge pas. */
   /* Classique et Lineaire : colonne de droite de l'en-tete (fragment brandColumn, demande de Jules du 10/12), ou le
-     logo etait a cote de la photo. Logo ITIC tout en haut a droite, a une taille lisible (44 mm, « ENSEIGNEMENT
-     SUPERIEUR PRIVE » compris), puis la photo juste en dessous, sur le meme bord droit. Sans photo, le logo reste seul : aucun emplacement reserve. line-height 0 : pas
+     logo etait a cote de la photo. Logo ITIC tout en haut a droite, puis la photo juste en dessous, sur le meme bord
+     droit. Largeur du logo : 26,4 mm (44 mm le 10/12, reduit d'environ 40 % le 11/12 : trop gros, retour de Jules) ;
+     la colonne suit, et la place gagnee revient au nom, aux coordonnees et au profil. Sans photo, le logo reste seul : aucun emplacement reserve. line-height 0 : pas
      d'interligne sous les images. */
   .brand { line-height: 0; text-align: right; }
   /* La colonne flotte a droite (images seulement, aucun texte : voir l'en-tete ATS ci-dessus). Le texte de gauche (nom, coordonnees, puis le profil) remonte a cote de la photo au lieu de
      laisser un vide sous les coordonnees : sans cela, logo + photo empiles allongeaient l'en-tete de 14 mm et un
      CV d'une page passait a deux. Fond blanc et 4 mm de marge interieure : les filets des titres s'arretent avant
      la photo au lieu de passer dessous. */
-  .brand-aside { float: right; width: 44mm; padding: 0 0 2mm 4mm; background: #ffffff; }
+  .brand-aside { float: right; width: 26.4mm; padding: 0 0 2mm 4mm; background: #ffffff; }
   /* Nom, poste vise et coordonnees : largeur fixe (contenu moins la colonne), avec ou sans photo, pour qu'ils ne
      bougent jamais. Seul le profil (section-profile) remonte a cote de la photo ; les autres sections passent sous
      la colonne (clear) : les tableaux titre / date des entrees ne contournent pas un float dans openhtmltopdf. */
-  .header-identity { margin-right: 48mm; }
+  .header-identity { margin-right: 30.4mm; }
   .section-profile { clear: none; }
-  .brand .logo { width: 44mm; height: auto; }
+  .brand .logo { width: 26.4mm; height: auto; }
   .photo-wrap { line-height: 0; text-align: right; margin-top: 2.5mm; }
   /* Morceau de coordonnees insecable (« Mobilite : Ile-de-France ») : passe a la ligne en entier. Sinon la coupure
      au trait d'union donnait « Ile-de- France » a l'extraction du texte (ATS). Les liens font de meme (.link). */

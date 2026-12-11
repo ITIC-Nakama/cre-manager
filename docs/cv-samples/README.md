@@ -25,6 +25,7 @@ PDF produits par le vrai moteur de rendu de l'assistant (`CvRenderService`, celu
 - **Données entièrement fictives** (`CvSampleFixtures.fullCv()` et `longCv()`), e-mails en `example.com`.
 - La photo est une **silhouette dessinée** par le test (aucune vraie personne).
 - Classique et Linéaire, depuis le 10/12/2026 (demande de Jules) : **logo ITIC lisible tout en haut à droite, photo juste en dessous** sur le même bord droit ; sans photo, le logo reste seul, sans emplacement vide.
+- Logo ITIC réduit d'environ 40 % le 11/12/2026 (demande de Jules : trop gros) : 26,4 mm pour Classique et Linéaire, 19,8 mm pour le Moderne, 18,6 mm pour le Bandeau ; mêmes positions, aucun CV ne change de nombre de pages.
 - Moderne et Bandeau (maquettes de Jules, inchangés) : logo au-dessus du nom, **emplacement de la photo toujours réservé** à droite (sans photo, il reste vide et la mise en page est identique).
 - Photo carrée pour le Linéaire, portrait 5:6 pour les autres ; nom et coordonnées au même endroit avec ou sans photo.
 - Paramètres : langue du CV `fr`, ordre des sections par défaut de chaque modèle.

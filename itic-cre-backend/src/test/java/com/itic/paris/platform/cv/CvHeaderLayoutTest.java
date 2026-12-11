@@ -49,7 +49,8 @@ import static org.mockito.Mockito.when;
  * ITIC tout en haut a droite, a une taille lisible ; photo juste en dessous, sur le meme bord droit ; sans photo, le
  * logo seul, sans emplacement vide. Moderne et Bandeau gardent leur maquette (logo en haut a gauche, au-dessus du nom,
  * photo a droite : decision de Samuel du 10/12). Partout : nom et coordonnees ni decales ni coupes, CV d'une page
- * toujours sur une page. Mesure faite sur le vrai PDF (position des images dessinees) et sur le HTML de
+ * toujours sur une page. Le 11/12, logo reduit d'environ 40 % dans les quatre modeles (trop gros, retour de Jules) :
+ * memes positions, la place gagnee revient au contenu, un CV long ne prend pas de page de plus. Mesure faite sur le vrai PDF (position des images dessinees) et sur le HTML de
  * l'apercu. Donnees et photo fictives (CvSampleFixtures, image unie generee).
  */
 class CvHeaderLayoutTest {
@@ -57,8 +58,13 @@ class CvHeaderLayoutTest {
     private static final float MM = 72f / 25.4f;
     /** Bord droit du contenu : page A4 (210 mm) moins la marge de 15 mm commune a tous les modeles. */
     private static final float RIGHT_EDGE_MM = 195f;
-    /** Largeur minimale du logo pour que « ITIC PARIS » se lise (32 mm avant : trop petit, retour de Jules). */
-    private static final float READABLE_LOGO_MM = 40f;
+    /**
+     * Largeur du logo de Classique et Lineaire : 26,4 mm (44 mm le 10/12, reduit d'environ 40 % le 11/12 : trop gros,
+     * retour de Jules). Moderne : 19,8 mm (33 avant). Bandeau : 18,6 mm (31 avant).
+     */
+    private static final float LOGO_MM = 26.4f;
+    private static final java.util.Map<CvTemplate, Float> LOGO_LEFT_MM =
+            java.util.Map.of(CvTemplate.MODERNE, 19.8f, CvTemplate.BANDEAU, 18.6f);
 
     private final ICloudStorage storage = mock(ICloudStorage.class);
     private final CvRenderService renderService =
@@ -70,7 +76,7 @@ class CvHeaderLayoutTest {
     void logoTopRightAndPhotoBelow(CvTemplate template) throws IOException {
         Header header = header(template, true);
 
-        assertThat(header.logo.widthMm()).as("largeur du logo").isGreaterThanOrEqualTo(READABLE_LOGO_MM);
+        assertThat(header.logo.widthMm()).as("largeur du logo, reduite d'environ 40 %").isCloseTo(LOGO_MM, within(0.5f));
         assertThat(header.logo.rightMm()).as("logo contre le bord droit").isCloseTo(RIGHT_EDGE_MM, within(1f));
         assertThat(header.photo).as("photo dessinee").isNotNull();
         assertThat(header.photo.rightMm()).as("photo sur le meme bord droit que le logo")
@@ -92,7 +98,7 @@ class CvHeaderLayoutTest {
         assertThat(without.photo).as("aucune photo dessinee").isNull();
         assertThat(without.logo.rightMm()).isCloseTo(with.logo.rightMm(), within(0.5f));
         assertThat(without.logo.topMm()).isCloseTo(with.logo.topMm(), within(0.5f));
-        assertThat(without.logo.widthMm()).isGreaterThanOrEqualTo(READABLE_LOGO_MM);
+        assertThat(without.logo.widthMm()).isCloseTo(LOGO_MM, within(0.5f));
 
         // Aucun emplacement photo reserve, ni dans le PDF, ni dans l'apercu quand l'etudiant ne veut pas de photo.
         CvDraftData data = data(false);
@@ -121,7 +127,8 @@ class CvHeaderLayoutTest {
             float logoLeft = h.logo.x / MM;
             assertThat(logoLeft).as("%s : logo aligne a gauche sur le nom", template).isCloseTo(h.nameLeftMm, within(1f));
             assertThat(h.logo.bottomMm()).as("%s : logo au-dessus du nom", template).isLessThan(h.nameTopMm);
-            assertThat(h.logo.widthMm()).as("%s : logo a sa taille de maquette", template).isBetween(30f, 34f);
+            assertThat(h.logo.widthMm()).as("%s : logo reduit d'environ 40 %%", template)
+                    .isCloseTo(LOGO_LEFT_MM.get(template), within(0.5f));
             if (withPhoto) {
                 assertThat(h.photo).as("photo dessinee").isNotNull();
                 assertThat(h.photo.rightMm()).as("%s : photo contre le bord droit", template).isCloseTo(RIGHT_EDGE_MM, within(1f));
@@ -144,7 +151,7 @@ class CvHeaderLayoutTest {
             // La ligne des coordonnees tient sur une ligne : rien de repousse a la ligne par la colonne de droite.
             assertThat(h.text.split("\\R")).as("coordonnees sur une seule ligne")
                     .anyMatch(l -> l.contains("06 12 34 56 78") && l.contains("amina.diallo@example.com") && l.contains("Paris 11e"));
-            assertThat(h.nameLeftMm).as("nom a gauche, ni decale ni coupe").isLessThan(RIGHT_EDGE_MM - READABLE_LOGO_MM);
+            assertThat(h.nameLeftMm).as("nom a gauche, ni decale ni coupe").isLessThan(RIGHT_EDGE_MM - LOGO_MM);
         }
         assertThat(without.nameLeftMm).isCloseTo(with.nameLeftMm, within(0.5f));
         assertThat(without.nameTopMm).isCloseTo(with.nameTopMm, within(0.5f));
@@ -158,6 +165,50 @@ class CvHeaderLayoutTest {
                 .as("%s : CV complet avec photo", template).isEqualTo(1);
         assertThat(renderService.renderPdf(student(false), data(false), options(template)).pageCount())
                 .as("%s : CV complet sans photo", template).isEqualTo(1);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(CvTemplate.class)
+    @DisplayName("Un CV long reste sur deux pages, avec et sans photo (le logo reduit n'ajoute pas de page)")
+    void longCvKeepsItsPageCount(CvTemplate template) throws IOException {
+        for (boolean withPhoto : new boolean[]{true, false}) {
+            CvDraftData data = CvSampleFixtures.longCv();
+            data.getIdentite().setAfficherPhoto(withPhoto);
+            assertThat(renderService.renderPdf(student(withPhoto), data, options(template)).pageCount())
+                    .as("%s : CV long %s photo", template, withPhoto ? "avec" : "sans").isEqualTo(2);
+        }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(value = CvTemplate.class, names = {"CLASSIQUE", "LINEAIRE"})
+    @DisplayName("Classique et Lineaire avec photo : la place gagnee sur la colonne du logo revient au profil")
+    void profileUsesTheFreedSpace(CvTemplate template) throws IOException {
+        // Avant (colonne de 44 mm + 4 mm d'ecart), la premiere ligne du profil remontait a cote de la photo et revenait
+        // a la ligne a 146 mm. Logo plus petit : la colonne est plus etroite et plus courte, cette ligne prend toute
+        // la largeur.
+        float oldLimitMm = RIGHT_EDGE_MM - 48f;
+        CvDraftData data = data(true);
+        String accroche = data.getAccroche().replaceAll("\\s+", " ");
+        byte[] pdf = renderService.renderPdf(student(true), data, options(template)).bytes();
+        float[] maxRight = {0f};
+        try (PDDocument doc = Loader.loadPDF(pdf)) {
+            PDFTextStripper stripper = new PDFTextStripper() {
+                @Override
+                protected void writeString(String text, List<org.apache.pdfbox.text.TextPosition> positions) {
+                    String line = text.trim().replaceAll("\\s+", " ");
+                    if (maxRight[0] == 0f && line.length() > 10 && accroche.startsWith(line)) {
+                        for (org.apache.pdfbox.text.TextPosition g : positions) {
+                            maxRight[0] = Math.max(maxRight[0], (g.getXDirAdj() + g.getWidthDirAdj()) / MM);
+                        }
+                    }
+                }
+            };
+            stripper.setStartPage(1);
+            stripper.setEndPage(1);
+            stripper.getText(doc);
+        }
+        assertThat(maxRight[0]).as("%s : premiere ligne du profil au-dela de l'ancienne colonne", template)
+                .isGreaterThan(oldLimitMm + 2f).isLessThanOrEqualTo(RIGHT_EDGE_MM + 0.5f);
     }
 
     @ParameterizedTest(name = "{0}")
