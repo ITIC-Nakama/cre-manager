@@ -491,13 +491,18 @@ class CvAtsExtractionTest {
 
     @ParameterizedTest(name = "{0}, photo = {1}")
     @MethodSource("templatesWithAndWithoutPhoto")
-    @DisplayName("Logo ITIC toujours en haut de la page, avec ou sans photo (jamais dans le pied ni plus bas) ; photo en haut")
-    void logoStaysAtTheTopNextToThePhoto(CvTemplate template, boolean photo) throws Exception {
+    @DisplayName("Logo ITIC : en haut de la page (Moderne, Bandeau) ou dans la marge basse (Classique, Lineaire, depuis le 11/12) ; photo en haut")
+    void logoPlacementAndPhotoAtTheTop(CvTemplate template, boolean photo) throws Exception {
         List<float[]> images = imagePlacements(render(template, sample(photo), photo));
         // Logo : seule image large (plus de 3 fois plus large que haute) ; le symbole du pied du Classique est etroit.
         List<float[]> logos = images.stream().filter(i -> i[2] > 3 * i[3]).toList();
         assertThat(logos).as("%s : un seul logo", template).hasSize(1);
-        assertThat(logos.get(0)[1]).as("%s : logo dans les 30 premiers mm", template).isLessThan(30 * MM);
+        if (template == CvTemplate.CLASSIQUE || template == CvTemplate.LINEAIRE) {
+            // Pied de page (retour de Jules du 11/12) : sous les 282 mm ou s'arrete le contenu, rien ne le chevauche.
+            assertThat(logos.get(0)[1]).as("%s : logo dans la marge basse", template).isGreaterThan(282 * MM);
+        } else {
+            assertThat(logos.get(0)[1]).as("%s : logo dans les 30 premiers mm", template).isLessThan(30 * MM);
+        }
         if (photo) {
             float[] picture = images.stream().filter(i -> i[2] <= 3 * i[3] && i[3] > 15 * MM).findFirst().orElseThrow();
             assertThat(picture[1]).as("%s : photo en haut", template).isLessThan(30 * MM);
