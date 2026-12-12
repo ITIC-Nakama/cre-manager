@@ -52,4 +52,17 @@ public interface CompanySpaceAccessTokenRepository extends JpaRepository<Company
     @Query("SELECT t FROM CompanySpaceAccessToken t WHERE t.company.id = :companyId AND t.awaitingApproval = true "
             + "AND t.revokedAt IS NULL")
     List<CompanySpaceAccessToken> findAwaitingFor(@Param("companyId") UUID companyId);
+
+    /** Corrections du 12/12 : l'entreprise a une demande d'accès en attente de validation. */
+    @Query("SELECT count(t) > 0 FROM CompanySpaceAccessToken t WHERE t.company.id = :companyId "
+            + "AND t.awaitingApproval = true AND t.revokedAt IS NULL")
+    boolean existsAwaitingFor(@Param("companyId") UUID companyId);
+
+    /**
+     * Corrections du 12/12 : une entreprise jamais validée, au même SIRET, attend la validation d'ITIC. Un nouveau
+     * formulaire avec une autre adresse e-mail ne doit pas recevoir de lien tant que la demande n'est pas tranchée.
+     */
+    @Query("SELECT count(t) > 0 FROM CompanySpaceAccessToken t WHERE t.company.siret = :siret "
+            + "AND t.company.approvedAt IS NULL AND t.awaitingApproval = true AND t.revokedAt IS NULL")
+    boolean existsAwaitingForUnapprovedSiret(@Param("siret") String siret);
 }

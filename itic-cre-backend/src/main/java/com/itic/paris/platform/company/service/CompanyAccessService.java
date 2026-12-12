@@ -85,11 +85,14 @@ public class CompanyAccessService {
 
     public enum Choice { OFFER, PROFILES }
 
-    /** Formulaire public. website : champ piège (rempli = robot). offer* : seulement pour le choix OFFER. */
+    /**
+     * Formulaire public. website : champ piège (rempli = robot) ; formElapsedMs : durée de saisie mesurée par le site
+     * (moins de 3 s = robot, absente = ancienne version du site, acceptée). offer* : seulement pour le choix OFFER.
+     */
     public record AccessForm(String choice, String company, String siret, String headcount, String nafCode, String idcc,
                              String contactName, String email, String phone, Boolean termsAccepted, String website,
                              String offerTitle, String offerProgramSlug, String offerStartDate, String offerLocation,
-                             String offerDescription) {
+                             String offerDescription, Long formElapsedMs) {
     }
 
     /** Ce que le navigateur sait de son accès (préremplissage de « Ce profil m'intéresse »). */
@@ -180,7 +183,7 @@ public class CompanyAccessService {
     @Transactional
     public void submit(AccessForm form, String key, String clientIp) {
         CompanySpaceSettings settings = settingsService.requireAccess(key);
-        if (form.website() != null && !form.website().isBlank()) {
+        if (RobotTrap.isRobot(form.website(), form.formElapsedMs(), "formulaire d'accès")) {
             return;
         }
         if (!rateLimiter.tryAcquire("company-space-access:ip:" + clientIp, formsPerIp, Duration.ofHours(1))
@@ -228,8 +231,15 @@ public class CompanyAccessService {
             // créé ni envoyé.
             return;
         }
-        boolean needsApproval = settings.isAccessApprovalRequired()
-                && (known.isEmpty() || known.get().getApprovedAt() == null);
+        // Corrections du 12/12 : une entreprise en attente de validation reste en attente, quelle que soit l'adresse
+        // e-mail utilisée (même fiche, ou autre fiche jamais validée au même SIRET), même si le réglage est repassé à
+        // « accordées automatiquement » entre-temps. Une entreprise déjà validée garde son accès direct (lot 15.4).
+        boolean submitterUnapproved = known.isEmpty() || known.get().getApprovedAt() == null;
+        boolean pendingValidation = submitterUnapproved
+                && ((known.isPresent() && tokenRepository.existsAwaitingFor(known.get().getId()))
+                || (details.siret() != null && tokenRepository.existsAwaitingForUnapprovedSiret(details.siret())));
+        boolean needsApproval = pendingValidation
+                || (settings.isAccessApprovalRequired() && submitterUnapproved);
         if (offer != null && known.isPresent()) {
             // Lot 15.3 : plafond d'offres par entreprise et par jour (réglable), vérifié avant toute écriture.
             offerValidators.checkDailyCap(known.get());

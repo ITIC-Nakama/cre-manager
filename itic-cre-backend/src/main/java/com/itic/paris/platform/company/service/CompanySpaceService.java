@@ -114,8 +114,9 @@ public class CompanySpaceService {
     public record CvFile(InputStream content, String fileName) {
     }
 
+    /** website : champ piège ; formElapsedMs : durée de saisie mesurée par le site (moins de 3 s = robot). */
     public record RequestForm(String slug, UUID candidateId, String company, String contactName, String email,
-                              String phone, String message, String website) {
+                              String phone, String message, String website, Long formElapsedMs) {
     }
 
     private final CompanySpaceSettingsService settingsService;
@@ -270,7 +271,7 @@ public class CompanySpaceService {
     @Transactional
     public void submitRequest(RequestForm form, String key, String clientIp, String accessToken) {
         CompanySpaceSettings settings = settingsService.requireAccess(key);
-        if (form.website() != null && !form.website().isBlank()) {
+        if (RobotTrap.isRobot(form.website(), form.formElapsedMs(), "formulaire « Ce profil m'intéresse »")) {
             return;
         }
         if (!rateLimiter.tryAcquire("company-space-request:ip:" + clientIp, requestsPerIp, Duration.ofHours(1))

@@ -135,6 +135,23 @@ function useOfferDecided() {
     };
 }
 
+/** Sans accents ni majuscules, pour comparer des intitulés français. */
+const plain = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+
+/**
+ * Corrections du 12/12 : type de contrat proposé d'après l'intitulé de l'offre. « stage » donne Stage ;
+ * « alternance », « apprentissage » ou « professionnalisation » donnent Alternance. Sinon : aucun choix par défaut,
+ * et le type reste obligatoire pour publier.
+ */
+export function guessContractTypeId(title: string, types: ContractTypeDetail[] | undefined): string {
+    if (!types) return '';
+    const t = plain(title);
+    const byLabel = (needle: string) => types.find((c) => c.active && plain(c.label).includes(needle))?.id ?? '';
+    if (/\bstag(e|iaire)/.test(t)) return byLabel('stage');
+    if (/alternan|apprenti|professionnalisation/.test(t)) return byLabel('alternance');
+    return '';
+}
+
 /** Relecture : corriger l'offre, choisir le type de contrat et l'adresse de candidature, puis valider (ou enregistrer). */
 function ReviewModal({ offer, onClose }: { offer: AdminCompanyOffer; onClose: () => void }) {
     const { t } = useTranslation();
@@ -150,8 +167,9 @@ function ReviewModal({ offer, onClose }: { offer: AdminCompanyOffer; onClose: ()
         queryKey: ['contract-types', 'active'],
         queryFn: () => fetchAllReferenceData<ContractTypeDetail>(`${CONTRACT_TYPES_BASE_PATH}/active/list`),
     });
-    // Par défaut « Alternance » (le cas le plus courant pour les entreprises de l'Espace entreprise).
-    const contract = contractTypeId ?? contractTypes?.find((c) => c.label.toLowerCase() === 'alternance')?.id ?? '';
+    // Corrections du 12/12 : le type de contrat est proposé d'après l'intitulé ; sinon aucun choix par défaut
+    // (le type reste obligatoire pour publier).
+    const contract = contractTypeId ?? guessContractTypeId(offer.title, contractTypes);
     // Seuls les champs modifiés partent au serveur : une offre restée en file peut avoir une date de démarrage
     // déjà passée, que le serveur refuserait si on la renvoyait telle quelle en corrigeant seulement l'intitulé.
     const edits: CompanyOfferEdit = {};

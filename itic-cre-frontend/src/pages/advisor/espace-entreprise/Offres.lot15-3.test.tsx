@@ -9,7 +9,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import ProgramView from '../../../components/company/ProgramView';
 import OfferCard from '../../../components/shared/OfferCard';
-import OffersTab from './OffersTab';
+import OffersTab, { guessContractTypeId } from './OffersTab';
 import OfferValidationSection from './OfferValidationSection';
 import { fetchNewCompanyRequestCount } from '../../../api-s/requests/CompanySpaceRequest';
 import type {
@@ -321,5 +321,45 @@ describe('Lot 15.3 : pastilles et étiquette', () => {
         expect(screen.getByTestId('company-space-badge').textContent).toBe('Espace entreprise');
         rerender(<MemoryRouter><QueryClientProvider client={new QueryClient()}><OfferCard offer={{ ...job, fromCompanySpace: false }} {...props} /></QueryClientProvider></MemoryRouter>);
         expect(screen.queryByTestId('company-space-badge')).toBeNull();
+    });
+});
+
+describe('Corrections du 12/12 : type de contrat proposé d’après l’intitulé de l’offre', () => {
+    const types = [...contractTypes, { id: 'ct-stage', label: 'Stage', description: null, active: true, createdAt: '2026-01-01T00:00:00Z' }];
+
+    it('« stage » donne Stage ; alternance, apprentissage ou professionnalisation donnent Alternance ; sinon aucun choix', () => {
+        expect(guessContractTypeId('Stage assistant(e) comptable', types)).toBe('ct-stage');
+        expect(guessContractTypeId('Recherche STAGIAIRE marketing', types)).toBe('ct-stage');
+        expect(guessContractTypeId('Alternance développeur web', types)).toBe('ct-alt');
+        expect(guessContractTypeId('Contrat d’apprentissage — vente', types)).toBe('ct-alt');
+        expect(guessContractTypeId('Contrat de professionnalisation', types)).toBe('ct-alt');
+        expect(guessContractTypeId('Chargé(e) de clientèle', types)).toBe('');
+        // « stage » au milieu d’un mot ne compte pas.
+        expect(guessContractTypeId('Community manager backstage', types)).toBe('');
+    });
+
+    it('intitulé ambigu : aucun type présélectionné et « Valider et publier » désactivé tant que le type n’est pas choisi', async () => {
+        const ambiguous = { ...offer, title: 'Chargé(e) de clientèle' };
+        serve({ '/company-space/offers': { content: [ambiguous], pendingCount: 1, canDecide: true }, '/jobboard/contract-types/active/list': types });
+        wrap(<OffersTab />);
+        await settle();
+        fireEvent.click(screen.getByRole('button', { name: /Relire et valider/ }));
+        await settle();
+        const dialog = screen.getByRole('dialog', { name: 'Relire l’offre de Acme Fictive' });
+        expect((within(dialog).getByTestId('offer-contract') as HTMLSelectElement).value).toBe('');
+        const approve = within(dialog).getByRole('button', { name: /Valider et publier/ }) as HTMLButtonElement;
+        expect(approve.disabled).toBe(true);
+        fireEvent.change(within(dialog).getByTestId('offer-contract'), { target: { value: 'ct-stage' } });
+        expect(approve.disabled).toBe(false);
+    });
+
+    it('« Stage … » : le type Stage est présélectionné dans la relecture', async () => {
+        const stage = { ...offer, title: 'Stage assistant(e) RH' };
+        serve({ '/company-space/offers': { content: [stage], pendingCount: 1, canDecide: true }, '/jobboard/contract-types/active/list': types });
+        wrap(<OffersTab />);
+        await settle();
+        fireEvent.click(screen.getByRole('button', { name: /Relire et valider/ }));
+        await settle();
+        expect((screen.getByTestId('offer-contract') as HTMLSelectElement).value).toBe('ct-stage');
     });
 });
