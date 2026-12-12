@@ -1,0 +1,315 @@
+/*
+ * Espace entreprise v2 — lot 15.5 « design cinématique ».
+ *
+ * La vitrine d'ITIC Paris auprès des entreprises : sections claires (blanc, gris #f5f5f7) et sections noires
+ * plein écran, un seul accent de couleur (le bleu ITIC #3F74FF, valeur du site officiel iticparis.com), grande
+ * typographie Inter auto-hébergée, matières translucides, découpes en diagonale.
+ *
+ * Tout est rattaché à la classe racine `.ee` (posée par CompanyLayout) : rien ne fuit vers le reste du site,
+ * et le mode sombre forcé du CRE (index.css) est retiré le temps de la visite.
+ */
+
+/* Inter 4.1 (variable, 100 → 900) : l'axe optique joue le rôle d'Inter Display sur les grands titres.
+   Licence SIL OFL 1.1 : src/assets/fonts/LICENSE-Inter.txt. */
+@font-face {
+  font-family: 'InterVariable';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('../assets/fonts/InterVariable.woff2') format('woff2');
+}
+
+.ee {
+  /* Le bleu ITIC, repris du site officiel (#3F74FF), et sa valeur d'appui. */
+  --ee-blue: #3f74ff;
+  --ee-blue-press: #2f63ee;
+  /* Encres et fonds, esprit page produit : noir doux, gris discrets. */
+  --ee-ink: #1d1d1f;
+  --ee-ink-soft: #55555a;
+  --ee-ink-faint: #86868b;
+  --ee-paper: #ffffff;
+  --ee-mist: #f5f5f7;
+  --ee-night: #060608;
+  --ee-night-ink: #f5f5f7;
+  --ee-night-soft: #a1a1a6;
+  /* Une seule grammaire de mouvement. */
+  --ee-ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  font-family: 'InterVariable', 'Inter', ui-sans-serif, system-ui, 'Segoe UI', Roboto, sans-serif;
+  font-optical-sizing: auto;
+  font-feature-settings: 'cv11' 1, 'ss01' 1;
+  color: var(--ee-ink);
+  background: var(--ee-paper);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  accent-color: var(--ee-blue);
+}
+
+.ee ::selection {
+  background: color-mix(in srgb, var(--ee-blue) 22%, transparent);
+}
+
+/* ─── Typographie ───────────────────────────────────────────────────────────── */
+
+/* Titre héros : 56 → 96 px sur ordinateur, 40 → 48 px sur téléphone, approche serrée. */
+.ee-hero-title {
+  font-size: clamp(2.5rem, 1.1rem + 6.2vw, 6rem);
+  line-height: 1.02;
+  letter-spacing: -0.03em;
+  font-weight: 750;
+}
+
+.ee-title {
+  font-size: clamp(1.9rem, 1rem + 3.4vw, 3.5rem);
+  line-height: 1.06;
+  letter-spacing: -0.025em;
+  font-weight: 720;
+}
+
+.ee-subtitle {
+  font-size: clamp(1.05rem, 0.95rem + 0.6vw, 1.375rem);
+  line-height: 1.45;
+  letter-spacing: -0.012em;
+  font-weight: 450;
+}
+
+.ee-kicker {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ee-blue);
+}
+
+.ee-body {
+  font-size: 1.0625rem; /* corps 17 px */
+  line-height: 1.55;
+}
+
+/* ─── Boutons pilule ────────────────────────────────────────────────────────── */
+
+.ee-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 980px;
+  font-weight: 600;
+  font-size: 1.0625rem;
+  padding: 0.8rem 1.6rem;
+  cursor: pointer;
+  transition: transform 0.2s var(--ee-ease), background-color 0.2s var(--ee-ease),
+    color 0.2s var(--ee-ease), box-shadow 0.2s var(--ee-ease), opacity 0.2s var(--ee-ease);
+}
+
+.ee-btn:active {
+  transform: scale(0.97); /* réaction à l'appui */
+}
+
+.ee-btn:focus-visible,
+.ee a:focus-visible,
+.ee button:focus-visible,
+.ee input:focus-visible,
+.ee select:focus-visible,
+.ee textarea:focus-visible,
+.ee [role='option']:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--ee-blue) 55%, transparent);
+  outline-offset: 2px;
+  border-radius: 12px;
+}
+
+.ee .ee-btn:focus-visible {
+  border-radius: 980px;
+}
+
+.ee-btn-primary {
+  background: var(--ee-blue);
+  color: #fff;
+}
+
+.ee-btn-primary:hover {
+  background: var(--ee-blue-press);
+}
+
+.ee-btn-quiet {
+  background: color-mix(in srgb, var(--ee-ink) 6%, transparent);
+  color: var(--ee-ink);
+}
+
+.ee-btn-quiet:hover {
+  background: color-mix(in srgb, var(--ee-ink) 11%, transparent);
+}
+
+.ee-dark .ee-btn-quiet,
+.ee-night .ee-btn-quiet {
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--ee-night-ink);
+}
+
+.ee-link {
+  color: var(--ee-blue);
+  font-weight: 600;
+}
+
+.ee-link:hover {
+  text-decoration: underline;
+}
+
+/* ─── Matières ──────────────────────────────────────────────────────────────── */
+
+/* Barre flottante translucide (flou d'arrière-plan). */
+.ee-glass {
+  background: rgba(255, 255, 255, 0.72);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.06);
+}
+
+.ee-glass-dark {
+  background: rgba(18, 18, 20, 0.72);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+
+.ee-card {
+  background: var(--ee-paper);
+  border-radius: 1.25rem;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05), 0 8px 28px rgba(0, 0, 0, 0.06);
+}
+
+/* Section noire plein écran (moments forts). */
+.ee-night {
+  background: var(--ee-night);
+  color: var(--ee-night-ink);
+}
+
+.ee-night .ee-subtitle,
+.ee-night .ee-body {
+  color: var(--ee-night-soft);
+}
+
+/* ─── Découpes en diagonale (« slash ») ─────────────────────────────────────── */
+
+.ee-slash-bottom {
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - clamp(28px, 5vw, 84px)), 0 100%);
+}
+
+.ee-slash-top {
+  clip-path: polygon(0 clamp(28px, 5vw, 84px), 100% 0, 100% 100%, 0 100%);
+}
+
+.ee-slash-both {
+  clip-path: polygon(0 clamp(28px, 5vw, 84px), 100% 0, 100% calc(100% - clamp(28px, 5vw, 84px)), 0 100%);
+}
+
+/* ─── Squelettes de chargement (jamais d'écran vide) ────────────────────────── */
+
+.ee-skeleton {
+  position: relative;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--ee-ink) 7%, transparent);
+  border-radius: 0.75rem;
+}
+
+.ee-skeleton::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.65), transparent);
+  animation: ee-shimmer 1.6s var(--ee-ease) infinite;
+}
+
+@keyframes ee-shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+/* ─── Bande d'images qui défile lentement ───────────────────────────────────── */
+
+.ee-marquee {
+  display: flex;
+  gap: 1.25rem;
+  width: max-content;
+  animation: ee-marquee 48s linear infinite;
+}
+
+.ee-marquee:hover {
+  animation-play-state: paused;
+}
+
+@keyframes ee-marquee {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+/* ─── Images ────────────────────────────────────────────────────────────────── */
+
+.ee-photo {
+  object-fit: cover;
+  width: 100%;
+  height: 100%;
+}
+
+/* Fondu enchaîné entre photos empilées (la classe active passe à 1). */
+.ee-crossfade {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 1.1s var(--ee-ease);
+}
+
+.ee-crossfade[data-active='true'] {
+  opacity: 1;
+}
+
+/* ─── Mouvement réduit : des fondus simples, sans déplacement ───────────────── */
+
+@media (prefers-reduced-motion: reduce) {
+  .ee *,
+  .ee *::before,
+  .ee *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.15s !important;
+    scroll-behavior: auto !important;
+  }
+
+  .ee-marquee {
+    animation: none;
+  }
+
+  .ee-skeleton::after {
+    animation: none;
+  }
+}
+
+/* Transitions de vue entre les pages (View Transitions API, repli automatique sans effet). */
+@media not (prefers-reduced-motion: reduce) {
+  .ee-root::view-transition-old(root) {
+    animation: ee-vt-out 0.22s var(--ee-ease) both;
+  }
+
+  .ee-root::view-transition-new(root) {
+    animation: ee-vt-in 0.34s var(--ee-ease) both;
+  }
+}
+
+@keyframes ee-vt-out {
+  to {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes ee-vt-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}

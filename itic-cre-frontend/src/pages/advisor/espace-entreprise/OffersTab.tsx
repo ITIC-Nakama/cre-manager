@@ -12,6 +12,7 @@ import {
 import type { AdminCompanyOffer, CompanyOfferEdit, CompanyOfferStatus } from '../../../api-s/requests/CompanySpaceRequest';
 import { CONTRACT_TYPES_BASE_PATH, fetchAllReferenceData } from '../../../api-s/requests/ReferenceDataRequest';
 import type { ContractTypeDetail } from '../../../types/models/JobOffer';
+import { guessContractTypeId } from './offerContractGuess';
 import { getApiErrorMessage } from '../../../utils/errorHelper';
 import { NEW_REQUESTS_KEY } from './useNewCompanyRequestCount';
 
@@ -133,23 +134,6 @@ function useOfferDecided() {
         queryClient.invalidateQueries({ queryKey: NEW_REQUESTS_KEY });
         queryClient.invalidateQueries({ queryKey: ['company-space', 'companies'] });
     };
-}
-
-/** Sans accents ni majuscules, pour comparer des intitulés français. */
-const plain = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-
-/**
- * Corrections du 12/12 : type de contrat proposé d'après l'intitulé de l'offre. « stage » donne Stage ;
- * « alternance », « apprentissage » ou « professionnalisation » donnent Alternance. Sinon : aucun choix par défaut,
- * et le type reste obligatoire pour publier.
- */
-export function guessContractTypeId(title: string, types: ContractTypeDetail[] | undefined): string {
-    if (!types) return '';
-    const t = plain(title);
-    const byLabel = (needle: string) => types.find((c) => c.active && plain(c.label).includes(needle))?.id ?? '';
-    if (/\bstag(e|iaire)/.test(t)) return byLabel('stage');
-    if (/alternan|apprenti|professionnalisation/.test(t)) return byLabel('alternance');
-    return '';
 }
 
 /** Relecture : corriger l'offre, choisir le type de contrat et l'adresse de candidature, puis valider (ou enregistrer). */

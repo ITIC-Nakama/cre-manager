@@ -9,7 +9,8 @@ import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import ProgramView from '../../../components/company/ProgramView';
 import OfferCard from '../../../components/shared/OfferCard';
-import OffersTab, { guessContractTypeId } from './OffersTab';
+import OffersTab from './OffersTab';
+import { guessContractTypeId } from './offerContractGuess';
 import OfferValidationSection from './OfferValidationSection';
 import { fetchNewCompanyRequestCount } from '../../../api-s/requests/CompanySpaceRequest';
 import type {
