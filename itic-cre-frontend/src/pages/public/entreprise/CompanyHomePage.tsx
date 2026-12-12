@@ -21,36 +21,23 @@ const EMPLOYERS = ['Air France', 'SNCF', 'Leroy Merlin', 'McDonald’s France', 
  */
 export default function CompanyHomePage() {
     const { t } = useTranslation();
-    const { data, isLoading } = useCompanyDirectory();
+    const { data } = useCompanyDirectory();
     const heroRef = useRef<HTMLElement>(null);
     const { scrollYProgress } = useScroll({ target: heroRef, offset: ['start start', 'end start'] });
     const parallaxY = useTransform(scrollYProgress, [0, 1], ['0%', '16%']);
 
-    if (isLoading || !data) {
-        // Le squelette porte aussi la cible du parallaxe : useScroll exige une référence posée dès le premier rendu.
-        return (
-            <div ref={(el) => { heroRef.current = el; }} className="min-h-[100svh] bg-white px-6 pt-28 sm:pt-40" aria-busy="true"
-                aria-label={t('company.loading', 'Chargement de l’Espace entreprise')}>
-                <div className="mx-auto max-w-5xl space-y-6">
-                    <div className="ee-skeleton h-6 w-44" />
-                    <div className="ee-skeleton h-24 w-full max-w-3xl" />
-                    <div className="ee-skeleton h-6 w-80 max-w-full" />
-                    <div className="grid gap-4 pt-8 sm:grid-cols-3">
-                        <div className="ee-skeleton h-40" /><div className="ee-skeleton h-40" /><div className="ee-skeleton h-40" />
-                    </div>
-                </div>
-            </div>
-        );
-    }
-
-    const programs = data.levels.flatMap((l) => l.domains.flatMap((d) => d.programs));
+    // Le héros (photo plein écran) se rend sans attendre l'annuaire : la photo — l'élément le plus grand de
+    // l'écran (LCP) — part au réseau tout de suite au lieu d'attendre la réponse de l'API. Les textes et les
+    // sections suivantes arrivent avec les données.
+    const programs = data ? data.levels.flatMap((l) => l.domains.flatMap((d) => d.programs)) : [];
     const totalCv = programs.reduce((sum, p) => sum + p.cvCount, 0);
-    const domainCount = new Set(data.levels.flatMap((l) => l.domains.map((d) => d.domain))).size;
+    const domainCount = data ? new Set(data.levels.flatMap((l) => l.domains.map((d) => d.domain))).size : 0;
 
     return (
         <>
             {/* ─── 1. Ouverture : photo du campus plein écran, titre mot par mot ─── */}
-            <section ref={heroRef} className="ee-night relative flex min-h-[100svh] items-end overflow-hidden sm:items-center">
+            <section ref={heroRef} aria-busy={data ? undefined : true}
+                className="ee-night relative flex min-h-[100svh] items-end overflow-hidden sm:items-center">
                 <motion.div className="absolute inset-0 will-change-transform" style={{ y: parallaxY }} aria-hidden="true">
                     <Photo photo={photo('campus-facade')} eager sizes="100vw" className="scale-105" />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/45 to-black/25" />
@@ -62,30 +49,40 @@ export default function CompanyHomePage() {
                     style={{ rotate: -10 }} initial={{ x: '0%' }} animate={{ x: '145%' }} transition={{ duration: 0.95, ease: EASE, delay: 0.18 }} />
 
                 <div className="relative mx-auto w-full max-w-6xl px-6 pb-28 pt-32 sm:py-40">
-                    <motion.p className="ee-kicker" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }}
-                        transition={{ duration: 0.5, ease: EASE, delay: 0.35 }}>
-                        ITIC Paris · {t('company.title', 'Espace Entreprise')}
-                    </motion.p>
-                    <h1 className="ee-hero-title mt-4 max-w-4xl text-white">
-                        <WordReveal text={data.texts.homeTitle} delay={0.45} />
-                    </h1>
-                    {data.texts.homeIntro && (
-                        <motion.p className="ee-subtitle mt-6 max-w-2xl text-[#d6d6db]"
-                            initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }}
-                            transition={{ duration: 0.6, ease: EASE, delay: 0.9 }}>
-                            {data.texts.homeIntro}
-                        </motion.p>
+                    {data ? (
+                        <>
+                            <motion.p className="ee-kicker" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }}
+                                transition={{ duration: 0.5, ease: EASE, delay: 0.35 }}>
+                                ITIC Paris · {t('company.title', 'Espace Entreprise')}
+                            </motion.p>
+                            <h1 className="ee-hero-title mt-4 max-w-4xl text-white">
+                                <WordReveal text={data.texts.homeTitle} delay={0.45} />
+                            </h1>
+                            {data.texts.homeIntro && (
+                                <motion.p className="ee-subtitle mt-6 max-w-2xl text-[#d6d6db]"
+                                    initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }}
+                                    transition={{ duration: 0.6, ease: EASE, delay: 0.9 }}>
+                                    {data.texts.homeIntro}
+                                </motion.p>
+                            )}
+                            <motion.div className="mt-9 flex flex-wrap items-center gap-3"
+                                initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }}
+                                transition={{ duration: 0.6, ease: EASE, delay: 1.05 }}>
+                                <Link to="/entreprise/candidats" viewTransition onClick={tapFeedback} className="ee-btn ee-btn-primary">
+                                    {t('company.home.cta', 'Voir nos candidats')} <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                                </Link>
+                                <Link to="/entreprise/comment-ca-marche" viewTransition onClick={tapFeedback} className="ee-btn ee-btn-quiet">
+                                    {t('company.nav.how', 'Comment ça marche')}
+                                </Link>
+                            </motion.div>
+                        </>
+                    ) : (
+                        <div className="max-w-2xl space-y-5" aria-label={t('company.loading', 'Chargement de l’Espace entreprise')}>
+                            <div className="ee-skeleton h-6 w-44 opacity-40" />
+                            <div className="ee-skeleton h-20 w-full opacity-40" />
+                            <div className="ee-skeleton h-6 w-80 max-w-full opacity-30" />
+                        </div>
                     )}
-                    <motion.div className="mt-9 flex flex-wrap items-center gap-3"
-                        initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }}
-                        transition={{ duration: 0.6, ease: EASE, delay: 1.05 }}>
-                        <Link to="/entreprise/candidats" viewTransition onClick={tapFeedback} className="ee-btn ee-btn-primary">
-                            {t('company.home.cta', 'Voir nos candidats')} <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                        </Link>
-                        <Link to="/entreprise/comment-ca-marche" viewTransition onClick={tapFeedback} className="ee-btn ee-btn-quiet">
-                            {t('company.nav.how', 'Comment ça marche')}
-                        </Link>
-                    </motion.div>
                 </div>
                 <motion.div aria-hidden="true" className="absolute bottom-6 left-1/2 hidden -translate-x-1/2 text-white/60 sm:block"
                     initial={{ opacity: 0 }} animate={{ opacity: 1, y: [0, 7, 0] }}
@@ -93,6 +90,8 @@ export default function CompanyHomePage() {
                     <ChevronDown className="h-6 w-6" />
                 </motion.div>
             </section>
+
+            {data && <>
 
             {/* ─── 2. Les chiffres, qui comptent jusqu'à leur valeur ─────────────── */}
             <section className="bg-white">
@@ -254,6 +253,8 @@ export default function CompanyHomePage() {
                     </Reveal>
                 </div>
             </section>
+
+            </>}
         </>
     );
 }
