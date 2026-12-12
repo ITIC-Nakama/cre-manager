@@ -147,6 +147,8 @@ public class EmailTemplateService {
         context.setVariable("expiresOn", expiresOn);
         context.setVariable("offerTitle", offerTitle);
         context.setVariable("privacyUrl", frontendUrl + "/privacy");
+        // Lot 15.5 : grande image du campus (copie stable servie par le front, les clients mail ne lisent pas le bundle).
+        context.setVariable("heroUrl", frontendUrl + "/images/entreprise-campus-email.jpg");
         context.setVariable("brandName", brandName);
         return templateEngine.process("email/company-space-access", context);
     }
