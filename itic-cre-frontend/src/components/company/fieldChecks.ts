@@ -15,6 +15,26 @@ export type FieldErrors<K extends string = string> = Partial<Record<K, string>>;
 /** Identifiant du message d'erreur d'un champ (pour `aria-describedby`). */
 export const errorId = (fieldId: string) => `${fieldId}-erreur`;
 
+/**
+ * Fait défiler l'écran jusqu'au champ et lui donne le focus (A.1). Si le champ n'est pas encore monté
+ * (changement d'étape animé), réessaie à chaque image pendant un instant.
+ */
+export function focusField(fieldId: string, deadlineMs = 1200) {
+    const start = Date.now();
+    const tryFocus = () => {
+        const element = document.getElementById(fieldId);
+        if (!element) {
+            if (Date.now() - start < deadlineMs) requestAnimationFrame(tryFocus);
+            return;
+        }
+        const reduced = typeof window.matchMedia === 'function'
+            && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        element.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'center' });
+        element.focus({ preventScroll: true });
+    };
+    tryFocus();
+}
+
 export function useFieldErrors<K extends string>() {
     const [errors, setErrors] = useState<FieldErrors<K>>({});
     /** Nombre de champs fautifs au dernier clic sur le bouton (0 : pas de résumé affiché). */
@@ -39,11 +59,7 @@ export function useFieldErrors<K extends string>() {
         setErrors(all);
         setSummaryCount(faulty.length);
         if (faulty.length === 0) return true;
-        const element = document.getElementById(idOf(faulty[0]));
-        const reduced = typeof window.matchMedia === 'function'
-            && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        element?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'center' });
-        element?.focus({ preventScroll: true });
+        focusField(idOf(faulty[0]));
         return false;
     };
 

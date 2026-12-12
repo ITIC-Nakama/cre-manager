@@ -81,6 +81,9 @@ export default defineConfig({
       workbox: {
         // version.json n'est jamais précaché (extension json absente de la liste) : il doit toujours venir du réseau.
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+        // La police Inter (352 Ko) ne sert qu'aux pages publiques /entreprise, hors périmètre PWA :
+        // inutile de la précacher chez tous les étudiants et conseillers.
+        globIgnores: ['**/InterVariable-*.woff2'],
         // Exclure de l'interception SPA Service Worker pour éviter les redirections React :
         // - L'API backend (/api/)
         // - Les dashboards de monitoring (/status, /netdata)

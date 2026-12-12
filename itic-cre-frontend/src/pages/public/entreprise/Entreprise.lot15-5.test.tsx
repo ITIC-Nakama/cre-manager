@@ -10,6 +10,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import AccessRequestModal from '../../../components/company/AccessRequestModal';
+import EeModal, { EeConfirm } from '../../../components/company/EeModal';
 import CompanyAccessPage from './CompanyAccessPage';
 import CompanyLayout from './CompanyLayout';
 import CompanyThanksPage from './CompanyThanksPage';
@@ -169,5 +170,22 @@ describe('Page de confirmation /entreprise/merci', () => {
         );
         expect(screen.getByText('Accueil entreprise')).toBeTruthy();
         expect(screen.queryByTestId('thanks-page')).toBeNull();
+    });
+});
+
+describe('Fenêtres empilées (récapitulatif au-dessus du formulaire)', () => {
+    it('Échap ne ferme que la fenêtre du dessus, jamais le formulaire en dessous', async () => {
+        const closeForm = vi.fn();
+        const closeRecap = vi.fn();
+        wrap(
+            <>
+                <EeModal onClose={closeForm} label="Formulaire"><p>Saisie en cours</p></EeModal>
+                <EeConfirm title="Tout est bon ?" confirmLabel="Envoyer" onConfirm={() => {}} onCancel={closeRecap} />
+            </>,
+        );
+        await settle();
+        fireEvent.keyDown(window, { key: 'Escape' });
+        expect(closeRecap).toHaveBeenCalledTimes(1);
+        expect(closeForm).not.toHaveBeenCalled();
     });
 });

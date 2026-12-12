@@ -638,6 +638,18 @@ class CompanyAccessIntegrationTest {
                         + "\"message\":\"Bonjour\",\"formElapsedMs\":500}")).andExpect(status().isAccepted());
         assertThat(requestRepository.count()).isEqualTo(before);
         assertThat(output.getOut()).doesNotContain("robot4@spam-fictive.test");
+
+        // Mais avec un accès valable, le formulaire arrive prérempli : un envoi en moins de 3 s est humain
+        // et doit être enregistré (seul le champ piège reste éliminatoire).
+        String raw = submitAndCaptureToken(profilesForm("rh@verte-fictive.test", "Verte Fictive", "Lia"));
+        publicCall(post("/public/entreprise/acces/ouvrir").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"token\":\"" + raw + "\"}")).andExpect(status().isOk());
+        publicCall(post("/public/entreprise/demandes").cookie(new Cookie(CompanyAccessCookie.NAME, raw))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"company\":\"Verte Fictive\",\"contactName\":\"Lia\",\"email\":\"rh@verte-fictive.test\","
+                        + "\"message\":\"Ce profil nous intéresse\",\"formElapsedMs\":900}"))
+                .andExpect(status().isAccepted());
+        assertThat(requestRepository.count()).isEqualTo(before + 1);
     }
 
     @Test

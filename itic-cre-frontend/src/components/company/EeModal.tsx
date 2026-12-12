@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { motion } from 'motion/react';
 import { X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -16,14 +16,26 @@ export default function EeModal({ onClose, label, children, size = 'md', testId 
     size?: 'sm' | 'md' | 'lg';
     testId?: string;
 }) {
-    useModalLayer();
+    // covered = une autre modale (récapitulatif, confirmation…) est ouverte par-dessus : Échap ne doit alors
+    // fermer QUE celle du dessus, jamais ce formulaire (sinon toute la saisie disparaît d'un coup).
+    const covered = useModalLayer();
     useEffect(() => {
+        if (covered) return;
         const onKey = (e: KeyboardEvent) => {
             if (e.key === 'Escape') onClose();
         };
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);
-    }, [onClose]);
+    }, [onClose, covered]);
+
+    // Focus : la fenêtre prend le focus à l'ouverture (annonce par les lecteurs d'écran, Tab part du bon
+    // endroit) et le rend à l'élément qui l'avait au moment de la fermeture.
+    const panelRef = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        panelRef.current?.focus({ preventScroll: true });
+        return () => before?.focus({ preventScroll: true });
+    }, []);
 
     const width = size === 'sm' ? 'sm:max-w-md' : size === 'lg' ? 'sm:max-w-2xl' : 'sm:max-w-lg';
     return (
@@ -33,11 +45,12 @@ export default function EeModal({ onClose, label, children, size = 'md', testId 
                 className="absolute inset-0 cursor-default bg-black/45 backdrop-blur-[2px]"
                 initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.25 }} />
             <motion.div
+                ref={panelRef} tabIndex={-1}
                 initial={{ opacity: 0, y: 26, scale: 0.98 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
                 className={`relative w-full ${width} max-h-[92dvh] overflow-y-auto overscroll-contain rounded-t-[1.75rem]
-                    bg-white text-[#1d1d1f] shadow-2xl sm:rounded-[1.75rem]`}>
+                    bg-white text-[#1d1d1f] shadow-2xl outline-none sm:rounded-[1.75rem]`}>
                 {children}
             </motion.div>
         </div>

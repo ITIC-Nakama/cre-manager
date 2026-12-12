@@ -271,7 +271,12 @@ public class CompanySpaceService {
     @Transactional
     public void submitRequest(RequestForm form, String key, String clientIp, String accessToken) {
         CompanySpaceSettings settings = settingsService.requireAccess(key);
-        if (RobotTrap.isRobot(form.website(), form.formElapsedMs(), "formulaire « Ce profil m'intéresse »")) {
+        // Corrections du 12/12 : pour une entreprise avec un accès valable, le formulaire arrive prérempli
+        // (entreprise, contact, message) : l'envoyer en moins de 3 s est un geste humain normal. Le critère de
+        // durée ne vaut donc que pour les envois anonymes ; le champ piège, lui, s'applique toujours.
+        Optional<CompanySpaceCompany> current = accessService.current(accessToken);
+        if (RobotTrap.isRobot(form.website(), current.isPresent() ? null : form.formElapsedMs(),
+                "formulaire « Ce profil m'intéresse »")) {
             return;
         }
         if (!rateLimiter.tryAcquire("company-space-request:ip:" + clientIp, requestsPerIp, Duration.ofHours(1))
@@ -301,7 +306,7 @@ public class CompanySpaceService {
         r.setMessage(message);
         r.setCreatedAt(Instant.now());
         // Lot 15.2 : demande rattachée à la fiche de l'entreprise quand elle a un accès valable.
-        accessService.current(accessToken).ifPresent(r::setCompanyAccount);
+        current.ifPresent(r::setCompanyAccount);
         requestRepository.save(r);
 
         if (settings.getNotificationEmail() != null && !settings.getNotificationEmail().isBlank()) {

@@ -10,7 +10,7 @@ import EeModal, { EeConfirm, EeModalHeader } from './EeModal';
 import { ErrorSummary, FieldError, TrapField } from './formErrors';
 import {
     checkCompany, checkContactName, checkEmail, checkPhone, checkSiret, checkStartDate, checkTerms,
-    errorId, serverError, todayIso, useFieldErrors, type FieldErrors,
+    errorId, focusField, serverError, todayIso, useFieldErrors, type FieldErrors,
 } from './fieldChecks';
 import { errorFeedback, successFeedback, tapFeedback } from './feedback';
 import { EASE } from './motion';
@@ -144,9 +144,11 @@ export default function AccessRequestModal({ slug, retentionMonths, onClose }: {
             if (mapped.field === 'siret') {
                 setStep(2);
                 touch('siret', mapped.message);
+                focusField(ID.siret);
             } else if (mapped.field === 'terms') {
                 setStep(3);
                 touch('terms', mapped.message);
+                focusField(ID.terms);
             } else {
                 setGeneralError(mapped.message);
             }
@@ -318,7 +320,7 @@ export default function AccessRequestModal({ slug, retentionMonths, onClose }: {
                                 <label className="flex cursor-pointer items-start gap-3 text-sm text-[#1d1d1f]">
                                     <input id={ID.terms} type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-[#3f74ff]" checked={terms}
                                         aria-invalid={!!errors.terms} aria-describedby={errors.terms ? errorId(ID.terms) : undefined}
-                                        onChange={(e) => { setTerms(e.target.checked); if (e.target.checked) touch('terms', null); }}
+                                        onChange={(e) => { setTerms(e.target.checked); touch('terms', checkTerms(e.target.checked)); }}
                                         data-testid="terms" />
                                     <span>
                                         {t('company.access.terms', 'J’utilise les CV uniquement pour recruter des étudiants d’ITIC Paris. Le contrat se fait avec l’école, exclusivement pour les candidats qu’elle me présente.')}
