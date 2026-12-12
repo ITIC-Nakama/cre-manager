@@ -19,7 +19,7 @@ export default function CompanyProgramPage() {
     });
 
     return (
-        <div className="space-y-6">
+        <div className="mx-auto max-w-6xl space-y-6 px-6 pb-24 pt-28 sm:pt-40">
             <Link to="/entreprise/candidats" className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-500 hover:text-[#3f74ff]">
                 <ArrowLeft className="h-4 w-4" /> {t('company.program.back', 'Toutes les formations')}
             </Link>

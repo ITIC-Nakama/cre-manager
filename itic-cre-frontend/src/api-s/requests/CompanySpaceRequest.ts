@@ -86,6 +86,8 @@ export interface CompanyAccessForm {
     offerLocation?: string;
     /** Lot 15.3 : description facultative (3 000 caractères au plus). */
     offerDescription?: string;
+    /** Corrections du 12/12 : temps de remplissage (ms) — un envoi en moins de 3 s est un robot. */
+    formElapsedMs?: number;
 }
 
 /** Lot 15.3 : « Proposer une offre à ce candidat » (entreprise avec un accès ; relue par l'équipe avant tout envoi). */
@@ -128,6 +130,8 @@ export interface CompanyRequestForm {
     phone?: string;
     message: string;
     website?: string;
+    /** Corrections du 12/12 : temps de remplissage (ms) — un envoi en moins de 3 s est un robot. */
+    formElapsedMs?: number;
 }
 
 // ─── Clé du lien privé ──────────────────────────────────────────────────────────────

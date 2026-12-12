@@ -89,7 +89,12 @@ describe('Lot 15.3 : « Proposer une offre » côté entreprise', () => {
         const dialog = screen.getByRole('dialog', { name: 'Proposer une offre à ce candidat' });
         expect(within(dialog).getByText(/Profil L\. M\./)).toBeTruthy();
         const submit = within(dialog).getByRole('button', { name: 'Envoyer l’offre à l’équipe' }) as HTMLButtonElement;
-        expect(submit.disabled).toBe(true);
+        // Corrections du 12/12 (A.1) : le bouton reste cliquable ; un clic à vide affiche un message sous chaque champ fautif.
+        expect(submit.disabled).toBe(false);
+        fireEvent.click(submit);
+        expect(api.post).not.toHaveBeenCalled();
+        expect(screen.getByTestId('error-summary').textContent).toContain('3 champs à corriger');
+        expect(screen.getByText('Indiquez la date de démarrage')).toBeTruthy();
         fill(/Intitulé du poste/, 'Alternant(e) RH');
         fill(/Date de démarrage/, nextYear);
         fill(/^Lieu/, 'Paris 11e');
@@ -151,16 +156,22 @@ describe('Lot 15.3 : « Proposer une offre » côté entreprise', () => {
         wrap(<ProgramView page={page} />);
         await settle();
         fireEvent.click(screen.getByRole('button', { name: /Voir le profil complet/ }));
+        // Parcours en 3 étapes (lot 15.5) : besoin (avec le poste) → entreprise → coordonnées → récapitulatif.
         fireEvent.click(screen.getByRole('button', { name: /J’ai un poste à pourvoir/ }));
         fill(/Intitulé du poste/, 'Alternant(e) RH');
         fill(/Date de démarrage/, nextYear);
         fill(/^Lieu/, 'Paris 11e');
         fireEvent.change(screen.getByTestId('offer-description'), { target: { value: 'Missions de paie.' } });
+        fireEvent.click(screen.getByRole('button', { name: /Continuer/ }));
+        await screen.findByLabelText(/^Entreprise/);
         fill(/^Entreprise/, 'Acme Fictive');
+        fireEvent.click(screen.getByRole('button', { name: /Continuer/ }));
+        await screen.findByLabelText(/^Nom/);
         fill(/^Nom/, 'Paul Durand');
         fill(/E-mail professionnel/, 'paul@acme-fictive.test');
         fireEvent.click(screen.getByTestId('terms'));
-        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Recevoir mon lien d’accès' })); });
+        fireEvent.click(screen.getByRole('button', { name: /Vérifier ma demande/ }));
+        await act(async () => { fireEvent.click(screen.getByTestId('access-recap-ok')); });
         expect(api.post).toHaveBeenCalledWith('/public/entreprise/acces', expect.objectContaining({
             choice: 'OFFER', offerTitle: 'Alternant(e) RH', offerDescription: 'Missions de paie.',
         }), { params: {} });

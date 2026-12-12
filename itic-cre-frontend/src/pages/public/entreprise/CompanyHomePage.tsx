@@ -27,8 +27,9 @@ export default function CompanyHomePage() {
     const parallaxY = useTransform(scrollYProgress, [0, 1], ['0%', '16%']);
 
     if (isLoading || !data) {
+        // Le squelette porte aussi la cible du parallaxe : useScroll exige une référence posée dès le premier rendu.
         return (
-            <div className="min-h-[100svh] bg-white px-6 pt-28 sm:pt-40" aria-busy="true"
+            <div ref={(el) => { heroRef.current = el; }} className="min-h-[100svh] bg-white px-6 pt-28 sm:pt-40" aria-busy="true"
                 aria-label={t('company.loading', 'Chargement de l’Espace entreprise')}>
                 <div className="mx-auto max-w-5xl space-y-6">
                     <div className="ee-skeleton h-6 w-44" />

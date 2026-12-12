@@ -30,10 +30,10 @@ export function successFeedback(message: string, description?: string) {
     toast.success(message, { description });
 }
 
-/** Erreur : impulsion un peu plus longue + notification. */
-export function errorFeedback(message: string, description?: string) {
+/** Erreur : impulsion un peu plus longue + notification. Sans message : vibration seule (les erreurs sont déjà sous les champs). */
+export function errorFeedback(message?: string, description?: string) {
     vibrate([45]);
-    toast.error(message, { description });
+    if (message) toast.error(message, { description });
 }
 
 /** Information sans succès ni erreur (« Accès ouvert », « Demande envoyée »…). */

@@ -29,9 +29,28 @@ const CompanyHomePage = lazy(() => import('./pages/public/entreprise/CompanyHome
 const CompanyDirectoryPage = lazy(() => import('./pages/public/entreprise/CompanyDirectoryPage'))
 const CompanyProgramPage = lazy(() => import('./pages/public/entreprise/CompanyProgramPage'))
 const CompanyAccessPage = lazy(() => import('./pages/public/entreprise/CompanyAccessPage'))
+const CompanyHowPage = lazy(() => import('./pages/public/entreprise/CompanyHowPage'))
+const CompanyWhyPage = lazy(() => import('./pages/public/entreprise/CompanyWhyPage'))
+const CompanyFaqPage = lazy(() => import('./pages/public/entreprise/CompanyFaqPage'))
+const CompanyThanksPage = lazy(() => import('./pages/public/entreprise/CompanyThanksPage'))
 const CompanySpacePage = lazy(() => import('./pages/advisor/espace-entreprise/CompanySpacePage'))
 const CartePage = lazy(() => import('./pages/advisor/carte/CartePage'))
 const SkillTreePage = lazy(() => import('./pages/student/connaissances/SkillTreePage'))
+
+/**
+ * Notifications : sur l'Espace entreprise, elles glissent depuis le bas (style iOS), empilées et refermables ;
+ * partout ailleurs, l'affichage historique en haut à droite reste inchangé.
+ */
+function AppToaster() {
+  const { pathname } = useLocation()
+  if (pathname.startsWith('/entreprise')) {
+    return (
+      <Toaster position="bottom-center" gap={10} closeButton duration={5000}
+        toastOptions={{ className: 'ee-toast' }} />
+    )
+  }
+  return <Toaster richColors position="top-right" />
+}
 
 /** « Installer l'application » ne concerne pas les entreprises de l'Espace entreprise. */
 function PwaBannerOutsideCompanySpace() {
@@ -130,6 +149,11 @@ function App() {
           <Route path="/entreprise" element={<CompanyHomePage />} />
           <Route path="/entreprise/candidats" element={<CompanyDirectoryPage />} />
           <Route path="/entreprise/candidats/:slug" element={<CompanyProgramPage />} />
+          <Route path="/entreprise/comment-ca-marche" element={<CompanyHowPage />} />
+          <Route path="/entreprise/pourquoi-itic" element={<CompanyWhyPage />} />
+          <Route path="/entreprise/questions-frequentes" element={<CompanyFaqPage />} />
+          {/* Lot 15.5 : confirmation après l'envoi de la demande d'accès. */}
+          <Route path="/entreprise/merci" element={<CompanyThanksPage />} />
           {/* Lot 15.2 : lien d'accès reçu par e-mail (lien magique). */}
           <Route path="/entreprise/acces" element={<CompanyAccessPage />} />
         </Route>
@@ -192,7 +216,7 @@ function App() {
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Routes>
       
-      <Toaster richColors position="top-right" />
+      <AppToaster />
       <CookieBanner />
       <PwaBannerOutsideCompanySpace />
     </BrowserRouter>

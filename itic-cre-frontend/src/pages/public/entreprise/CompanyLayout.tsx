@@ -247,6 +247,10 @@ export default function CompanyLayout() {
                                     className="ee-btn ee-btn-quiet">
                                     <CircleHelp className="h-4 w-4" aria-hidden="true" /> {t('company.nav.faq', 'Questions fréquentes')}
                                 </Link>
+                                <Link to="/entreprise/pourquoi-itic" viewTransition
+                                    className="ee-btn ee-btn-quiet">
+                                    <Sparkles className="h-4 w-4" aria-hidden="true" /> {t('company.nav.why', 'Pourquoi recruter à ITIC')}
+                                </Link>
                             </div>
                         </div>
                         <div className="border-t border-white/10">

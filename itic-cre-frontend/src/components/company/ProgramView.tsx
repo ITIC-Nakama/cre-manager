@@ -6,6 +6,10 @@ import AccessRequestModal from './AccessRequestModal';
 import FullProfileModal, { Info, Skills } from './FullProfileModal';
 import ProposeOfferModal, { type OfferCandidate } from './ProposeOfferModal';
 import { COMPANY_ACCESS_KEY, useCompanyAccess } from './useCompanyAccess';
+import { Reveal } from './motionKit';
+import { formationPhoto } from './photos';
+import { Photo } from './Photo';
+import { tapFeedback } from './feedback';
 import type { CompanyCandidate, CompanyProgramPage } from '../../api-s/requests/CompanySpaceRequest';
 
 const LEVEL_LABEL: Record<string, string> = { BTS: 'BTS', BACHELOR: 'Bachelor', MASTERE: 'Mastère' };
@@ -44,11 +48,11 @@ export default function ProgramView({ page, preview = false }: { page: CompanyPr
     return (
         <div className="space-y-6">
             <div className="space-y-3">
-                <p className="text-xs font-bold uppercase tracking-wider text-[#3f74ff]">
+                <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#3f74ff]">
                     {LEVEL_LABEL[page.level] ?? page.level} · {page.domain}
                 </p>
-                <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white">{page.displayName}</h1>
-                <p className="text-slate-600 dark:text-[#9aa0a6]">{page.intro}</p>
+                <h1 className="text-3xl sm:text-5xl font-bold tracking-tight text-slate-900 dark:text-white">{page.displayName}</h1>
+                <p className="max-w-2xl text-[17px] leading-relaxed text-slate-600 dark:text-[#9aa0a6]">{page.intro}</p>
                 {page.texts.warningText && (
                     <p className="flex items-start gap-2 text-sm font-medium text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 rounded-xl px-4 py-3">
                         <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />
@@ -71,36 +75,44 @@ export default function ProgramView({ page, preview = false }: { page: CompanyPr
                         {t('company.program.count', '{{count}} CV disponible(s)', { count: page.candidates.length })}
                         {!preview && !access?.active && ` · ${t('company.program.anonymous_hint', 'profils anonymes : le nom et le CV s’affichent après une courte demande d’accès.')}`}
                     </p>
-                    <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                        {page.candidates.map((c) => (
-                            <li key={c.id} className="flex flex-col bg-white dark:bg-[#15171f] rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-5" data-testid="candidate-card">
-                                <div className="flex items-center gap-3">
-                                    <span className="h-11 w-11 shrink-0 rounded-full bg-gradient-to-br from-[#3f74ff] to-[#6d5efc] text-white font-bold flex items-center justify-center text-sm">
-                                        {c.initials.replace(/[.\s]/g, '')}
-                                    </span>
-                                    <p className="font-bold text-slate-900 dark:text-white leading-tight">
-                                        {t('company.card.anonymous_title', 'Profil {{initials}}', { initials: c.initials })}
-                                    </p>
+                    <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                        {page.candidates.map((c, i) => (
+                            <Reveal as="li" key={c.id} index={Math.min(i, 8)} className="h-full">
+                                <div className="flex h-full flex-col overflow-hidden rounded-[1.75rem] bg-white shadow-[0_2px_18px_rgba(0,0,0,0.07)] transition-shadow hover:shadow-[0_10px_34px_rgba(0,0,0,0.12)] dark:bg-[#15171f]"
+                                    data-testid="candidate-card">
+                                    {/* Tuile galerie : photo d'ambiance de la formation, grande initiale par-dessus. */}
+                                    <div className="relative h-28 overflow-hidden" aria-hidden="true">
+                                        <Photo photo={formationPhoto(page.domain, c.formation)} sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw" className="h-full" />
+                                        <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/15 to-transparent" />
+                                        <span className="absolute bottom-3 left-5 text-4xl font-bold leading-none text-white drop-shadow-sm">
+                                            {c.initials.replace(/[.\s]/g, '')}
+                                        </span>
+                                    </div>
+                                    <div className="flex flex-1 flex-col p-5">
+                                        <p className="font-bold text-slate-900 dark:text-white leading-tight">
+                                            {t('company.card.anonymous_title', 'Profil {{initials}}', { initials: c.initials })}
+                                        </p>
+                                        <dl className="mt-4 space-y-2 text-sm">
+                                            <Info icon={<GraduationCap className="h-4 w-4" />} label={t('company.card.formation', 'Formation')} value={c.formation} />
+                                            <Info icon={<Repeat className="h-4 w-4" />} label={t('company.card.rhythm', 'Rythme')} value={c.rhythm} />
+                                            <Info icon={<CalendarClock className="h-4 w-4" />} label={t('company.card.availability', 'Disponibilité')} value={c.availability} />
+                                            <Info icon={<MapPin className="h-4 w-4" />} label={t('company.card.zone', 'Zone')} value={c.zone} />
+                                        </dl>
+                                        <div className="mt-3 flex-1">{c.skills.length > 0 && <Skills skills={c.skills} declared={c.skillsDeclared} />}</div>
+                                        <button type="button" onClick={() => { tapFeedback(); openProfile(c); }} disabled={preview}
+                                            title={preview ? t('company.card.preview_disabled', 'Désactivé dans l’aperçu') : undefined}
+                                            className="mt-4 inline-flex items-center justify-center gap-1.5 rounded-full bg-[#3f74ff] px-3 py-2.5 text-sm font-semibold text-white transition-[transform,background-color] duration-200 hover:bg-[#2f63ee] active:scale-[0.97] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer">
+                                            <UserRoundSearch className="h-4 w-4" /> {t('company.card.full_profile', 'Voir le profil complet')}
+                                        </button>
+                                        <button type="button" disabled={preview} data-testid="propose-offer"
+                                            onClick={() => { tapFeedback(); proposeOffer({ id: c.id, label: t('company.card.anonymous_title', 'Profil {{initials}}', { initials: c.initials }), formation: c.formation }); }}
+                                            title={preview ? t('company.card.preview_disabled', 'Désactivé dans l’aperçu') : undefined}
+                                            className="mt-2 inline-flex items-center justify-center gap-1.5 rounded-full border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 transition-[transform,background-color] duration-200 hover:bg-slate-50 active:scale-[0.97] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
+                                            <BriefcaseBusiness className="h-4 w-4" /> {t('company.card.propose_offer', 'Proposer une offre')}
+                                        </button>
+                                    </div>
                                 </div>
-                                <dl className="mt-4 space-y-2 text-sm">
-                                    <Info icon={<GraduationCap className="h-4 w-4" />} label={t('company.card.formation', 'Formation')} value={c.formation} />
-                                    <Info icon={<Repeat className="h-4 w-4" />} label={t('company.card.rhythm', 'Rythme')} value={c.rhythm} />
-                                    <Info icon={<CalendarClock className="h-4 w-4" />} label={t('company.card.availability', 'Disponibilité')} value={c.availability} />
-                                    <Info icon={<MapPin className="h-4 w-4" />} label={t('company.card.zone', 'Zone')} value={c.zone} />
-                                </dl>
-                                <div className="mt-3 flex-1">{c.skills.length > 0 && <Skills skills={c.skills} declared={c.skillsDeclared} />}</div>
-                                <button type="button" onClick={() => openProfile(c)} disabled={preview}
-                                    title={preview ? t('company.card.preview_disabled', 'Désactivé dans l’aperçu') : undefined}
-                                    className="mt-4 inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-[#3f74ff] text-white text-sm font-semibold hover:bg-[#2f63ee] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer">
-                                    <UserRoundSearch className="h-4 w-4" /> {t('company.card.full_profile', 'Voir le profil complet')}
-                                </button>
-                                <button type="button" disabled={preview} data-testid="propose-offer"
-                                    onClick={() => proposeOffer({ id: c.id, label: t('company.card.anonymous_title', 'Profil {{initials}}', { initials: c.initials }), formation: c.formation })}
-                                    title={preview ? t('company.card.preview_disabled', 'Désactivé dans l’aperçu') : undefined}
-                                    className="mt-2 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-sm font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer">
-                                    <BriefcaseBusiness className="h-4 w-4" /> {t('company.card.propose_offer', 'Proposer une offre')}
-                                </button>
-                            </li>
+                            </Reveal>
                         ))}
                     </ul>
                 </>

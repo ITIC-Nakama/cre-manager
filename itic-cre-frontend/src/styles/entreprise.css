@@ -313,3 +313,22 @@
     transform: translateY(10px);
   }
 }
+
+/* ─── Notifications (sonner) : style iOS sur l'Espace entreprise ─────────────── */
+/* Classe posée par AppToaster (App.tsx) sur les routes /entreprise uniquement. */
+.ee-toast {
+    font-family: 'InterVariable', 'Inter', system-ui, sans-serif !important;
+    border-radius: 1.25rem !important;
+    border: 1px solid rgba(0, 0, 0, 0.06) !important;
+    background: rgba(255, 255, 255, 0.86) !important;
+    backdrop-filter: blur(20px) saturate(180%);
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.14) !important;
+    color: #1d1d1f !important;
+    font-size: 14px !important;
+}
+
+/* ─── FAQ (accordéon natif details/summary) ──────────────────────────────────── */
+.ee .ee-faq summary::marker {
+    content: '';
+}
