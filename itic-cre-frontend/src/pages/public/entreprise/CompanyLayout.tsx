@@ -90,6 +90,10 @@ export default function CompanyLayout() {
     });
     const toggleLang = () => i18n.changeLanguage((i18n.language || 'fr').startsWith('fr') ? 'en' : 'fr');
     const lang = (i18n.language || 'fr').split('-')[0].toUpperCase();
+    // Lot 15.6 : l'attribut lang du document suit la langue affichée (lecteurs d'écran, correcteurs).
+    useEffect(() => {
+        document.documentElement.lang = (i18n.language || 'fr').split('-')[0];
+    }, [i18n.language]);
 
     // Page du lien d'accès : jamais de pastille « Accès ouvert » au-dessus d'un éventuel message d'erreur
     // (corrections du 12/12), la page explique elle-même quoi faire.
