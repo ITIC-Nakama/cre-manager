@@ -2,6 +2,7 @@ package com.itic.paris.platform.company.model;
 
 import com.itic.paris.platform.auth.model.Student;
 import com.itic.paris.platform.auth.model.User;
+import com.itic.paris.platform.jobboard.model.ContractType;
 import com.itic.paris.platform.jobboard.model.JobOffer;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -12,6 +13,8 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
+import jakarta.persistence.JoinTable;
+import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import lombok.Getter;
@@ -21,6 +24,8 @@ import org.hibernate.annotations.OnDeleteAction;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -110,4 +115,49 @@ public class CompanySpaceOffer {
 
     @Column(name = "updated_at")
     private Instant updatedAt;
+
+    // ─── Lot 15.6 : dépôt d'offre direct (formulaire complet) ─────────────────────────
+
+    /** Type de contrat choisi par l'entreprise (liste `contract_types` actifs ; null : offre d'avant le lot 15.6). */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "contract_type_id")
+    @OnDelete(action = OnDeleteAction.SET_NULL)
+    private ContractType contractType;
+
+    /** Rythme (alternance 3 semaines / 1 semaine, temps plein…), texte libre court. */
+    @Column(length = 300)
+    private String rhythm;
+
+    /** Télétravail : ONSITE, HYBRID ou REMOTE (null : non renseigné). */
+    @Column(name = "remote_work", length = 20)
+    private String remoteWork;
+
+    @Column(columnDefinition = "TEXT")
+    private String missions;
+
+    @Column(name = "candidate_profile", columnDefinition = "TEXT")
+    private String candidateProfile;
+
+    /** Rémunération (facultative), texte libre court. */
+    @Column(length = 150)
+    private String salary;
+
+    /** Adresse de candidature souhaitée (défaut : l'adresse du contact). */
+    @Column(name = "apply_email", length = 320)
+    private String applyEmail;
+
+    /** « Je ne sais pas, l'équipe choisira » : l'équipe doit choisir au moins une formation avant la publication. */
+    @Column(name = "programs_unknown", nullable = false)
+    private boolean programsUnknown;
+
+    /** Étape 3 : « Poste pourvu » demandé par l'entreprise (l'offre publiée est désactivée). */
+    @Column(name = "filled_at")
+    private Instant filledAt;
+
+    /** Formations visées (plusieurs possibles) ; {@link #program} reste la première, pour compatibilité. */
+    @ManyToMany(fetch = FetchType.LAZY)
+    @JoinTable(name = "company_space_offer_programs",
+            joinColumns = @JoinColumn(name = "offer_id"),
+            inverseJoinColumns = @JoinColumn(name = "program_id"))
+    private Set<CompanySpaceProgram> programs = new LinkedHashSet<>();
 }

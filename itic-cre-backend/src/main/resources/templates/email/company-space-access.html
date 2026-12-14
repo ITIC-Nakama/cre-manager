@@ -44,7 +44,7 @@
                                 <strong style="color:#1d1d1f;" th:text="${companyName}">Entreprise</strong>, sans compte ni mot de passe.
                             </p>
                             <p th:if="${offerTitle != null}" class="text-secondary" style="margin:0 0 16px 0;font-size:15px;line-height:1.6;color:#6e6e73;">
-                                Votre offre « <strong style="color:#1d1d1f;" th:text="${offerTitle}">Poste</strong> » est bien reçue : l'équipe du Pôle Entreprises la relit avant toute publication.
+                                Votre offre « <strong style="color:#1d1d1f;" th:text="${offerTitle}">Poste</strong> » est bien reçue : l'équipe du Pôle Entreprises la relit avant toute publication<th:block th:if="${reviewDelay != null}"> (délai annoncé : <th:block th:text="${reviewDelay}">2 jours ouvrés</th:block>)</th:block>.
                             </p>
                         </td>
                     </tr>

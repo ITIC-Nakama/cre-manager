@@ -321,7 +321,7 @@ class CompanyAccessIntegrationTest {
         robot.put("website", "http://spam");
         submitForm(nextIp(), robot).andExpect(status().isAccepted());
         assertThat(companyRepository.findByEmail("robot@spam-fictive.test")).isEmpty();
-        verify(emailService, never()).sendCompanySpaceAccessLink(any(), any(), any(), any(), any(), any());
+        verify(emailService, never()).sendCompanySpaceAccessLink(any(), any(), any(), any(), any(), any(), any());
 
         // 3 formulaires par e-mail et par jour, quelle que soit l'adresse IP.
         for (int i = 0; i < 3; i++) {
@@ -372,7 +372,7 @@ class CompanyAccessIntegrationTest {
                 eq("Offre à valider : Alternant(e) chargé(e) de recrutement (Omega Fictive)"), any());
         verify(emailService, never()).sendCompanySpaceRequest(any(), any(), any(), any(), any(), any(), any(), any());
         verify(emailService).sendCompanySpaceAccessLink(eq("rh@omega-fictive.test"), eq("Paul Martin"), eq("Omega Fictive"),
-                anyString(), anyString(), eq("Alternant(e) chargé(e) de recrutement"));
+                anyString(), anyString(), eq("Alternant(e) chargé(e) de recrutement"), anyString());
 
         form.put("email", "rh@omega2-fictive.test");
         form.put("offerStartDate", LocalDate.now().minusDays(1).toString());
@@ -462,7 +462,7 @@ class CompanyAccessIntegrationTest {
 
         ArgumentCaptor<String> link = ArgumentCaptor.forClass(String.class);
         submitForm(nextIp(), profilesForm("rh@kappa-fictive.test", "Kappa", "Nina"), key).andExpect(status().isAccepted());
-        verify(emailService).sendCompanySpaceAccessLink(eq("rh@kappa-fictive.test"), any(), any(), link.capture(), any(), any());
+        verify(emailService).sendCompanySpaceAccessLink(eq("rh@kappa-fictive.test"), any(), any(), link.capture(), any(), any(), any());
         assertThat(link.getValue()).startsWith("http://localhost:5173/entreprise/acces?cle=" + key + "#jeton=");
         CompanySpaceCompany company = companyRepository.findByEmail("rh@kappa-fictive.test").orElseThrow();
         assertThat(tokenRepository.findUsable(company.getId(), Instant.now()).get(0).getExpiresAt())
@@ -614,7 +614,7 @@ class CompanyAccessIntegrationTest {
         fast.put("formElapsedMs", 800);
         submitForm(nextIp(), fast).andExpect(status().isAccepted());
         assertThat(companyRepository.findByEmail("robot2@spam-fictive.test")).isEmpty();
-        verify(emailService, never()).sendCompanySpaceAccessLink(any(), any(), any(), any(), any(), any());
+        verify(emailService, never()).sendCompanySpaceAccessLink(any(), any(), any(), any(), any(), any(), any());
         assertThat(output.getOut()).contains("trop vite").doesNotContain("robot2@spam-fictive.test", "Spam Fictive");
 
         Map<String, Object> human = profilesForm("rh@lente-fictive.test", "Lente Fictive", "Eva");
@@ -674,7 +674,7 @@ class CompanyAccessIntegrationTest {
         third.put("siret", "11122233300011");
         submitForm(nextIp(), third).andExpect(status().isAccepted());
         submitForm(nextIp(), first).andExpect(status().isAccepted());
-        verify(emailService, never()).sendCompanySpaceAccessLink(any(), any(), any(), any(), any(), any());
+        verify(emailService, never()).sendCompanySpaceAccessLink(any(), any(), any(), any(), any(), any(), any());
         assertThat(companyRepository.findByEmail("contact@koala-fictive.test").orElseThrow().getApprovedAt()).isNull();
         assertThat(companyRepository.findByEmail("troisieme@koala-fictive.test").orElseThrow().getApprovedAt()).isNull();
 
@@ -706,7 +706,7 @@ class CompanyAccessIntegrationTest {
         submitForm(nextIp(), form).andExpect(status().isAccepted());
         ArgumentCaptor<String> link = ArgumentCaptor.forClass(String.class);
         verify(emailService, atLeastOnce()).sendCompanySpaceAccessLink(eq(form.get("email").toString().toLowerCase()), any(), any(),
-                link.capture(), any(), any());
+                link.capture(), any(), any(), any());
         String last = link.getAllValues().get(link.getAllValues().size() - 1);
         return last.replaceAll(".*#jeton=([^&]+)$", "$1");
     }

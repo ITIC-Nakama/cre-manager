@@ -49,7 +49,10 @@ public class SecurityConfig {
             "/public/entreprise/acces/ouvrir",
             "/public/entreprise/acces/quitter",
             // Lot 15.3 : « Proposer une offre à ce candidat » (le cookie d'accès est vérifié par le service).
-            "/public/entreprise/offres"
+            "/public/entreprise/offres",
+            // Lot 15.6 : dépôt d'offre direct (cookie d'accès vérifié par le service) et suggestions de formations.
+            "/public/entreprise/offres/deposer",
+            "/public/entreprise/offres/suggestions"
     );
 
     private static final Set<String> PUBLIC_DOC_PREFIXES = Set.of(

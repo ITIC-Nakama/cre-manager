@@ -56,6 +56,11 @@ public class OfferMatchingService {
                     offer.getSector() != null ? words(offer.getSector().getLabel()) : List.of(),
                     words(offer.getDescription() == null ? "" : TAGS.matcher(offer.getDescription()).replaceAll(" ")));
         }
+
+        /** Lot 15.6 : intitulé et texte libres (suggestion de formations pendant le dépôt d'une offre). */
+        public static OfferWords of(String title, String text) {
+            return new OfferWords(words(title), List.of(), words(text));
+        }
     }
 
     public KeywordScore keywordScore(OfferWords w, List<String[]> phrases) {

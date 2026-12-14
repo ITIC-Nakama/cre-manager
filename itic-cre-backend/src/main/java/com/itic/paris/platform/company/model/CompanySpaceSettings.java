@@ -23,6 +23,8 @@ public class CompanySpaceSettings {
     public static final int DEFAULT_ACCESS_LINK_DAYS = 30;
     public static final int DEFAULT_OFFER_DAILY_CAP = 3;
     public static final int DEFAULT_COMPANY_RETENTION_MONTHS = 12;
+    /** Lot 15.6 : délai de relecture annoncé aux entreprises (formulaire, page Merci, e-mail). */
+    public static final String DEFAULT_OFFER_REVIEW_DELAY = "2 jours ouvrés";
 
     /**
      * Lot 15.4 : critère de contrat des candidats visibles. EXCEPT_STAGE (défaut) : un contrat en cours masque l'étudiant,
@@ -131,8 +133,18 @@ public class CompanySpaceSettings {
     @Column(name = "company_retention_months", nullable = false)
     private int companyRetentionMonths = DEFAULT_COMPANY_RETENTION_MONTHS;
 
+    /** Lot 15.6 : délai de relecture annoncé aux entreprises (null : {@link #DEFAULT_OFFER_REVIEW_DELAY}). */
+    @Column(name = "offer_review_delay_text", length = 150)
+    private String offerReviewDelayText;
+
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
+
+    /** Délai de relecture affiché (jamais vide). */
+    public String reviewDelay() {
+        return offerReviewDelayText == null || offerReviewDelayText.isBlank()
+                ? DEFAULT_OFFER_REVIEW_DELAY : offerReviewDelayText.trim();
+    }
 
     /** Règle de contrat en vigueur (valeur inconnue en base : la règle par défaut). */
     public ContractRule contractRule() {

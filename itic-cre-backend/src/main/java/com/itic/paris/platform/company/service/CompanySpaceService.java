@@ -82,7 +82,8 @@ public class CompanySpaceService {
 
     /** companyRetentionMonths (lot 15.4) : durée annoncée dans la mention d'information du formulaire d'accès. */
     public record Texts(String homeTitle, String homeIntro, String contactTitle, String contactText,
-                        String address, String phone, String warningText, int companyRetentionMonths) {
+                        String address, String phone, String warningText, int companyRetentionMonths,
+                        String offerReviewDelay) {
     }
 
     /** levelColors (lot 15.1) : couleur de chaque niveau (BTS, BACHELOR, MASTERE), réglable dans le back-office. */
@@ -458,7 +459,7 @@ public class CompanySpaceService {
 
     static Texts texts(CompanySpaceSettings s) {
         return new Texts(s.getHomeTitle(), s.getHomeIntro(), s.getContactTitle(), s.getContactText(),
-                s.getAddress(), s.getPhone(), s.getWarningText(), s.getCompanyRetentionMonths());
+                s.getAddress(), s.getPhone(), s.getWarningText(), s.getCompanyRetentionMonths(), s.reviewDelay());
     }
 
     private void limitReads(String clientIp) {

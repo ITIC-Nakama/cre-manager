@@ -130,6 +130,40 @@ public class PublicCompanySpaceController {
         return ResponseEntity.accepted().header("X-Robots-Tag", NOINDEX).build();
     }
 
+    // ─── Lot 15.6 : dépôt d'offre direct ──────────────────────────────────────────────
+
+    @PostMapping("/offres/deposer")
+    @Operation(summary = "Lot 15.6 : dépôt d'offre complet par une entreprise qui a un accès valable (circuit de validation §28 inchangé)")
+    public ResponseEntity<Void> depositOffer(@RequestBody com.itic.paris.platform.company.service.CompanyOfferService.DepositForm form,
+                                             @RequestParam(name = "cle", required = false) String key,
+                                             HttpServletRequest request) {
+        feature.requirePublicAccess();
+        settingsService.requireAccess(key);
+        offerService.deposit(accessService.require(accessCookie.read(request)), form, ClientIpResolver.resolve(request));
+        return ResponseEntity.accepted().header("X-Robots-Tag", NOINDEX).build();
+    }
+
+    @PostMapping("/offres/suggestions")
+    @Operation(summary = "Lot 15.6 : formations suggérées d'après l'intitulé et le texte du poste (mots-clés, sans IA externe)")
+    public ResponseEntity<List<com.itic.paris.platform.company.service.CompanyOfferService.ProgramSuggestion>> suggestPrograms(
+            @RequestBody com.itic.paris.platform.company.service.CompanyOfferService.SuggestForm form,
+            @RequestParam(name = "cle", required = false) String key, HttpServletRequest request) {
+        feature.requirePublicAccess();
+        settingsService.requireAccess(key);
+        return ResponseEntity.ok().header("X-Robots-Tag", NOINDEX).cacheControl(CacheControl.noStore())
+                .body(offerService.suggestPrograms(form, ClientIpResolver.resolve(request)));
+    }
+
+    @GetMapping("/types-de-contrat")
+    @Operation(summary = "Lot 15.6 : types de contrat actifs (liste du formulaire de dépôt, jamais en dur côté site)")
+    public ResponseEntity<List<com.itic.paris.platform.company.service.CompanyOfferService.ContractTypeOption>> contractTypes(
+            @RequestParam(name = "cle", required = false) String key, HttpServletRequest request) {
+        feature.requirePublicAccess();
+        settingsService.requireAccess(key);
+        return ResponseEntity.ok().header("X-Robots-Tag", NOINDEX).cacheControl(CacheControl.noStore())
+                .body(offerService.activeContractTypes());
+    }
+
     @PostMapping("/acces")
     @Operation(summary = "Formulaire à deux choix (poste à pourvoir / voir les profils) : lien d'accès envoyé par e-mail")
     public ResponseEntity<Void> requestAccess(@RequestBody AccessForm form, @RequestParam(name = "cle", required = false) String key,

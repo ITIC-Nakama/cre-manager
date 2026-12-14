@@ -92,7 +92,11 @@ public class CompanyAccessService {
     public record AccessForm(String choice, String company, String siret, String headcount, String nafCode, String idcc,
                              String contactName, String email, String phone, Boolean termsAccepted, String website,
                              String offerTitle, String offerProgramSlug, String offerStartDate, String offerLocation,
-                             String offerDescription, Long formElapsedMs) {
+                             String offerDescription, Long formElapsedMs,
+                             // Lot 15.6 : formulaire d'offre complet (facultatif, envoyé par le nouveau panneau).
+                             List<String> offerProgramSlugs, Boolean offerProgramsUnknown, UUID offerContractTypeId,
+                             String offerRhythm, String offerRemote, String offerMissions, String offerProfile,
+                             String offerSalary, String offerApplyEmail) {
     }
 
     /** Ce que le navigateur sait de son accès (préremplissage de « Ce profil m'intéresse »). */
@@ -143,6 +147,7 @@ public class CompanyAccessService {
     private final CompanySpaceProfileViewRepository viewRepository;
     private final CompanySpaceOfferRepository offerRepository;
     private final CompanySpaceProgramRepository programRepository;
+    private final com.itic.paris.platform.jobboard.repository.ContractTypeRepository contractTypeRepository;
     private final FixedWindowRateLimiter rateLimiter;
     private final NotificationEmailService notificationEmailService;
     private final AuditLogService auditLogService;
@@ -281,6 +286,15 @@ public class CompanyAccessService {
             o.setStartDate(offer.startDate());
             o.setLocation(offer.location());
             o.setDescription(offer.description());
+            o.getPrograms().addAll(offer.programs());
+            o.setProgramsUnknown(offer.programsUnknown());
+            o.setContractType(offer.contractType());
+            o.setRhythm(offer.rhythm());
+            o.setRemoteWork(offer.remote());
+            o.setMissions(offer.missions());
+            o.setCandidateProfile(offer.profile());
+            o.setSalary(offer.salary());
+            o.setApplyEmail(offer.applyEmail());
             o.setAccessToken(token);
             o.setCreatedAt(now);
             offerRepository.save(o);
@@ -299,7 +313,8 @@ public class CompanyAccessService {
             return;
         }
         notificationEmailService.sendCompanySpaceAccessLink(email, contactName, companyName, accessLink(rawToken, settings),
-                LocalDate.ofInstant(token.getExpiresAt(), PARIS).format(FR_DATE), offer != null ? offer.title() : null);
+                LocalDate.ofInstant(token.getExpiresAt(), PARIS).format(FR_DATE), offer != null ? offer.title() : null,
+                offer != null ? settings.reviewDelay() : null);
     }
 
     /** Lot 15.4 : e-mail « demande d'accès à valider » aux valideurs de l'Espace entreprise (plafonné par jour). */
@@ -580,7 +595,8 @@ public class CompanyAccessService {
                 "Espace entreprise : demande d'accès accordée à " + name);
         tokenRepository.flush();
         notificationEmailService.sendCompanySpaceAccessLink(c.getEmail(), contact, name, accessLink(rawToken, settings),
-                LocalDate.ofInstant(t.getExpiresAt(), PARIS).format(FR_DATE), offerTitle);
+                LocalDate.ofInstant(t.getExpiresAt(), PARIS).format(FR_DATE), offerTitle,
+                offerTitle != null ? settings.reviewDelay() : null);
     }
 
     /**
@@ -720,15 +736,50 @@ public class CompanyAccessService {
     // ─── Outils ───────────────────────────────────────────────────────────────────────
 
     private record OfferDraft(String title, CompanySpaceProgram program, LocalDate startDate, String location,
-                              String description) {
+                              String description, List<CompanySpaceProgram> programs, boolean programsUnknown,
+                              com.itic.paris.platform.jobboard.model.ContractType contractType, String rhythm,
+                              String remote, String missions, String profile, String salary, String applyEmail) {
     }
+
+    /** Valeurs de télétravail permises (lot 15.6), partagées avec le dépôt direct. */
+    private static final java.util.Set<String> REMOTE_VALUES = java.util.Set.of("ONSITE", "HYBRID", "REMOTE");
 
     private OfferDraft offer(AccessForm form) {
         String title = optional(form.offerTitle(), 150);
         String location = optional(form.offerLocation(), 150);
         String description = optional(form.offerDescription(), 3000);
-        CompanySpaceProgram program = form.offerProgramSlug() == null ? null
-                : programRepository.findBySlug(form.offerProgramSlug().trim()).filter(CompanySpaceProgram::isVisible).orElse(null);
+        // Lot 15.6 : plusieurs formations (ou « Je ne sais pas, l'équipe choisira ») ; l'ancien champ reste accepté.
+        boolean unknown = Boolean.TRUE.equals(form.offerProgramsUnknown());
+        java.util.LinkedHashSet<CompanySpaceProgram> programs = new java.util.LinkedHashSet<>();
+        if (form.offerProgramSlugs() != null) {
+            if (form.offerProgramSlugs().size() > 20) {
+                throw new AppException(HttpStatus.BAD_REQUEST, MessageKey.COMPANY_SPACE_OFFER_INVALID);
+            }
+            for (String slug : form.offerProgramSlugs()) {
+                if (slug == null || slug.isBlank()) continue;
+                programRepository.findBySlug(slug.trim()).filter(CompanySpaceProgram::isVisible).ifPresent(programs::add);
+                if (programs.size() == 5) break;
+            }
+        }
+        if (programs.isEmpty() && form.offerProgramSlug() != null) {
+            programRepository.findBySlug(form.offerProgramSlug().trim()).filter(CompanySpaceProgram::isVisible)
+                    .ifPresent(programs::add);
+        }
+        com.itic.paris.platform.jobboard.model.ContractType contractType = form.offerContractTypeId() == null ? null
+                : contractTypeRepository.findById(form.offerContractTypeId())
+                        .filter(t -> Boolean.TRUE.equals(t.getActive())).orElse(null);
+        String rhythm = optional(form.offerRhythm(), 300);
+        String missions = optional(form.offerMissions(), 3000);
+        String profile = optional(form.offerProfile(), 3000);
+        String salary = optional(form.offerSalary(), 150);
+        String remote = form.offerRemote() == null || form.offerRemote().isBlank() ? null
+                : form.offerRemote().trim().toUpperCase(Locale.ROOT);
+        String applyEmail = form.offerApplyEmail() == null || form.offerApplyEmail().isBlank() ? null
+                : form.offerApplyEmail().trim().toLowerCase(Locale.ROOT);
+        if ((remote != null && !REMOTE_VALUES.contains(remote))
+                || (applyEmail != null && (applyEmail.length() > 320 || !EMAIL.matcher(applyEmail).matches()))) {
+            throw new AppException(HttpStatus.BAD_REQUEST, MessageKey.COMPANY_SPACE_OFFER_INVALID);
+        }
         LocalDate start;
         try {
             start = form.offerStartDate() == null ? null : LocalDate.parse(form.offerStartDate().trim());
@@ -736,11 +787,13 @@ public class CompanyAccessService {
             start = null;
         }
         LocalDate today = LocalDate.now(PARIS);
-        if (title == null || location == null || program == null || start == null
+        if (title == null || location == null || (programs.isEmpty() && !unknown) || start == null
                 || start.isBefore(today) || start.isAfter(today.plusYears(2))) {
             throw new AppException(HttpStatus.BAD_REQUEST, MessageKey.COMPANY_SPACE_OFFER_INVALID);
         }
-        return new OfferDraft(title, program, start, location, description);
+        return new OfferDraft(title, programs.isEmpty() ? null : programs.iterator().next(), start, location, description,
+                List.copyOf(programs), unknown && programs.isEmpty(), contractType, rhythm, remote, missions, profile,
+                salary, applyEmail);
     }
 
     private Optional<CompanySpaceAccessToken> find(String rawToken) {
