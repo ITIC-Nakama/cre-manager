@@ -5,11 +5,16 @@ import { useTranslation } from 'react-i18next';
 import { Reveal } from '../../../components/company/motionKit';
 import { EASE } from '../../../components/company/motion';
 
-/** Ce que le formulaire d'accès transmet à la page de confirmation. */
+/** Ce que le formulaire d'accès ou le dépôt d'offre transmet à la page de confirmation. */
 export interface ThanksState {
     email: string;
     /** true : une offre accompagnait la demande (relue par l'équipe avant publication). */
     offerSent?: boolean;
+    /** Lot 15.6 : offre déposée directement (accès valable, aucun lien à attendre). */
+    offerDeposited?: boolean;
+    /** Lot 15.6 : délai de relecture annoncé (réglable, défaut « 2 jours ouvrés »). */
+    reviewDelay?: string;
+    companyName?: string;
 }
 
 /**
@@ -21,11 +26,17 @@ export default function CompanyThanksPage() {
     const state = useLocation().state as ThanksState | null;
     if (!state?.email) return <Navigate to="/entreprise" replace />;
 
+    const delay = state.reviewDelay ?? t('company.deposit.delay_default', '2 jours ouvrés');
     // Le serveur ne dit pas si la demande attend une validation (anti-abus) : la page couvre les deux cas.
-    const steps = [
+    const steps = state.offerDeposited ? [
+        // Lot 15.6 : dépôt direct avec un accès valable (aucun lien à attendre).
+        { icon: BriefcaseBusiness, text: t('company.thanks.deposited', 'Votre offre est déposée au nom de {{company}} : l’équipe du Pôle Entreprises la relit avant toute publication (délai annoncé : {{delay}}).', { company: state.companyName ?? '', delay }) },
+        { icon: Inbox, text: t('company.thanks.deposited_mail', 'Vous recevez la confirmation à {{email}}, puis un e-mail dès que l’offre est publiée ou si l’équipe a une question.', { email: state.email }) },
+        { icon: MailQuestion, text: t('company.thanks.spam', 'Rien reçu ? Regardez dans les courriers indésirables, ou appelez le Pôle Entreprises.') },
+    ] : [
         { icon: Inbox, text: t('company.thanks.step_mail', 'Votre lien d’accès arrive à {{email}} — tout de suite si votre entreprise est déjà connue, sinon après une courte vérification par l’équipe.', { email: state.email }) },
         { icon: ShieldCheck, text: t('company.thanks.step_open', 'Ouvrez-le sur ce navigateur : les noms, les CV et les portfolios apparaissent pendant 30 jours.') },
-        ...(state.offerSent ? [{ icon: BriefcaseBusiness, text: t('company.thanks.step_offer', 'Votre offre est bien reçue : l’équipe du Pôle Entreprises la relit avant toute publication.') }] : []),
+        ...(state.offerSent ? [{ icon: BriefcaseBusiness, text: t('company.thanks.step_offer_delay', 'Votre offre est bien reçue : l’équipe du Pôle Entreprises la relit avant toute publication (délai annoncé : {{delay}}).', { delay }) }] : []),
         { icon: MailQuestion, text: t('company.thanks.spam', 'Rien reçu ? Regardez dans les courriers indésirables, ou appelez le Pôle Entreprises.') },
     ];
 

@@ -33,6 +33,7 @@ const CompanyHowPage = lazy(() => import('./pages/public/entreprise/CompanyHowPa
 const CompanyWhyPage = lazy(() => import('./pages/public/entreprise/CompanyWhyPage'))
 const CompanyFaqPage = lazy(() => import('./pages/public/entreprise/CompanyFaqPage'))
 const CompanyThanksPage = lazy(() => import('./pages/public/entreprise/CompanyThanksPage'))
+const CompanyDepositPage = lazy(() => import('./pages/public/entreprise/CompanyDepositPage'))
 const CompanySpacePage = lazy(() => import('./pages/advisor/espace-entreprise/CompanySpacePage'))
 const CartePage = lazy(() => import('./pages/advisor/carte/CartePage'))
 const SkillTreePage = lazy(() => import('./pages/student/connaissances/SkillTreePage'))
@@ -154,6 +155,8 @@ function App() {
           <Route path="/entreprise/questions-frequentes" element={<CompanyFaqPage />} />
           {/* Lot 15.5 : confirmation après l'envoi de la demande d'accès. */}
           <Route path="/entreprise/merci" element={<CompanyThanksPage />} />
+          {/* Lot 15.6 : dépôt d'offre direct (avec un accès valable, sinon via la demande d'accès). */}
+          <Route path="/entreprise/deposer-une-offre" element={<CompanyDepositPage />} />
           {/* Lot 15.2 : lien d'accès reçu par e-mail (lien magique). */}
           <Route path="/entreprise/acces" element={<CompanyAccessPage />} />
         </Route>

@@ -39,6 +39,9 @@ const offer: AdminCompanyOffer = {
     companyName: 'Acme Fictive', contactName: 'Paul Durand', email: 'rh@acme-fictive.test', phone: null, studentId: 's1',
     studentName: 'Lina Martin', studentPromotion: 'Bachelor RH 2026-2027', createdAt: '2026-12-09T09:00:00Z', decidedAt: null,
     decidedBy: null, refusalReason: null, jobOfferId: null,
+    // Lot 15.6 : champs du dépôt direct (offre d'avant le lot : tout à vide).
+    programIds: ['p1'], programNames: ['Bachelor RH'], programsUnknown: false, contractTypeId: null, contractTypeLabel: null,
+    rhythm: null, remoteWork: null, missions: null, candidateProfile: null, salary: null, applyEmail: null, filledAt: null,
 };
 const contractTypes = [
     { id: 'ct-cdi', label: 'CDI', description: null, active: true, createdAt: '2026-01-01T00:00:00Z' },

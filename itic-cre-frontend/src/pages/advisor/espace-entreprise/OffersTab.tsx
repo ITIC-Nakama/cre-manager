@@ -7,7 +7,7 @@ import { toast } from 'sonner';
 import { fieldClass } from '../../../components/basics/fieldStyles';
 import { useModalLayer } from '../../../hooks/useModalLayer';
 import {
-    approveCompanyOffer, fetchCompanyOffers, refuseCompanyOffer, updateCompanyOffer,
+    approveCompanyOffer, fetchAdminPrograms, fetchCompanyOffers, refuseCompanyOffer, updateCompanyOffer,
 } from '../../../api-s/requests/CompanySpaceRequest';
 import type { AdminCompanyOffer, CompanyOfferEdit, CompanyOfferStatus } from '../../../api-s/requests/CompanySpaceRequest';
 import { CONTRACT_TYPES_BASE_PATH, fetchAllReferenceData } from '../../../api-s/requests/ReferenceDataRequest';
@@ -89,10 +89,31 @@ export default function OffersTab() {
                                 )}
                             </div>
                             <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-slate-600 dark:text-slate-300">
-                                {o.programName && <span className="inline-flex items-center gap-1.5"><GraduationCap className="h-4 w-4 text-slate-400" />{o.programName}</span>}
+                                {(o.programNames.length > 0 || o.programsUnknown) && (
+                                    <span className="inline-flex items-center gap-1.5"><GraduationCap className="h-4 w-4 text-slate-400" />
+                                        {o.programsUnknown
+                                            ? t('company_offers.programs_unknown', 'Formation au choix de l’équipe')
+                                            : o.programNames.join(', ')}
+                                    </span>
+                                )}
                                 <span className="inline-flex items-center gap-1.5"><CalendarDays className="h-4 w-4 text-slate-400" />{day(o.startDate)}</span>
                                 <span className="inline-flex items-center gap-1.5"><MapPin className="h-4 w-4 text-slate-400" />{o.location}</span>
                             </div>
+                            {(o.contractTypeLabel || o.rhythm || o.remoteWork || o.salary) && (
+                                <p className="text-sm text-slate-600 dark:text-slate-300" data-testid="offer-details-156">
+                                    {[o.contractTypeLabel, o.rhythm,
+                                        o.remoteWork === 'ONSITE' ? t('company_offers.remote_onsite', 'Sur place')
+                                            : o.remoteWork === 'HYBRID' ? t('company_offers.remote_hybrid', 'Télétravail partiel')
+                                                : o.remoteWork === 'REMOTE' ? t('company_offers.remote_remote', 'Télétravail complet') : null,
+                                        o.salary].filter(Boolean).join(' · ')}
+                                </p>
+                            )}
+                            {o.missions && <p className="text-sm text-slate-600 dark:text-[#9aa0a6] whitespace-pre-wrap">{o.missions}</p>}
+                            {o.candidateProfile && (
+                                <p className="text-sm text-slate-600 dark:text-[#9aa0a6] whitespace-pre-wrap">
+                                    <span className="font-semibold">{t('company_offers.profile', 'Profil recherché :')}</span> {o.candidateProfile}
+                                </p>
+                            )}
                             {o.studentName && (
                                 <p className="inline-flex items-center gap-1.5 text-sm text-slate-700 dark:text-slate-200">
                                     <UserRound className="h-4 w-4 text-[#3f74ff]" />
@@ -145,15 +166,25 @@ function ReviewModal({ offer, onClose }: { offer: AdminCompanyOffer; onClose: ()
     const [location, setLocation] = useState(offer.location);
     const [startDate, setStartDate] = useState(offer.startDate);
     const [description, setDescription] = useState(offer.description ?? '');
-    const [applyEmail, setApplyEmail] = useState(offer.email);
+    const [applyEmail, setApplyEmail] = useState(offer.applyEmail ?? offer.email);
     const [contractTypeId, setContractTypeId] = useState<string | null>(null);
+    // Lot 15.6 : formations (ajout/retrait) et nouveaux champs du poste, tous éditables avant la décision.
+    const [programIds, setProgramIds] = useState<string[]>(offer.programIds);
+    const [rhythm, setRhythm] = useState(offer.rhythm ?? '');
+    const [remoteWork, setRemoteWork] = useState(offer.remoteWork ?? '');
+    const [missions, setMissions] = useState(offer.missions ?? '');
+    const [candidateProfile, setCandidateProfile] = useState(offer.candidateProfile ?? '');
+    const [salary, setSalary] = useState(offer.salary ?? '');
     const { data: contractTypes } = useQuery({
         queryKey: ['contract-types', 'active'],
         queryFn: () => fetchAllReferenceData<ContractTypeDetail>(`${CONTRACT_TYPES_BASE_PATH}/active/list`),
     });
-    // Corrections du 12/12 : le type de contrat est proposé d'après l'intitulé ; sinon aucun choix par défaut
-    // (le type reste obligatoire pour publier).
-    const contract = contractTypeId ?? guessContractTypeId(offer.title, contractTypes);
+    const { data: adminPrograms } = useQuery({ queryKey: ['company-space', 'programs'], queryFn: fetchAdminPrograms });
+    const programName = (id: string) => adminPrograms?.find((p) => p.id === id)?.displayName
+        ?? offer.programNames[offer.programIds.indexOf(id)] ?? id;
+    // Corrections du 12/12 : le type de contrat est proposé d'après l'intitulé ; lot 15.6 : celui choisi par
+    // l'entreprise passe en premier. Sinon aucun choix par défaut (le type reste obligatoire pour publier).
+    const contract = contractTypeId ?? offer.contractTypeId ?? guessContractTypeId(offer.title, contractTypes);
     // Seuls les champs modifiés partent au serveur : une offre restée en file peut avoir une date de démarrage
     // déjà passée, que le serveur refuserait si on la renvoyait telle quelle en corrigeant seulement l'intitulé.
     const edits: CompanyOfferEdit = {};
@@ -161,9 +192,16 @@ function ReviewModal({ offer, onClose }: { offer: AdminCompanyOffer; onClose: ()
     if (location.trim() !== offer.location) edits.location = location.trim();
     if (startDate !== offer.startDate) edits.startDate = startDate;
     if (description.trim() !== (offer.description ?? '').trim()) edits.description = description.trim();
+    if (programIds.join(',') !== offer.programIds.join(',')) edits.programIds = programIds;
+    if (rhythm.trim() !== (offer.rhythm ?? '').trim()) edits.rhythm = rhythm.trim();
+    if (remoteWork !== (offer.remoteWork ?? '')) edits.remoteWork = remoteWork;
+    if (missions.trim() !== (offer.missions ?? '').trim()) edits.missions = missions.trim();
+    if (candidateProfile.trim() !== (offer.candidateProfile ?? '').trim()) edits.candidateProfile = candidateProfile.trim();
+    if (salary.trim() !== (offer.salary ?? '').trim()) edits.salary = salary.trim();
     const today = new Date().toLocaleDateString('en-CA');
     const valid = title.trim().length >= 5 && location.trim() && startDate;
-    const canPublish = valid && contract && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(applyEmail.trim());
+    // « Je ne sais pas, l'équipe choisira » : au moins une formation avant la publication (le serveur répond 400 sinon).
+    const canPublish = valid && contract && programIds.length > 0 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(applyEmail.trim());
 
     const save = useMutation({
         mutationFn: () => updateCompanyOffer(offer.id, edits),
@@ -216,17 +254,74 @@ function ReviewModal({ offer, onClose }: { offer: AdminCompanyOffer; onClose: ()
                     <Field label={t('company_offers.field_description', 'Description')}>
                         <textarea className={`${fieldClass(false, false)} min-h-[120px]`} value={description} maxLength={3000} onChange={(e) => setDescription(e.target.value)} />
                     </Field>
+
+                    {/* Lot 15.6 : formations visées (ajout/retrait), reportées dans l'offre publiée. */}
+                    <div className="space-y-1.5" data-testid="offer-programs">
+                        <span className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                            {t('company_offers.field_programs', 'Formations visées')}
+                        </span>
+                        {offer.programsUnknown && programIds.length === 0 && (
+                            <p className="text-xs font-semibold text-amber-600 dark:text-amber-400" data-testid="programs-unknown-note">
+                                {t('company_offers.unknown_note', 'L’entreprise a laissé le choix à l’équipe : choisissez au moins une formation avant de publier.')}
+                            </p>
+                        )}
+                        {programIds.length > 0 && (
+                            <ul className="flex flex-wrap gap-2">
+                                {programIds.map((id) => (
+                                    <li key={id} className="flex items-center gap-1.5 rounded-full bg-[#3f74ff]/10 px-3 py-1.5 text-[13px] font-semibold text-[#3f74ff]">
+                                        {programName(id)}
+                                        <button type="button" aria-label={t('company_offers.remove_program', 'Retirer {{name}}', { name: programName(id) })}
+                                            className="cursor-pointer" onClick={() => setProgramIds(programIds.filter((p) => p !== id))}>
+                                            <X className="h-3.5 w-3.5" />
+                                        </button>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                        <select className={fieldClass(false, false)} value="" disabled={programIds.length >= 5}
+                            onChange={(e) => { if (e.target.value) setProgramIds([...programIds, e.target.value]); }}
+                            data-testid="offer-add-program">
+                            <option value="">{programIds.length >= 5
+                                ? t('company_offers.max_programs', '5 formations au plus')
+                                : t('company_offers.add_program', 'Ajouter une formation…')}</option>
+                            {(adminPrograms ?? []).filter((p) => !programIds.includes(p.id))
+                                .map((p) => <option key={p.id} value={p.id}>{p.displayName}</option>)}
+                        </select>
+                    </div>
+
                     <div className="grid sm:grid-cols-2 gap-4">
+                        <Field label={t('company_offers.field_rhythm', 'Rythme')}>
+                            <input className={fieldClass(false, false)} value={rhythm} maxLength={300} onChange={(e) => setRhythm(e.target.value)} />
+                        </Field>
+                        <Field label={t('company_offers.field_remote', 'Télétravail')}>
+                            <select className={fieldClass(false, false)} value={remoteWork} onChange={(e) => setRemoteWork(e.target.value)} data-testid="offer-remote">
+                                <option value="">{t('company_offers.remote_none', 'Non précisé')}</option>
+                                <option value="ONSITE">{t('company_offers.remote_onsite', 'Sur place')}</option>
+                                <option value="HYBRID">{t('company_offers.remote_hybrid', 'Télétravail partiel')}</option>
+                                <option value="REMOTE">{t('company_offers.remote_remote', 'Télétravail complet')}</option>
+                            </select>
+                        </Field>
+                    </div>
+                    <Field label={t('company_offers.field_missions', 'Missions confiées')}>
+                        <textarea className={`${fieldClass(false, false)} min-h-[96px]`} value={missions} maxLength={3000} onChange={(e) => setMissions(e.target.value)} />
+                    </Field>
+                    <Field label={t('company_offers.field_profile', 'Profil recherché')}>
+                        <textarea className={`${fieldClass(false, false)} min-h-[80px]`} value={candidateProfile} maxLength={3000} onChange={(e) => setCandidateProfile(e.target.value)} />
+                    </Field>
+                    <div className="grid sm:grid-cols-2 gap-4">
+                        <Field label={t('company_offers.field_salary', 'Rémunération')}>
+                            <input className={fieldClass(false, false)} value={salary} maxLength={150} onChange={(e) => setSalary(e.target.value)} />
+                        </Field>
                         <Field label={t('company_offers.field_contract', 'Type de contrat')}>
                             <select className={fieldClass(false, false)} value={contract} onChange={(e) => setContractTypeId(e.target.value)} data-testid="offer-contract">
                                 <option value="">{t('company_offers.field_contract_choose', 'Choisir')}</option>
                                 {(contractTypes ?? []).map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
                             </select>
                         </Field>
-                        <Field label={t('company_offers.field_apply_email', 'Adresse de candidature')}>
-                            <input type="email" className={fieldClass(false, false)} value={applyEmail} maxLength={320} onChange={(e) => setApplyEmail(e.target.value)} />
-                        </Field>
                     </div>
+                    <Field label={t('company_offers.field_apply_email', 'Adresse de candidature')}>
+                        <input type="email" className={fieldClass(false, false)} value={applyEmail} maxLength={320} onChange={(e) => setApplyEmail(e.target.value)} />
+                    </Field>
                 </div>
                 <div className="flex flex-wrap justify-end gap-2 p-5 border-t border-slate-100 dark:border-slate-800">
                     <button type="button" disabled={!valid || busy} onClick={() => save.mutate()}
