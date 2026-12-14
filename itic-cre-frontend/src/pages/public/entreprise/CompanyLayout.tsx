@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, Outlet, useLocation, useSearchParams } from 'react-router-dom';
+import { useScrollTopOnNavigate } from '../../../components/company/useScrollTopOnNavigate';
 import { useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { BadgeCheck, CircleHelp, MapPin, Menu, Phone, Send, Sparkles } from 'lucide-react';
@@ -66,6 +67,7 @@ export default function CompanyLayout() {
     const { t, i18n } = useTranslation();
     const [params] = useSearchParams();
     const { pathname } = useLocation();
+    useScrollTopOnNavigate();
     // Lien privé : la clé de l'adresse est gardée pour la visite (avant toute requête).
     const [ready] = useState(() => {
         rememberCompanySpaceKey(params.get('cle'));
@@ -313,7 +315,7 @@ export default function CompanyLayout() {
                     </footer>
                 )}
                 {/* Lot 15.6 : « Déposer une offre » toujours à portée de main, en bas à droite. */}
-                {ready && !isError && <EeFloatingDeposit />}
+                {ready && !isError && <EeFloatingDeposit hidden={menuOpen} />}
                 {contactOpen && <CompanyRequestModal onClose={() => setContactOpen(false)} />}
             </div>
         </MotionConfig>

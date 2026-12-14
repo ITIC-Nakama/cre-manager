@@ -490,15 +490,16 @@
   color: var(--ee-sand);
 }
 
-/* ─── Panneau latéral à bord diagonal (formulaires, comme le « Pitch us ») ──── */
+/* ─── Panneau des formulaires : rectangle à coins arrondis (retour de Jules du 14/12, à la place du bord diagonal) ── */
 
 .ee-panel {
-  clip-path: polygon(clamp(0px, 6vw, 72px) 0, 100% 0, 100% 100%, 0 100%);
+  border-radius: 24px;
+  box-shadow: 0 24px 60px -28px rgba(5, 12, 30, 0.55);
 }
 
 @media (max-width: 639px) {
   .ee-panel {
-    clip-path: none; /* plein écran sur téléphone : toute la largeur est utile */
+    border-radius: 18px;
   }
 }
 

@@ -12,7 +12,7 @@ export const FLOATING_DEPOSIT_IDLE_MS = 350;
  * Il descend hors de l'écran dès que la page défile (il ne gêne pas la lecture) et revient avec un
  * léger rebond quand le défilement s'arrête. Masqué sur la page de dépôt elle-même.
  */
-export default function EeFloatingDeposit() {
+export default function EeFloatingDeposit({ hidden = false }: { hidden?: boolean }) {
     const { t } = useTranslation();
     const { pathname } = useLocation();
     const [visible, setVisible] = useState(true);
@@ -31,7 +31,8 @@ export default function EeFloatingDeposit() {
         };
     }, []);
 
-    if (pathname.startsWith('/entreprise/deposer-une-offre')) return null;
+    // Pas sur la page de dépôt elle-même, ni derrière le menu plein écran.
+    if (hidden || pathname.startsWith('/entreprise/deposer-une-offre')) return null;
 
     return (
         <motion.div

@@ -352,7 +352,7 @@ export default function CompanyDepositPage() {
                 )}
 
                 {/* ─── Formulaire ─────────────────────────────────────────────────── */}
-                <div className="ee-panel mt-8 bg-white p-6 sm:p-8 sm:pl-14 lg:pl-20" style={{ color: '#1d1d1f' }}>
+                <div className="ee-panel mt-8 bg-white p-6 sm:p-8 lg:p-10" style={{ color: '#1d1d1f' }}>
                     {draft.pending && (
                         <div className="mb-5">
                             <DraftRestoreBanner savedAt={draft.pending.savedAt} audience="staff"

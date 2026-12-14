@@ -197,7 +197,7 @@ function ResendForm() {
 
     if (sent) {
         return (
-            <div className="ee-panel mt-6 bg-white p-6 text-left sm:pl-12" data-testid="resend-sent" aria-live="polite">
+            <div className="ee-panel mt-6 bg-white p-6 text-left sm:p-8" data-testid="resend-sent" aria-live="polite">
                 <p className="flex items-center gap-2 font-bold text-[#1d1d1f]">
                     <MailCheck className="h-5 w-5 shrink-0 text-[#2f63ee]" aria-hidden="true" />
                     {t('company.resend.sent_title', 'C’est noté')}
@@ -209,7 +209,7 @@ function ResendForm() {
         );
     }
     return (
-        <form onSubmit={submit} className="ee-panel mt-6 bg-white p-6 text-left sm:pl-12" noValidate data-testid="resend-form">
+        <form onSubmit={submit} className="ee-panel mt-6 bg-white p-6 text-left sm:p-8" noValidate data-testid="resend-form">
             <label htmlFor="renvoi-email" className="block text-sm font-medium text-[#1d1d1f]">
                 {t('company.resend.email', 'E-mail de votre accès')} <span className="text-rose-500">*</span>
             </label>

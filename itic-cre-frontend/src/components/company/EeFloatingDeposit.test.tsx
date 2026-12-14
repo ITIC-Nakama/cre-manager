@@ -39,3 +39,14 @@ describe('EeFloatingDeposit', () => {
         expect(screen.queryByTestId('ee-floating-deposit')).toBeNull();
     });
 });
+
+describe('EeFloatingDeposit derrière le menu', () => {
+    it('ne s’affiche pas quand le menu plein écran est ouvert', () => {
+        render(
+            <MemoryRouter initialEntries={['/entreprise']}>
+                <EeFloatingDeposit hidden />
+            </MemoryRouter>,
+        );
+        expect(screen.queryByTestId('ee-floating-deposit')).toBeNull();
+    });
+});
