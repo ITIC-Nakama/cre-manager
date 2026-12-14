@@ -317,6 +317,53 @@ public class CompanyAccessService {
                 offer != null ? settings.reviewDelay() : null);
     }
 
+    /** Lot 15.6 : formulaire « J'ai déjà un accès » — e-mail seul, plus le champ piège. */
+    public record ResendForm(String email, String website, Long formElapsedMs) {
+    }
+
+    /**
+     * Lot 15.6 : renvoi d'un lien d'accès à une fiche connue, validée et non bloquée. Dans tous les autres cas
+     * (adresse inconnue, fiche jamais validée, fiche bloquée), rien n'est créé ni envoyé — et la réponse HTTP est
+     * exactement la même, pour que le formulaire ne dise jamais si une adresse est connue.
+     */
+    @Transactional
+    public void resend(ResendForm form, String key, String clientIp) {
+        CompanySpaceSettings settings = settingsService.requireAccess(key);
+        if (RobotTrap.isRobot(form.website(), form.formElapsedMs(), "renvoi de lien d'accès")) {
+            return;
+        }
+        if (!rateLimiter.tryAcquire("company-space-resend:ip:" + clientIp, 5, Duration.ofHours(1))
+                || !rateLimiter.tryAcquire("company-space-resend:global-day", formsGlobalPerDay, Duration.ofDays(1))) {
+            throw new AppException(HttpStatus.TOO_MANY_REQUESTS, MessageKey.TOO_MANY_REQUESTS);
+        }
+        String email = form.email() == null ? "" : form.email().trim().toLowerCase(Locale.ROOT);
+        if (email.isEmpty() || email.length() > 254 || !EMAIL.matcher(email).matches()) {
+            throw invalid();
+        }
+        if (!rateLimiter.tryAcquire("company-space-resend:email:" + email, 3, Duration.ofDays(1))) {
+            // Plafond par adresse atteint : même réponse neutre, rien ne part de plus.
+            return;
+        }
+        Optional<CompanySpaceCompany> known = companyRepository.findByEmail(email);
+        if (known.isEmpty() || known.get().getApprovedAt() == null || known.get().isBlocked()
+                || blockedIdentityRepository.existsByEmailSha256(hash(email))) {
+            return;
+        }
+        CompanySpaceCompany company = known.get();
+        Instant now = Instant.now();
+        String rawToken = newToken();
+        CompanySpaceAccessToken token = new CompanySpaceAccessToken();
+        token.setCompany(company);
+        token.setTokenHash(hash(rawToken));
+        token.setCreatedAt(now);
+        token.setExpiresAt(now.plus(Duration.ofDays(settings.getAccessLinkDays())));
+        token.setAwaitingApproval(false);
+        tokenRepository.save(token);
+        notificationEmailService.sendCompanySpaceAccessLink(email, company.getContactName(), company.getCompanyName(),
+                accessLink(rawToken, settings), LocalDate.ofInstant(token.getExpiresAt(), PARIS).format(FR_DATE),
+                null, null);
+    }
+
     /** Lot 15.4 : e-mail « demande d'accès à valider » aux valideurs de l'Espace entreprise (plafonné par jour). */
     private void alertAccessRequest(String companyName, boolean newCompany) {
         if (!rateLimiter.tryAcquire("company-space-access-alert:global", accessAlertsPerDay, Duration.ofDays(1))) {

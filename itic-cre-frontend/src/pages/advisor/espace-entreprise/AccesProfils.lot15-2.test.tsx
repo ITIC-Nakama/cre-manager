@@ -93,11 +93,12 @@ describe('Lot 15.2 : page du lien d’accès', () => {
         expect(screen.getByText('Ce lien a expiré. Demandez-en un nouveau.')).toBeTruthy();
     });
 
-    it('sans jeton : erreur, aucun appel', async () => {
+    it('sans jeton : formulaire « J’ai déjà un accès » (lot 15.6), aucun appel d’ouverture', async () => {
         wrap(<CompanyAccessPage />, '/entreprise/acces');
         await flush();
         expect(api.post).not.toHaveBeenCalled();
-        expect(screen.getByText('Ce lien n’est plus valable')).toBeTruthy();
+        expect(screen.getByTestId('access-resend')).toBeTruthy();
+        expect(screen.getByTestId('resend-form')).toBeTruthy();
     });
 });
 

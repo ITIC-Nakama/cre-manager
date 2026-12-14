@@ -141,13 +141,13 @@ describe('A.6 : page du lien d’accès', () => {
         expect(within(rescue).getByRole('link', { name: /Continuer avec cet accès/ })).toBeTruthy();
     });
 
-    it('lien mort sans accès : la page explique comment redemander un lien', async () => {
+    it('lien mort sans accès : la page propose directement le renvoi d’un lien (lot 15.6)', async () => {
         serve({ '/public/entreprise/acces/moi': { ...access, active: false } });
         api.post.mockRejectedValue({ response: { status: 410, data: { message: 'Ce lien a expiré.' } } });
         window.history.replaceState(null, '', '/entreprise/acces?jeton=vieux');
         wrap(<CompanyAccessPage />, ['/entreprise/acces?jeton=vieux']);
         await settle();
-        expect(screen.getByText('Pour recevoir un nouveau lien')).toBeTruthy();
+        expect(screen.getByTestId('resend-form')).toBeTruthy();
         expect(screen.queryByTestId('existing-access')).toBeNull();
     });
 });

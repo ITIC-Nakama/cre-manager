@@ -26,6 +26,10 @@ public interface CompanySpaceRequestRepository extends JpaRepository<CompanySpac
     @EntityGraph(attributePaths = "program")
     List<CompanySpaceRequest> findByStudentIdOrderByCreatedAtDesc(UUID studentId);
 
+    /** Lot 15.6 : demandes envoyées par une fiche entreprise (page « Mes offres »). */
+    @EntityGraph(attributePaths = {"program", "student"})
+    List<CompanySpaceRequest> findByCompanyAccountIdOrderByCreatedAtDesc(UUID companyId);
+
     @Query("SELECT r.program.id, count(r) FROM CompanySpaceRequest r WHERE r.program IS NOT NULL AND r.createdAt >= :since GROUP BY r.program.id")
     List<Object[]> countByProgramSince(@Param("since") Instant since);
 

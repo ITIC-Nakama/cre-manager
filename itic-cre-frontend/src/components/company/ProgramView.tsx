@@ -1,6 +1,6 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, BriefcaseBusiness, CalendarClock, GraduationCap, MapPin, Repeat, UserRoundSearch, Users } from 'lucide-react';
+import { AlertTriangle, BriefcaseBusiness, CalendarClock, FilterX, GraduationCap, MapPin, Repeat, UserRoundSearch, Users } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import AccessRequestModal from './AccessRequestModal';
 import FullProfileModal, { Info, Skills } from './FullProfileModal';
@@ -11,8 +11,15 @@ import { formationPhoto } from './photos';
 import { Photo } from './Photo';
 import { tapFeedback } from './feedback';
 import type { CompanyCandidate, CompanyProgramPage } from '../../api-s/requests/CompanySpaceRequest';
+import { FILTER_KEYS, type FilterKey, type ProgramFilters } from './programFilters';
 
 const LEVEL_LABEL: Record<string, string> = { BTS: 'BTS', BACHELOR: 'Bachelor', MASTERE: 'Mastère' };
+
+
+/** Valeurs distinctes d'un champ des cartes, dans l'ordre d'apparition. */
+function distinct(values: (string | null | undefined)[]): string[] {
+    return [...new Set(values.filter((v): v is string => !!v && v.trim() !== ''))];
+}
 
 /**
  * Page d'une formation. Lot 15.2 : cartes anonymisées pour tous, sans rien remplir (initiales, formation, rythme,
@@ -20,13 +27,46 @@ const LEVEL_LABEL: Record<string, string> = { BTS: 'BTS', BACHELOR: 'Bachelor', 
  * sans accès, le formulaire court à deux choix. Lot 15.3 : « Proposer une offre » (avec un accès ; sinon le même
  * formulaire). Sert aussi à l'aperçu du back-office (boutons désactivés, aucun appel).
  */
-export default function ProgramView({ page, preview = false }: { page: CompanyProgramPage; preview?: boolean }) {
+export default function ProgramView({ page, preview = false, filters: controlled, onFiltersChange }: {
+    page: CompanyProgramPage;
+    preview?: boolean;
+    /** Lot 15.6 : filtres contrôlés par le parent (la page publique les garde dans l'adresse) ; sinon état local. */
+    filters?: ProgramFilters;
+    onFiltersChange?: (next: ProgramFilters) => void;
+}) {
     const { t } = useTranslation();
     const queryClient = useQueryClient();
     const { data: access } = useCompanyAccess(!preview);
     const [profileOf, setProfileOf] = useState<CompanyCandidate | null>(null);
     const [askAccess, setAskAccess] = useState(false);
     const [offerFor, setOfferFor] = useState<OfferCandidate | null>(null);
+
+    // Lot 15.6 : filtres sans serveur. L'aperçu du back-office (et tout parent qui ne les contrôle pas) garde un
+    // état local, sans rien écrire dans l'adresse.
+    const [localFilters, setLocalFilters] = useState<ProgramFilters>({});
+    const filters = controlled ?? localFilters;
+    const applyFilters = onFiltersChange ?? setLocalFilters;
+    const filterOf = useCallback((k: FilterKey) => filters[k] ?? '', [filters]);
+    const setFilter = (k: FilterKey, v: string) => {
+        const next = { ...filters };
+        if (v) next[k] = v;
+        else delete next[k];
+        applyFilters(next);
+    };
+    const clearFilters = () => applyFilters({});
+    const activeFilters = FILTER_KEYS.filter((k) => filterOf(k) !== '');
+    const filtered = useMemo(() => page.candidates.filter((c) =>
+        (filterOf('rythme') === '' || c.rhythm === filterOf('rythme'))
+        && (filterOf('dispo') === '' || c.availability === filterOf('dispo'))
+        && (filterOf('departement') === '' || c.zone === filterOf('departement'))
+        && (filterOf('competence') === '' || c.skills.includes(filterOf('competence')))),
+    [page.candidates, filterOf]);
+    const options: Record<FilterKey, string[]> = useMemo(() => ({
+        rythme: distinct(page.candidates.map((c) => c.rhythm)),
+        dispo: distinct(page.candidates.map((c) => c.availability)),
+        departement: distinct(page.candidates.map((c) => c.zone)),
+        competence: distinct(page.candidates.flatMap((c) => c.skills)).sort((a, b) => a.localeCompare(b, 'fr')),
+    }), [page.candidates]);
 
     // Accès pas encore connu (réponse en route, erreur réseau) : on tente le profil, le serveur répond 403 sans accès.
     const openProfile = (c: CompanyCandidate) => {
@@ -71,12 +111,42 @@ export default function ProgramView({ page, preview = false }: { page: CompanyPr
                 </div>
             ) : (
                 <>
-                    <p className="text-sm text-slate-500 dark:text-[#9aa0a6]">
-                        {t('company.program.count', '{{count}} CV disponible(s)', { count: page.candidates.length })}
+                    {/* Lot 15.6 : filtres sans serveur (rythme, disponibilité, département, compétence), gardés dans l'adresse. */}
+                    <div className="flex flex-wrap items-end gap-3" data-testid="program-filters">
+                        <FilterSelect id="filter-rythme" label={t('company.filters.rhythm', 'Rythme')} value={filterOf('rythme')}
+                            options={options.rythme} all={t('company.filters.all', 'Tous')} onChange={(v) => setFilter('rythme', v)} />
+                        <FilterSelect id="filter-dispo" label={t('company.filters.availability', 'Disponibilité')} value={filterOf('dispo')}
+                            options={options.dispo} all={t('company.filters.all', 'Tous')} onChange={(v) => setFilter('dispo', v)} />
+                        <FilterSelect id="filter-departement" label={t('company.filters.zone', 'Département')} value={filterOf('departement')}
+                            options={options.departement} all={t('company.filters.all', 'Tous')} onChange={(v) => setFilter('departement', v)} />
+                        <FilterSelect id="filter-competence" label={t('company.filters.skill', 'Compétence')} value={filterOf('competence')}
+                            options={options.competence} all={t('company.filters.all', 'Toutes')} onChange={(v) => setFilter('competence', v)} />
+                        {activeFilters.length > 0 && (
+                            <button type="button" onClick={() => { tapFeedback(); clearFilters(); }} data-testid="filters-clear"
+                                className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
+                                <FilterX className="h-4 w-4" /> {t('company.filters.clear', 'Tout effacer')}
+                            </button>
+                        )}
+                    </div>
+                    <p className="text-sm text-slate-500 dark:text-[#9aa0a6]" data-testid="filters-count">
+                        {activeFilters.length > 0
+                            ? t('company.program.filtered_count', '{{count}} profil(s) sur {{total}}', { count: filtered.length, total: page.candidates.length })
+                            : t('company.program.count', '{{count}} CV disponible(s)', { count: page.candidates.length })}
                         {!preview && !access?.active && ` · ${t('company.program.anonymous_hint', 'profils anonymes : le nom et le CV s’affichent après une courte demande d’accès.')}`}
                     </p>
+                    {filtered.length === 0 && (
+                        <div className="flex flex-col items-center text-center gap-2 py-12 px-4 bg-white dark:bg-[#15171f] rounded-2xl border border-slate-200 dark:border-slate-800"
+                            data-testid="filters-empty">
+                            <Users className="h-8 w-8 text-slate-300 dark:text-slate-600" />
+                            <p className="font-semibold text-slate-700 dark:text-slate-200">{t('company.filters.empty_title', 'Aucun profil ne correspond à ces filtres')}</p>
+                            <button type="button" onClick={() => { tapFeedback(); clearFilters(); }}
+                                className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-[#2f63ee] px-4 py-2 text-sm font-semibold text-white hover:bg-[#2453d6] cursor-pointer">
+                                <FilterX className="h-4 w-4" /> {t('company.filters.clear', 'Tout effacer')}
+                            </button>
+                        </div>
+                    )}
                     <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-                        {page.candidates.map((c, i) => (
+                        {filtered.map((c, i) => (
                             <Reveal as="li" key={c.id} index={Math.min(i, 8)} className="h-full">
                                 <div className="flex h-full flex-col overflow-hidden rounded-[1.75rem] bg-white shadow-[0_2px_18px_rgba(0,0,0,0.07)] transition-shadow hover:shadow-[0_10px_34px_rgba(0,0,0,0.12)] dark:bg-[#15171f]"
                                     data-testid="candidate-card">
@@ -127,5 +197,22 @@ export default function ProgramView({ page, preview = false }: { page: CompanyPr
             )}
             {askAccess && <AccessRequestModal slug={page.slug} retentionMonths={page.texts.companyRetentionMonths} onClose={() => setAskAccess(false)} />}
         </div>
+    );
+}
+
+/** Un filtre de la page (liste déroulante) : masqué quand les cartes n'offrent aucune valeur pour ce champ. */
+function FilterSelect({ id, label, value, options, all, onChange }: {
+    id: string; label: string; value: string; options: string[]; all: string; onChange: (v: string) => void;
+}) {
+    if (options.length === 0) return null;
+    return (
+        <label className="flex flex-col gap-1 text-xs font-semibold text-slate-500 dark:text-[#9aa0a6]">
+            {label}
+            <select value={value} onChange={(e) => onChange(e.target.value)} data-testid={id}
+                className="min-h-[44px] rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-800 cursor-pointer dark:border-slate-700 dark:bg-[#15171f] dark:text-slate-100">
+                <option value="">{all}</option>
+                {options.map((o) => <option key={o} value={o}>{o}</option>)}
+            </select>
+        </label>
     );
 }

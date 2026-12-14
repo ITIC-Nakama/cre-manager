@@ -1,13 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
+import type { FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { motion } from 'motion/react';
-import { ArrowRight, BadgeCheck, Check, Loader2, XCircle } from 'lucide-react';
+import { ArrowRight, BadgeCheck, Check, Loader2, Mail, MailCheck, XCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { openCompanyAccess } from '../../../api-s/requests/CompanySpaceRequest';
+import { openCompanyAccess, resendCompanyAccess } from '../../../api-s/requests/CompanySpaceRequest';
 import { COMPANY_ACCESS_KEY, useCompanyAccess } from '../../../components/company/useCompanyAccess';
 import { EASE } from '../../../components/company/motion';
-import { successFeedback } from '../../../components/company/feedback';
+import { errorFeedback, successFeedback, tapFeedback } from '../../../components/company/feedback';
+import { fieldClass } from '../../../components/basics/fieldStyles';
+import { checkEmail, errorId, serverError } from '../../../components/company/fieldChecks';
+import { FieldError, TrapField } from '../../../components/company/formErrors';
 import { getApiErrorMessage } from '../../../utils/errorHelper';
 
 /** Jeton du lien : dans le fragment (#jeton=…, jamais envoyé au serveur du site), ou dans l'adresse (?jeton=…). */
@@ -27,15 +31,15 @@ export default function CompanyAccessPage() {
     const [params] = useSearchParams();
     const navigate = useNavigate();
     const queryClient = useQueryClient();
-    // Sans jeton dans l'adresse : erreur d'emblée, aucun appel.
+    // Sans jeton dans l'adresse : formulaire « J'ai déjà un accès » (lot 15.6), aucun appel.
     const [token] = useState(() => tokenFromUrl(params));
-    const [state, setState] = useState<'opening' | 'ok' | 'error'>(() => (token ? 'opening' : 'error'));
+    const [state, setState] = useState<'opening' | 'ok' | 'error' | 'resend'>(() => (token ? 'opening' : 'resend'));
     const [message, setMessage] = useState<string | null>(null);
     const [company, setCompany] = useState<string | null>(null);
     const started = useRef(false);
     const redirect = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
     // A.6 : en cas de lien mort, un accès encore valable sur ce navigateur reste une porte d'entrée.
-    const { data: existing } = useCompanyAccess(state === 'error');
+    const { data: existing } = useCompanyAccess(state === 'error' || state === 'resend');
 
     useEffect(() => {
         if (started.current) return;
@@ -91,6 +95,32 @@ export default function CompanyAccessPage() {
                         </motion.div>
                     </div>
                 )}
+                {state === 'resend' && (
+                    <div className="text-left" data-testid="access-resend">
+                        <h1 className="ee-title text-center">{t('company.resend.title', 'J’ai déjà un accès')}</h1>
+                        <p className="ee-body mt-4 text-center text-[#6e6e73]">
+                            {t('company.resend.text', 'Votre lien est perdu ou expiré ? Laissez l’adresse e-mail utilisée pour votre accès : un nouveau lien part aussitôt.')}
+                        </p>
+                        {existing?.active && (
+                            <div className="mt-6 rounded-[1.75rem] bg-white p-6 shadow-sm" data-testid="existing-access">
+                                <p className="flex items-center gap-2 font-bold text-emerald-700">
+                                    <BadgeCheck className="h-5 w-5 shrink-0" aria-hidden="true" />
+                                    {t('company.access_page.existing_title', 'Bonne nouvelle : un accès est déjà ouvert sur ce navigateur.')}
+                                </p>
+                                <Link to="/entreprise/candidats" replace className="ee-btn ee-btn-primary mt-4">
+                                    {t('company.access_page.existing_go', 'Continuer avec cet accès')} <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                                </Link>
+                            </div>
+                        )}
+                        <ResendForm />
+                        <p className="ee-body mt-6 text-center text-[#6e6e73]">
+                            {t('company.resend.first_time', 'Pas encore d’accès ?')}{' '}
+                            <Link to="/entreprise/candidats" className="font-semibold text-[#2f63ee] underline underline-offset-4">
+                                {t('company.access_page.go', 'Voir nos candidats')}
+                            </Link>
+                        </p>
+                    </div>
+                )}
                 {state === 'error' && (
                     <div data-testid="access-link-error">
                         <XCircle className="mx-auto h-12 w-12 text-rose-500" aria-hidden="true" />
@@ -116,19 +146,87 @@ export default function CompanyAccessPage() {
                                 </Link>
                             </div>
                         ) : (
-                            <div className="mt-6 rounded-[1.75rem] bg-white p-6 text-left shadow-sm">
-                                <p className="font-bold">{t('company.access_page.renew_title', 'Pour recevoir un nouveau lien')}</p>
-                                <p className="ee-body mt-2 text-[#6e6e73]">
-                                    {t('company.access_page.renew_text', 'Ouvrez « Nos candidats », choisissez un profil puis « Voir le profil complet » : laissez votre adresse e-mail, un nouveau lien part aussitôt. Votre entreprise est déjà connue : c’est l’affaire d’une minute.')}
-                                </p>
-                                <Link to="/entreprise/candidats" replace className="ee-btn ee-btn-primary mt-4">
-                                    {t('company.access_page.go', 'Voir nos candidats')} <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                                </Link>
-                            </div>
+                            <ResendForm />
                         )}
                     </div>
                 )}
             </div>
         </div>
+    );
+}
+
+/**
+ * Lot 15.6 (étape 3) : « J'ai déjà un accès » — e-mail seul. La réponse est toujours la même, que l'adresse soit
+ * connue ou non (le formulaire ne dit jamais si une adresse a un accès) : d'où un message neutre après l'envoi.
+ */
+function ResendForm() {
+    const { t } = useTranslation();
+    const [email, setEmail] = useState('');
+    const [error, setError] = useState<string | null>(null);
+    const [trap, setTrap] = useState('');
+    const [sending, setSending] = useState(false);
+    const [sent, setSent] = useState(false);
+    const openedAt = useRef(0);
+    useEffect(() => {
+        if (!openedAt.current) openedAt.current = Date.now();
+    }, []);
+
+    const submit = async (e: FormEvent) => {
+        e.preventDefault();
+        if (sending) return;
+        tapFeedback();
+        const check = checkEmail(email);
+        setError(check);
+        if (check) {
+            errorFeedback();
+            return;
+        }
+        setSending(true);
+        try {
+            await resendCompanyAccess({ email: email.trim(), website: trap, formElapsedMs: Date.now() - openedAt.current });
+            setSent(true);
+            successFeedback(t('company.resend.sent_title', 'C’est noté'));
+        } catch (err) {
+            const mapped = serverError(err, t('company.resend.error', 'L’envoi n’a pas abouti. Merci de réessayer.'));
+            setError(mapped.message);
+            errorFeedback(mapped.message);
+        } finally {
+            setSending(false);
+        }
+    };
+
+    if (sent) {
+        return (
+            <div className="mt-6 rounded-[1.75rem] bg-white p-6 text-left shadow-sm" data-testid="resend-sent" aria-live="polite">
+                <p className="flex items-center gap-2 font-bold text-[#1d1d1f]">
+                    <MailCheck className="h-5 w-5 shrink-0 text-[#2f63ee]" aria-hidden="true" />
+                    {t('company.resend.sent_title', 'C’est noté')}
+                </p>
+                <p className="ee-body mt-2 text-[#6e6e73]">
+                    {t('company.resend.sent_text', 'Si cette adresse correspond à un accès, un nouveau lien vient de partir. Pensez à vérifier vos courriers indésirables.')}
+                </p>
+            </div>
+        );
+    }
+    return (
+        <form onSubmit={submit} className="mt-6 rounded-[1.75rem] bg-white p-6 text-left shadow-sm" noValidate data-testid="resend-form">
+            <label htmlFor="renvoi-email" className="block text-sm font-medium text-[#1d1d1f]">
+                {t('company.resend.email', 'E-mail de votre accès')} <span className="text-rose-500">*</span>
+            </label>
+            <div className="group relative mt-1.5">
+                <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-[#2f63ee]">
+                    <Mail className="h-4 w-4" aria-hidden="true" />
+                </span>
+                <input id="renvoi-email" type="email" className={fieldClass(!!error)} value={email} maxLength={254} autoComplete="email"
+                    aria-invalid={!!error} aria-describedby={error ? errorId('renvoi-email') : undefined}
+                    onChange={(e) => setEmail(e.target.value)} onBlur={() => setError(checkEmail(email))} />
+            </div>
+            <FieldError id={errorId('renvoi-email')} message={error} />
+            <TrapField value={trap} onChange={setTrap} />
+            <button type="submit" className="ee-btn ee-btn-primary mt-4" disabled={sending} data-testid="resend-submit">
+                {sending ? t('company.access.sending', 'Envoi…') : t('company.resend.submit', 'Recevoir un nouveau lien')}
+                {!sending && <ArrowRight className="h-4 w-4" aria-hidden="true" />}
+            </button>
+        </form>
     );
 }

@@ -15,10 +15,12 @@ import com.itic.paris.platform.company.model.CompanySpaceCompany;
 import com.itic.paris.platform.company.model.CompanySpaceOffer;
 import com.itic.paris.platform.company.model.CompanySpaceOfferValidator;
 import com.itic.paris.platform.company.model.CompanySpaceProgram;
+import com.itic.paris.platform.company.model.CompanySpaceRequest;
 import com.itic.paris.platform.company.model.CompanySpaceSettings;
 import com.itic.paris.platform.company.repository.CompanySpaceOfferRepository;
 import com.itic.paris.platform.company.repository.CompanySpaceOfferValidatorRepository;
 import com.itic.paris.platform.company.repository.CompanySpaceProgramRepository;
+import com.itic.paris.platform.company.repository.CompanySpaceRequestRepository;
 import com.itic.paris.platform.company.repository.CompanySpaceSettingsRepository;
 import com.itic.paris.platform.gdpr.dto.GdprDataExportDto;
 import com.itic.paris.platform.jobboard.model.ContractType;
@@ -150,6 +152,7 @@ public class CompanyOfferService {
     }
 
     private final CompanySpaceOfferRepository offerRepository;
+    private final CompanySpaceRequestRepository requestRepository;
     private final CompanySpaceProgramRepository programRepository;
     private final CompanySpaceOfferValidatorRepository validatorRepository;
     private final CompanySpaceSettingsRepository settingsRepository;
@@ -334,6 +337,129 @@ public class CompanyOfferService {
                         : a.name().compareToIgnoreCase(b.name()))
                 .limit(3)
                 .toList();
+    }
+
+    // ─── Lot 15.6 : page « Mes offres » (accès valable) ────────────────────────────────
+
+    /** Une offre de l'entreprise, vue par elle : statut, motif de refus, et tout ce qu'il faut pour « Dupliquer ». */
+    public record MyOffer(UUID id, String status, String title, LocalDate startDate, String location, String rhythm,
+            String remoteWork, String missions, String candidateProfile, String salary, String applyEmail,
+            UUID contractTypeId, String contractTypeLabel, List<String> programSlugs, List<String> programNames,
+            boolean programsUnknown, Instant createdAt, Instant decidedAt, String refusalReason, Instant filledAt,
+            boolean editable, boolean canMarkFilled) {
+    }
+
+    /** Une demande envoyée par l'entreprise (profil complet ou mise en relation). */
+    public record MyRequest(UUID id, String programName, String studentInitials, Instant createdAt, boolean handled) {
+    }
+
+    public record MySpace(List<MyOffer> offers, List<MyRequest> requests) {
+    }
+
+    /** Offres et demandes de CETTE fiche seulement (celle du cookie) : jamais celles d'une autre entreprise. */
+    @Transactional(readOnly = true)
+    public MySpace mySpace(CompanySpaceCompany company) {
+        List<MyOffer> offers = offerRepository.findByCompanyIdOrderByCreatedAtDesc(company.getId()).stream()
+                .filter(o -> o.getConfirmedAt() != null)
+                .map(CompanyOfferService::toMyOffer)
+                .toList();
+        List<MyRequest> requests = requestRepository.findByCompanyAccountIdOrderByCreatedAtDesc(company.getId()).stream()
+                .map(r -> new MyRequest(r.getId(), r.getProgram() != null ? r.getProgram().displayName() : null,
+                        r.getStudent() != null ? CompanySpaceService.initials(r.getStudent()) : null,
+                        r.getCreatedAt(), r.getStatus() == CompanySpaceRequest.Status.HANDLED))
+                .toList();
+        return new MySpace(offers, requests);
+    }
+
+    /**
+     * Modification par l'entreprise : possible tant que l'offre est en relecture (statut PENDING), sinon 409.
+     * Mêmes règles de validation que le dépôt. Une offre d'une autre fiche répond 404, comme si elle n'existait pas.
+     */
+    @Transactional
+    public MyOffer updateMyOffer(CompanySpaceCompany company, UUID id, DepositForm form) {
+        CompanySpaceOffer offer = ownOffer(company, id);
+        if (offer.getStatus() != CompanySpaceOffer.Status.PENDING) {
+            throw new AppException(HttpStatus.CONFLICT, MessageKey.COMPANY_SPACE_OFFER_DECIDED);
+        }
+        String title = text(form.title(), MAX_TITLE, true);
+        String location = text(form.location(), MAX_LOCATION, true);
+        String rhythm = text(form.rhythm(), MAX_RHYTHM, true);
+        String missions = text(form.missions(), MAX_LONG_TEXT, false);
+        String candidateProfile = text(form.candidateProfile(), MAX_LONG_TEXT, false);
+        String salary = text(form.salary(), MAX_SALARY, false);
+        LocalDate start = startDate(form.startDate());
+        String remote = form.remoteWork() == null ? null : form.remoteWork().trim().toUpperCase(Locale.ROOT);
+        ContractType contractType = form.contractTypeId() == null ? null
+                : contractTypeRepository.findById(form.contractTypeId())
+                        .filter(t -> Boolean.TRUE.equals(t.getActive())).orElse(null);
+        boolean unknown = Boolean.TRUE.equals(form.programsUnknown());
+        List<CompanySpaceProgram> programs = resolvePrograms(form.programSlugs());
+        if (title == null || title.length() < 5 || location == null || rhythm == null || start == null
+                || contractType == null || !REMOTE_VALUES.contains(remote) || (programs.isEmpty() && !unknown)) {
+            throw new AppException(HttpStatus.BAD_REQUEST, MessageKey.COMPANY_SPACE_OFFER_INVALID);
+        }
+        String applyEmail = form.applyEmail() == null || form.applyEmail().isBlank()
+                ? company.getEmail() : form.applyEmail().trim().toLowerCase(Locale.ROOT);
+        if (applyEmail.length() > 320 || !EMAIL.matcher(applyEmail).matches()) {
+            throw new AppException(HttpStatus.BAD_REQUEST, MessageKey.COMPANY_SPACE_OFFER_INVALID);
+        }
+        offer.setTitle(title);
+        offer.setStartDate(start);
+        offer.setLocation(location);
+        offer.setRhythm(rhythm);
+        offer.setRemoteWork(remote);
+        offer.setMissions(missions);
+        offer.setCandidateProfile(candidateProfile);
+        offer.setSalary(salary);
+        offer.setApplyEmail(applyEmail);
+        offer.setContractType(contractType);
+        offer.setProgramsUnknown(unknown && programs.isEmpty());
+        offer.getPrograms().clear();
+        offer.getPrograms().addAll(programs);
+        offer.setProgram(programs.isEmpty() ? null : programs.get(0));
+        offer.setUpdatedAt(Instant.now());
+        return toMyOffer(offer);
+    }
+
+    /**
+     * « Poste pourvu » : l'entreprise retire elle-même son offre publiée des « Offres d'emploi ». Possible une seule
+     * fois, sur une offre validée et publiée seulement, sinon 409. Journal d'audit (ligne visible au back-office).
+     */
+    @Transactional
+    public MyOffer markFilled(CompanySpaceCompany company, UUID id) {
+        CompanySpaceOffer offer = ownOffer(company, id);
+        if (offer.getStatus() != CompanySpaceOffer.Status.APPROVED || offer.getJobOffer() == null
+                || offer.getFilledAt() != null) {
+            throw new AppException(HttpStatus.CONFLICT, MessageKey.COMPANY_SPACE_OFFER_DECIDED);
+        }
+        Instant now = Instant.now();
+        offer.getJobOffer().setActive(false);
+        offer.setFilledAt(now);
+        offer.setUpdatedAt(now);
+        audit(null, offer, "Espace entreprise : offre « " + offer.getTitle() + " » de "
+                + offer.getCompany().getCompanyName() + " marquée « Poste pourvu » par l'entreprise (offre retirée)");
+        return toMyOffer(offer);
+    }
+
+    /** L'offre `id` si et seulement si elle appartient à cette fiche et que son e-mail est prouvé, sinon 404. */
+    private CompanySpaceOffer ownOffer(CompanySpaceCompany company, UUID id) {
+        return offerRepository.findById(id)
+                .filter(o -> o.getConfirmedAt() != null && o.getCompany().getId().equals(company.getId()))
+                .orElseThrow(CompanySpaceSettingsService::notFound);
+    }
+
+    private static MyOffer toMyOffer(CompanySpaceOffer o) {
+        List<CompanySpaceProgram> programs = o.getPrograms().isEmpty() && o.getProgram() != null
+                ? List.of(o.getProgram()) : List.copyOf(o.getPrograms());
+        return new MyOffer(o.getId(), o.getStatus().name(), o.getTitle(), o.getStartDate(), o.getLocation(),
+                o.getRhythm(), o.getRemoteWork(), o.getMissions(), o.getCandidateProfile(), o.getSalary(),
+                o.getApplyEmail(), o.getContractType() != null ? o.getContractType().getId() : null,
+                o.getContractType() != null ? o.getContractType().getLabel() : null,
+                programs.stream().map(CompanySpaceProgram::getSlug).toList(),
+                programs.stream().map(CompanySpaceProgram::displayName).toList(), o.isProgramsUnknown(),
+                o.getCreatedAt(), o.getDecidedAt(), o.getRefusalReason(), o.getFilledAt(),
+                o.getStatus() == CompanySpaceOffer.Status.PENDING,
+                o.getStatus() == CompanySpaceOffer.Status.APPROVED && o.getJobOffer() != null && o.getFilledAt() == null);
     }
 
     // ─── Back-office : file « Offres à valider » ──────────────────────────────────────

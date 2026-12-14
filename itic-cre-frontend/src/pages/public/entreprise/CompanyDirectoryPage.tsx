@@ -1,5 +1,7 @@
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronRight } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { ArrowRight, CalendarClock, ChevronRight, Loader2, MapPin, Repeat, Search, Users } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useCompanyDirectory } from './useCompanyDirectory';
 import { LEVEL_LABEL, levelColor, tint } from '../../../components/company/levelColors';
@@ -7,6 +9,7 @@ import { Reveal } from '../../../components/company/motionKit';
 import { formationPhoto } from '../../../components/company/photos';
 import { Photo } from '../../../components/company/Photo';
 import { tapFeedback } from '../../../components/company/feedback';
+import { searchCandidates, type CandidateSearchResults } from '../../../api-s/requests/CompanySpaceRequest';
 
 /**
  * /entreprise/candidats : répertoire niveau → domaine → formation, avec le nombre de CV.
@@ -17,6 +20,23 @@ import { tapFeedback } from '../../../components/company/feedback';
 export default function CompanyDirectoryPage() {
     const { t } = useTranslation();
     const { data, isLoading } = useCompanyDirectory();
+    // Lot 15.6 : « Je cherche… » sur tout l'annuaire (cartes anonymisées, groupées par formation).
+    // La requête vit ici (abonnée dès l'ouverture, déclenchée par `enabled`) : un composant monté au moment
+    // exact où sa requête se résout peut rater la notification et rester bloqué sur « chargement ».
+    const [typed, setTyped] = useState('');
+    const [query, setQuery] = useState('');
+    useEffect(() => {
+        const timer = setTimeout(() => setQuery(typed.trim()), 450);
+        return () => clearTimeout(timer);
+    }, [typed]);
+    const searching = query.length >= 2;
+    const search = useQuery({
+        queryKey: ['company-space', 'search', query],
+        queryFn: () => searchCandidates(query),
+        enabled: searching,
+        staleTime: 60_000,
+        retry: false,
+    });
     if (isLoading || !data) {
         return (
             <div className="bg-white px-6 pb-24 pt-32 sm:pt-44" aria-busy="true">
@@ -42,8 +62,17 @@ export default function CompanyDirectoryPage() {
                             {t('company.directory.subtitle', 'Choisissez une formation pour consulter les CV de nos étudiants.')}
                         </p>
                     </Reveal>
-                    {data.levels.length > 0 && (
-                        <Reveal index={2}>
+                    <Reveal index={2}>
+                        <label className="relative block max-w-xl">
+                            <span className="sr-only">{t('company.search.label', 'Je cherche un profil')}</span>
+                            <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-[#6e6e73]" aria-hidden="true" />
+                            <input type="search" value={typed} onChange={(e) => setTyped(e.target.value)} data-testid="candidate-search"
+                                placeholder={t('company.search.placeholder', 'Je cherche… (ex. : RH, alternance, 75, Excel)')}
+                                className="min-h-[48px] w-full rounded-full border border-[#d2d2d7] bg-white py-3 pl-12 pr-4 text-[15px] font-medium text-[#1d1d1f] outline-none transition-colors focus:border-[#2f63ee] focus:ring-2 focus:ring-[#2f63ee]/30" />
+                        </label>
+                    </Reveal>
+                    {data.levels.length > 0 && !searching && (
+                        <Reveal index={3}>
                             <ul className="flex flex-wrap gap-2.5" aria-label={t('company.directory.legend', 'Légende des niveaux')} data-testid="level-legend">
                                 {data.levels.map((level) => (
                                     <li key={level.level}>
@@ -58,12 +87,13 @@ export default function CompanyDirectoryPage() {
                         </Reveal>
                     )}
                 </div>
-                {data.levels.length === 0 && (
+                {searching && <SearchResults result={search.data} loading={search.isLoading} />}
+                {!searching && data.levels.length === 0 && (
                     <p className="ee-body text-[#6e6e73]" data-testid="directory-empty">
                         {t('company.directory.empty', 'Aucun CV n’est disponible pour le moment. Revenez bientôt ou contactez-nous.')}
                     </p>
                 )}
-                {data.levels.map((level) => {
+                {!searching && data.levels.map((level) => {
                     const color = levelColor(data.levelColors, level.level);
                     return (
                         <section key={level.level} id={level.level.toLowerCase()} className="scroll-mt-28 space-y-6" data-level={level.level}>
@@ -116,6 +146,73 @@ export default function CompanyDirectoryPage() {
                     );
                 })}
             </div>
+        </div>
+    );
+}
+
+/**
+ * Lot 15.6 : résultats de « Je cherche… » — mêmes cartes anonymisées que les pages des formations (§27),
+ * groupées par formation, avec un lien vers la page de chaque formation (où tout se passe : profil, offre).
+ */
+function SearchResults({ result, loading }: { result?: CandidateSearchResults; loading: boolean }) {
+    const { t } = useTranslation();
+    if (loading || !result) {
+        return (
+            <div className="flex justify-center py-16" aria-busy="true" data-testid="search-loading">
+                <Loader2 className="h-6 w-6 animate-spin text-slate-400" />
+            </div>
+        );
+    }
+    const data = result;
+    if (data.total === 0) {
+        return (
+            <div className="flex flex-col items-center gap-2 px-4 py-16 text-center" data-testid="search-empty">
+                <Users className="h-8 w-8 text-slate-300" />
+                <p className="font-semibold text-slate-700">{t('company.search.empty_title', 'Aucun profil ne correspond à cette recherche')}</p>
+                <p className="text-sm text-[#6e6e73]">
+                    {t('company.search.empty_text', 'Essayez un mot plus simple (formation, rythme, département, compétence), ou parcourez le répertoire.')}
+                </p>
+            </div>
+        );
+    }
+    return (
+        <div className="space-y-12" data-testid="search-results">
+            <p className="text-sm text-[#6e6e73]" aria-live="polite">
+                {t('company.search.count', '{{count}} profil(s) trouvé(s)', { count: data.total })}
+            </p>
+            {data.groups.map((group) => (
+                <section key={group.slug} className="space-y-5">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <h2 className="text-2xl font-bold tracking-tight text-[#1d1d1f] sm:text-3xl">{group.displayName}</h2>
+                        <Link to={`/entreprise/candidats/${group.slug}`} viewTransition onClick={tapFeedback}
+                            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-[#f5f5f7] px-4 py-2 text-sm font-semibold text-[#1d1d1f] transition-colors hover:bg-[#e8e8ed]">
+                            {t('company.search.open_program', 'Voir la formation')} <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                        </Link>
+                    </div>
+                    <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                        {group.candidates.map((c) => (
+                            <li key={c.id}>
+                                <Link to={`/entreprise/candidats/${group.slug}`} viewTransition onClick={tapFeedback} data-testid="search-card"
+                                    className="flex h-full flex-col rounded-[1.75rem] bg-white p-5 shadow-[0_2px_18px_rgba(0,0,0,0.07)] transition-shadow hover:shadow-[0_10px_34px_rgba(0,0,0,0.12)]">
+                                    <p className="font-bold text-slate-900">{t('company.card.anonymous_title', 'Profil {{initials}}', { initials: c.initials })}</p>
+                                    <dl className="mt-3 space-y-1.5 text-sm text-slate-600">
+                                        {c.rhythm && <div className="flex items-center gap-2"><Repeat className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" /><dd>{c.rhythm}</dd></div>}
+                                        {c.availability && <div className="flex items-center gap-2"><CalendarClock className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" /><dd>{c.availability}</dd></div>}
+                                        {c.zone && <div className="flex items-center gap-2"><MapPin className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" /><dd>{c.zone}</dd></div>}
+                                    </dl>
+                                    {c.skills.length > 0 && (
+                                        <ul className="mt-3 flex flex-wrap gap-1.5">
+                                            {c.skills.map((s) => (
+                                                <li key={s} className="rounded-full bg-[#f5f5f7] px-2.5 py-1 text-xs font-semibold text-[#1d1d1f]">{s}</li>
+                                            ))}
+                                        </ul>
+                                    )}
+                                </Link>
+                            </li>
+                        ))}
+                    </ul>
+                </section>
+            ))}
         </div>
     );
 }

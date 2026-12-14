@@ -137,6 +137,8 @@ export function serverError(err: unknown, fallback: string): { field?: string; m
             return { message: 'Vérifiez le poste : intitulé, formation, date de démarrage (à venir) et lieu sont nécessaires.' };
         case 'company-space-offer-cap':
             return { message: 'Vous avez déjà envoyé plusieurs offres aujourd’hui : réessayez demain, ou contactez le Pôle Entreprises.' };
+        case 'company-space-offer-decided':
+            return { message: 'L’équipe a déjà relu cette offre : elle ne peut plus être modifiée ici. Dupliquez-la pour en déposer une nouvelle, ou contactez le Pôle Entreprises.' };
         default:
             break;
     }

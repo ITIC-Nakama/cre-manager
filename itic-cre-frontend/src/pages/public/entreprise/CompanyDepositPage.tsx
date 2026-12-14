@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence, motion } from 'motion/react';
 import {
@@ -23,7 +23,8 @@ import DraftRestoreBanner from '../../../components/shared/DraftRestoreBanner';
 import { useFormDraft } from '../../../hooks/useFormDraft';
 import {
     depositCompanyOffer, fetchContractTypes, leaveCompanyAccess, submitCompanyAccess, suggestOfferPrograms,
-    type CompanyAccessForm, type CompanyMatch, type ProgramSuggestion, type RemoteWork,
+    updateMyOffer, type CompanyAccessForm, type CompanyMatch, type MyCompanyOffer, type ProgramSuggestion,
+    type RemoteWork,
 } from '../../../api-s/requests/CompanySpaceRequest';
 
 type Key = 'title' | 'programs' | 'contractTypeId' | 'rhythm' | 'startDate' | 'location' | 'remoteWork'
@@ -48,6 +49,24 @@ const EMPTY_POST: PostDraft = {
     remoteWork: '', missions: '', candidateProfile: '', salary: '', applyEmail: '',
 };
 
+/** Lot 15.6 (étape 3) : préremplissage depuis « Mes offres » (Modifier garde la date, Dupliquer la vide). */
+function fromOffer(o: MyCompanyOffer, keepStartDate: boolean): PostDraft {
+    return {
+        title: o.title,
+        programSlugs: o.programSlugs,
+        programsUnknown: o.programsUnknown,
+        contractTypeId: o.contractTypeId ?? '',
+        rhythm: o.rhythm ?? '',
+        startDate: keepStartDate ? o.startDate : '',
+        location: o.location,
+        remoteWork: o.remoteWork ?? '',
+        missions: o.missions ?? '',
+        candidateProfile: o.candidateProfile ?? '',
+        salary: o.salary ?? '',
+        applyEmail: o.applyEmail ?? '',
+    };
+}
+
 /**
  * Lot 15.6 (étape 2, demande de Jules) : « Déposer une offre » directement. Avec un accès valable : panneau direct,
  * aucune info entreprise redemandée (« Offre déposée au nom de … »). Sans accès : les étapes entreprise et
@@ -58,7 +77,10 @@ const EMPTY_POST: PostDraft = {
 export default function CompanyDepositPage() {
     const { t } = useTranslation();
     const navigate = useNavigate();
+    const location = useLocation();
     const queryClient = useQueryClient();
+    // Lot 15.6 (étape 3) : arrivée depuis « Mes offres » — Modifier (PUT tant que l'offre est en relecture) ou Dupliquer.
+    const { editOffer, duplicateOffer } = (location.state ?? {}) as { editOffer?: MyCompanyOffer; duplicateOffer?: MyCompanyOffer };
     const { data: access, isLoading: accessLoading } = useCompanyAccess();
     const { data: directory } = useCompanyDirectory();
     const { data: contractTypes } = useQuery({
@@ -67,7 +89,8 @@ export default function CompanyDepositPage() {
     const hasAccess = !!access?.active;
 
     // ─── Le poste ──────────────────────────────────────────────────────────────────
-    const [post, setPost] = useState<PostDraft>(EMPTY_POST);
+    const [post, setPost] = useState<PostDraft>(() => (editOffer ? fromOffer(editOffer, true)
+        : duplicateOffer ? fromOffer(duplicateOffer, false) : EMPTY_POST));
     const patch = (p: Partial<PostDraft>) => setPost((v) => ({ ...v, ...p }));
     // ─── L'entreprise et le contact (parcours sans accès seulement) ────────────────
     const [company, setCompany] = useState('');
@@ -92,7 +115,8 @@ export default function CompanyDepositPage() {
     // ─── Brouillon navigateur (§16) : poste + entreprise, effacé à l'envoi ─────────
     const draftValue = useMemo(() => ({ post, company, siret, contactName, email, phone }), [post, company, siret, contactName, email, phone]);
     const draftInitial = useMemo(() => ({ post: EMPTY_POST, company: '', siret: '', contactName: '', email: '', phone: '' }), []);
-    const draft = useFormDraft('entreprise:depot-offre', draftValue, draftInitial);
+    // Modification d'une offre existante : pas de brouillon (il appartient au dépôt d'une nouvelle offre).
+    const draft = useFormDraft('entreprise:depot-offre', draftValue, draftInitial, !editOffer);
     const restoreDraft = () => {
         const v = draft.restore();
         if (!v) return;
@@ -153,7 +177,7 @@ export default function CompanyDepositPage() {
         terms: checkTerms(terms) ?? undefined,
     });
 
-    const steps = hasAccess ? 1 : 3;
+    const steps = hasAccess || editOffer ? 1 : 3;
     const continueFrom = (current: number) => {
         tapFeedback();
         const all = current === 1 ? postErrors() : current === 2 ? companyErrors() : contactErrors();
@@ -218,7 +242,11 @@ export default function CompanyDepositPage() {
             applyEmail: post.applyEmail.trim() || undefined,
         };
         try {
-            if (hasAccess) {
+            if (editOffer) {
+                await updateMyOffer(editOffer.id, base);
+                successFeedback(t('company.deposit.edited', 'Offre modifiée'));
+                navigate('/entreprise/mes-offres');
+            } else if (hasAccess) {
                 await depositCompanyOffer(base);
                 draft.clear();
                 successFeedback(t('company.deposit.sent', 'Offre déposée'));
@@ -271,8 +299,16 @@ export default function CompanyDepositPage() {
                     {t('company.deposit.kicker', 'Relu par l’équipe sous {{delay}}', { delay: reviewDelay })}
                 </p>
                 <h1 className="ee-display ee-display-lg mt-2" style={{ color: 'var(--ee-sand)' }}>
-                    {t('company.deposit.title', 'Déposer une offre')}
+                    {editOffer ? t('company.deposit.title_edit', 'Modifier mon offre') : t('company.deposit.title', 'Déposer une offre')}
                 </h1>
+                {editOffer && (
+                    <p className="mt-3 text-sm" style={{ color: 'var(--ee-night-soft)' }} data-testid="deposit-editing">
+                        {t('company.deposit.editing', 'Votre offre est encore en relecture : vous pouvez la corriger avant la décision de l’équipe.')}{' '}
+                        <Link to="/entreprise/mes-offres" className="font-semibold underline underline-offset-4" style={{ color: 'var(--ee-accent-soft)' }}>
+                            {t('company.deposit.back_to_offers', 'Retour à mes offres')}
+                        </Link>
+                    </p>
+                )}
 
                 {/* ─── Qui dépose : accès valable, ou nouvelle entreprise ─────────── */}
                 {accessLoading ? (
@@ -287,14 +323,18 @@ export default function CompanyDepositPage() {
                             {t('company.deposit.on_behalf', 'Offre déposée au nom de')}{' '}
                             <strong>{access?.companyName}</strong> · {access?.contactName}
                         </p>
-                        <button type="button" className="ee-btn ee-btn-primary !px-4 !py-2 !text-[13px]" onClick={() => tapFeedback()}
-                            data-testid="continue-company">
-                            {t('company.deposit.continue_with', 'Continuer avec {{name}}', { name: access?.companyName })}
-                        </button>
-                        <button type="button" className="text-[13px] font-semibold underline underline-offset-4"
-                            style={{ color: 'var(--ee-accent-soft)' }} onClick={() => setSwitchAsk(true)} data-testid="switch-company">
-                            {t('company.deposit.switch', 'Une autre entreprise ?')}
-                        </button>
+                        {!editOffer && (
+                            <>
+                                <button type="button" className="ee-btn ee-btn-primary !px-4 !py-2 !text-[13px]" onClick={() => tapFeedback()}
+                                    data-testid="continue-company">
+                                    {t('company.deposit.continue_with', 'Continuer avec {{name}}', { name: access?.companyName })}
+                                </button>
+                                <button type="button" className="text-[13px] font-semibold underline underline-offset-4"
+                                    style={{ color: 'var(--ee-accent-soft)' }} onClick={() => setSwitchAsk(true)} data-testid="switch-company">
+                                    {t('company.deposit.switch', 'Une autre entreprise ?')}
+                                </button>
+                            </>
+                        )}
                     </div>
                 ) : (
                     <p className="mt-6 text-sm" style={{ color: 'var(--ee-night-soft)' }} data-testid="deposit-no-access">
@@ -568,7 +608,8 @@ export default function CompanyDepositPage() {
                 <EeConfirm testId="deposit-preview" busy={sending}
                     title={t('company.deposit.preview_title', 'Aperçu de votre offre')}
                     text={t('company.deposit.preview_text', 'Voici l’offre telle que les étudiants la verront après la relecture de l’équipe (délai annoncé : {{delay}}).', { delay: reviewDelay })}
-                    confirmLabel={sending ? t('company.access.sending', 'Envoi…') : t('company.deposit.submit', 'Déposer l’offre')}
+                    confirmLabel={sending ? t('company.access.sending', 'Envoi…')
+                        : editOffer ? t('company.deposit.submit_edit', 'Enregistrer les modifications') : t('company.deposit.submit', 'Déposer l’offre')}
                     cancelLabel={t('company.access.recap_edit', 'Modifier')}
                     onConfirm={submit} onCancel={() => setPreviewOpen(false)}>
                     <div className="mt-4 space-y-3 bg-[#f5f5f7] p-4 text-left text-sm text-[#1d1d1f]">
