@@ -588,6 +588,11 @@ public class CvBuilderIntegrationTest {
         CvDraft draft = cvDraftRepository.findByStudentId(student.getId()).orElseThrow();
         assertThat(draft.getLastSubmittedHash()).hasSize(64);
         assertThat(draft.getLastSubmittedAt()).isNotNull();
+        // Lot 15.2 : compétences de la carte de l'Espace entreprise figées sur ce qui part à la validation.
+        List<String> techniques = CvSampleFixtures.fullCv().getCompetences().getTechniques().stream()
+                .map(String::trim).filter(t -> !t.isEmpty()).limit(3).toList();
+        assertThat(techniques).isNotEmpty();
+        assertThat(draft.getSubmittedSkills()).isEqualTo(String.join("\n", techniques));
     }
 
     // ─── 7. Envoi avec un CV deja valide ────────────────────────────────────

@@ -21,6 +21,9 @@ interface Props {
 const sameDay = (a: Date, b: Date) =>
   a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 
+/** Lot 15.3 : le message d'une offre d'entreprise se termine par « Voir l'offre et postuler : <adresse> ». */
+const OFFER_LINE = /\n\nVoir l'offre et postuler : (https?:\/\/\S+)$/;
+
 /**
  * Fil de messages, du plus ancien au plus récent ; c'est lui qui défile. Au premier affichage et à l'arrivée d'un
  * message, il descend en bas (sauf si l'on est remonté lire l'historique et que le message n'est pas le sien).
@@ -73,7 +76,51 @@ export default function MessageList({
     ? [...messages].reverse().find((m) => !m.fromStudent && m.id <= studentLastReadMessageId)?.id ?? null
     : null;
 
+  /**
+   * Corps d'un message d'entreprise. Corrections du 12/12 : si la fiche de l'entreprise a été effacée, le lien
+   * « Voir l'offre et postuler » est désactivé avec la mention « Offre retirée » (l'offre liée à son adresse est
+   * retirée avec la fiche). Sinon, pour l'étudiant, la ligne devient un vrai lien.
+   */
+  const companyBody = (m: ConversationMessage) => {
+    const match = m.body.match(OFFER_LINE);
+    if (!match) return m.body;
+    const text = m.body.slice(0, match.index);
+    if (m.companyDeleted) {
+      return (
+        <>
+          {text}
+          {'\n\n'}
+          <span data-testid="offer-withdrawn" className="inline-flex flex-wrap items-center gap-1.5 text-slate-400 dark:text-slate-500">
+            <span className="line-through">{t('conversation.common.offer_link', 'Voir l’offre et postuler')}</span>
+            <span className="font-semibold">{t('conversation.common.offer_withdrawn', 'Offre retirée')}</span>
+          </span>
+        </>
+      );
+    }
+    if (audience !== 'student') return m.body;
+    return (
+      <>
+        {text}
+        {'\n\n'}
+        <a href={match[1]} data-testid="offer-link"
+          className="font-semibold underline text-[#2f5fe0] dark:text-[#8fb0ff] hover:no-underline">
+          {t('conversation.common.offer_link', 'Voir l’offre et postuler')}
+        </a>
+      </>
+    );
+  };
+
   const authorLabel = (m: ConversationMessage) => {
+    if (m.companyName || m.companyDeleted) {
+      // Lot 15.4 : offre d'une entreprise, relue et transmise par l'équipe ; fiche effacée depuis : « Entreprise supprimée ».
+      const company = m.companyName
+        ? t('conversation.common.company_author', { name: m.companyName, defaultValue: 'Entreprise · {{name}}' })
+        : t('conversation.common.company_deleted', 'Entreprise supprimée');
+      const by = [m.authorFirstName, m.authorLastName].filter(Boolean).join(' ');
+      return audience === 'staff' && by
+        ? t('conversation.staff.company_validated_by', { company, name: by, defaultValue: '{{company}} · validée par {{name}}' })
+        : company;
+    }
     if (m.formerStaff) return t('conversation.common.former_staff', 'Compte supprimé');
     const name = [m.authorFirstName, m.authorLastName].filter(Boolean).join(' ');
     if (audience === 'student' && !m.fromStudent) {
@@ -102,7 +149,11 @@ export default function MessageList({
             const previous = messages[index - 1];
             const newDay = !previous || !sameDay(new Date(previous.createdAt), date);
             const ours = audience === 'staff' ? !m.fromStudent : m.fromStudent;
-            const showAuthor = !m.mine && (!previous || previous.authorId !== m.authorId || previous.fromStudent !== m.fromStudent || newDay);
+            const fromCompany = !!m.companyName || !!m.companyDeleted;
+            const showAuthor = fromCompany || (!m.mine && (!previous || previous.authorId !== m.authorId
+              || previous.fromStudent !== m.fromStudent || !!previous.companyName || !!previous.companyDeleted || newDay));
+            // Lot 15.4 : une couleur par expéditeur (étudiant, équipe ITIC, entreprise) ; ses propres messages restent bleus.
+            const sender = fromCompany ? 'company' : m.fromStudent ? 'student' : 'team';
             return (
               <li key={m.id} className="flex flex-col">
                 {newDay && (
@@ -122,17 +173,24 @@ export default function MessageList({
                   </div>
                 )}
                 <div className={`flex flex-col max-w-[85%] sm:max-w-[75%] ${ours ? 'self-end items-end' : 'self-start items-start'}`}>
-                  {showAuthor && (
+                  {showAuthor && (sender === 'company' ? (
+                    <span className="mb-1 inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200"
+                      data-testid="company-label">
+                      {authorLabel(m)}
+                    </span>
+                  ) : (
                     <span className="px-1 mb-0.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">{authorLabel(m)}</span>
-                  )}
-                  <div className={`px-3.5 py-2 rounded-2xl text-sm leading-relaxed whitespace-pre-wrap break-words [overflow-wrap:anywhere] ${
-                    m.mine
-                      ? 'bg-[#3f74ff] text-white rounded-br-md'
-                      : ours
-                        ? 'bg-indigo-50 dark:bg-indigo-950/50 text-slate-800 dark:text-slate-100 rounded-br-md'
-                        : 'bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-bl-md'
+                  ))}
+                  <div data-sender={sender} className={`px-3.5 py-2 rounded-2xl text-sm leading-relaxed whitespace-pre-wrap break-words [overflow-wrap:anywhere] ${
+                    sender === 'company'
+                      ? `bg-amber-50 dark:bg-amber-950/40 text-slate-800 dark:text-slate-100 border border-amber-200 dark:border-amber-900/60 ${ours ? 'rounded-br-md' : 'rounded-bl-md'}`
+                      : m.mine
+                        ? 'bg-[#3f74ff] text-white rounded-br-md'
+                        : sender === 'team'
+                          ? `bg-indigo-50 dark:bg-indigo-950/50 text-slate-800 dark:text-slate-100 border border-indigo-100 dark:border-indigo-900/50 ${ours ? 'rounded-br-md' : 'rounded-bl-md'}`
+                          : 'bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-bl-md'
                   }`}>
-                    {m.body}
+                    {fromCompany ? companyBody(m) : m.body}
                   </div>
                   <span className="px-1 mt-0.5 inline-flex items-center gap-1 text-[10px] text-slate-400">
                     <time dateTime={m.createdAt}>{formatTime(date)}</time>

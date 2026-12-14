@@ -8,12 +8,20 @@ import com.itic.paris.platform.auth.model.Student;
 import com.itic.paris.platform.auth.model.User;
 import com.itic.paris.platform.auth.model.dtos.CustomUserDetails;
 import com.itic.paris.platform.auth.model.enums.RoleEnum;
+import com.itic.paris.platform.audit.repository.AuditLogRepository;
+import com.itic.paris.platform.company.model.CompanySpaceProgram;
 import com.itic.paris.platform.auth.repository.PromotionRepository;
 import com.itic.paris.platform.auth.repository.RoleRepository;
 import com.itic.paris.platform.auth.repository.StudentRepository;
 import com.itic.paris.platform.auth.repository.UserRepository;
 import com.itic.paris.platform.company.repository.CompanySpaceProgramRepository;
 import com.itic.paris.platform.company.repository.CompanySpaceRequestRepository;
+import com.itic.paris.platform.company.model.CompanySpaceAccessToken;
+import com.itic.paris.platform.company.model.CompanySpaceCompany;
+import com.itic.paris.platform.company.repository.CompanySpaceAccessTokenRepository;
+import com.itic.paris.platform.company.repository.CompanySpaceCompanyRepository;
+import com.itic.paris.platform.company.service.CompanyAccessCookie;
+import com.itic.paris.platform.company.service.CompanyAccessService;
 import com.itic.paris.platform.company.service.CompanySpaceService;
 import com.itic.paris.platform.crm.model.Application;
 import com.itic.paris.platform.crm.repository.ApplicationRepository;
@@ -27,6 +35,7 @@ import com.itic.paris.platform.shared.notification.NotificationEmailService;
 import com.itic.paris.platform.shared.storage.ICloudStorage;
 import com.jayway.jsonpath.JsonPath;
 import jakarta.persistence.EntityManager;
+import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -103,6 +112,9 @@ class CompanySpaceIntegrationTest {
     @Autowired private PasswordEncoder passwordEncoder;
     @Autowired private JWTAuthProvider jwtAuthProvider;
     @Autowired private EntityManager entityManager;
+    @Autowired private AuditLogRepository auditLogRepository;
+    @Autowired private CompanySpaceCompanyRepository companyRepository;
+    @Autowired private CompanySpaceAccessTokenRepository accessTokenRepository;
 
     @MockitoBean private NotificationEmailService emailService;
     @MockitoBean private JavaMailSender javaMailSender;
@@ -129,10 +141,11 @@ class CompanySpaceIntegrationTest {
     @DisplayName("Annuaire prérempli (39 formations, slugs des liens courts) ; un CV validé compte dans sa formation, rattachée par mots-clés")
     void directoryIsPrefilledAndCounts() throws Exception {
         assertThat(programRepository.count()).isEqualTo(39);
+        assertThat(programRepository.findAll()).extracting(CompanySpaceProgram::getSlug)
+                .contains("bts-sio1a", "bts-ci2a", "bach-rh", "mast-cyber2a", "mast-msfo2a");
         String before = publicJson(get("/public/entreprise/annuaire"));
-        assertThat(JsonPath.<List<String>>read(before, "$.data.levels[*].level")).containsExactly("BTS", "BACHELOR", "MASTERE");
-        assertThat(JsonPath.<List<String>>read(before, "$.data.levels[*].domains[*].programs[*].slug"))
-                .contains("bts-sio1a", "bts-ci2a", "bach-rh", "mast-cyber2a", "mast-msfo2a").hasSize(39);
+        // Lot 15.1 : l'annuaire ne montre que les formations qui ont au moins un CV (Lina : Bachelor RH).
+        assertThat(JsonPath.<List<String>>read(before, "$.data.levels[*].domains[*].programs[*].slug")).contains("bach-rh");
         assertThat(JsonPath.<String>read(before, "$.data.texts.contactTitle")).isEqualTo("Un profil vous intéresse ?");
         assertThat(JsonPath.<String>read(before, "$.data.texts.phone")).isEqualTo("01 43 73 20 40");
 
@@ -148,25 +161,104 @@ class CompanySpaceIntegrationTest {
     }
 
     @Test
-    @DisplayName("Lot 14 : le lien du portfolio donné par l'étudiante apparaît sur sa carte ; un lien hors règles n'est jamais transmis")
-    void portfolioOnCard() throws Exception {
+    @DisplayName("Lot 15.1 : formation à 0 CV absente de l'annuaire, en continu (revient avec un CV) ; domaine vide absent ; l'œil masque même avec des CV")
+    void directoryHidesEmptyPrograms() throws Exception {
+        program("mast-zorglub", "Domaine Zorglub", "zorglub quantique");
+        entityManager.flush();
+        String before = publicJson(get("/public/entreprise/annuaire"));
+        assertThat(slugs(before)).doesNotContain("mast-zorglub");
+        assertThat(JsonPath.<List<String>>read(before, "$.data.levels[*].domains[*].domain")).doesNotContain("Domaine Zorglub");
+        // Aucun niveau ni domaine vide, aucune formation à 0 CV.
+        assertThat(JsonPath.<List<Object>>read(before, "$.data.levels[?(@.domains.length() == 0)]")).isEmpty();
+        assertThat(JsonPath.<List<Object>>read(before, "$.data.levels[*].domains[?(@.programs.length() == 0)]")).isEmpty();
+        assertThat(JsonPath.<List<Number>>read(before, "$.data.levels[*].domains[*].programs[*].cvCount"))
+                .allMatch(n -> n.longValue() > 0);
+        // La page reste joignable par son lien direct (liens courts déjà distribués), sans aucun candidat.
+        assertThat(names("mast-zorglub")).isEmpty();
+
+        Promotion promo = promotion("Mastere Zorglub Quantique 2026-2027");
+        student("zoe.zorglub@itic.fr", "Zoé", promo, null, false); // CV pas encore validé : toujours absente
+        entityManager.flush();
+        assertThat(slugs(publicJson(get("/public/entreprise/annuaire")))).doesNotContain("mast-zorglub");
+
+        student("yann.zorglub@itic.fr", "Yann", promo, null, true); // un CV visible : la formation revient
+        entityManager.flush();
+        String after = publicJson(get("/public/entreprise/annuaire"));
+        assertThat(slugs(after)).contains("mast-zorglub");
+        assertThat(cvCount(after, "mast-zorglub")).isEqualTo(1);
+        assertThat(JsonPath.<List<String>>read(after, "$.data.levels[*].domains[*].domain")).contains("Domaine Zorglub");
+
+        // L'œil du back-office masque la formation même avec un CV.
+        CompanySpaceProgram p = programRepository.findBySlug("mast-zorglub").orElseThrow();
+        p.setVisible(false);
+        programRepository.save(p);
+        entityManager.flush();
+        assertThat(slugs(publicJson(get("/public/entreprise/annuaire")))).doesNotContain("mast-zorglub");
+        publicCall(get("/public/entreprise/formations/mast-zorglub")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("Lot 15.1 : réglage « masquer les formations sans CV » coupé (admin) : toutes les formations reviennent ; journal d'audit")
+    void hideEmptyProgramsSetting() throws Exception {
+        program("mast-vide", "Domaine Vide", "zorglub vide");
+        entityManager.flush();
+        assertThat(slugs(publicJson(get("/public/entreprise/annuaire")))).doesNotContain("mast-vide");
+        assertThat(JsonPath.<Boolean>read(json(get("/company-space/settings"), advisor), "$.data.hideEmptyPrograms")).isTrue();
+
+        perform(put("/company-space/settings").contentType(MediaType.APPLICATION_JSON).content("{\"hideEmptyPrograms\":false}"), advisor)
+                .andExpect(status().isForbidden());
+        perform(put("/company-space/settings").contentType(MediaType.APPLICATION_JSON).content("{\"hideEmptyPrograms\":false}"), admin)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.hideEmptyPrograms").value(false));
+        entityManager.flush();
+        String all = publicJson(get("/public/entreprise/annuaire"));
+        assertThat(slugs(all)).contains("mast-vide", "bts-sio1a").hasSize(40);
+        assertThat(cvCount(all, "mast-vide")).isZero();
+        assertThat(audited("masquage automatique des formations sans CV désactivé")).isTrue();
+    }
+
+    @Test
+    @DisplayName("Lot 15.1 : couleurs des niveaux (BTS cyan, Bachelor bleu, Mastère violet) dans l'annuaire, modifiables par l'admin, format #rrggbb vérifié")
+    void levelColors() throws Exception {
+        String directory = publicJson(get("/public/entreprise/annuaire"));
+        assertThat(JsonPath.<java.util.Map<String, String>>read(directory, "$.data.levelColors"))
+                .containsEntry("BTS", "#06b6d4").containsEntry("BACHELOR", "#3b82f6").containsEntry("MASTERE", "#8b5cf6");
+
+        perform(put("/company-space/settings").contentType(MediaType.APPLICATION_JSON).content("{\"levelColorBts\":\"#FF8800\"}"), admin)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.levelColorBts").value("#ff8800"))
+                .andExpect(jsonPath("$.data.levelColorMastere").value("#8b5cf6"));
+        entityManager.flush();
+        assertThat(JsonPath.<String>read(publicJson(get("/public/entreprise/annuaire")), "$.data.levelColors.BTS")).isEqualTo("#ff8800");
+        assertThat(audited("couleurs des niveaux modifiées (BTS #ff8800)")).isTrue();
+
+        for (String bad : List.of("rouge", "#12345", "#12345g", "url(x)", "")) {
+            perform(put("/company-space/settings").contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"levelColorMastere\":\"" + bad + "\"}"), admin).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.messageKey").value("company-space-color-invalid"));
+        }
+        perform(put("/company-space/settings").contentType(MediaType.APPLICATION_JSON).content("{\"levelColorBts\":\"#000000\"}"), advisor)
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("Lot 14 + 15.2 : le portfolio n'apparaît que dans le profil complet (accès requis), jamais sur la carte ; un lien hors règles n'est jamais transmis")
+    void portfolioOnFullProfileOnly() throws Exception {
+        Cookie access = access("rh@acme-portfolio.test");
         perform(put("/me/portfolio").contentType(MediaType.APPLICATION_JSON).content("{\"url\":\"behance.net/lina-rh\"}"), lina)
                 .andExpect(status().isOk());
-        assertThat(JsonPath.<List<String>>read(publicJson(get("/public/entreprise/formations/bach-rh")),
-                "$.data.candidates[?(@.firstName == 'Lina')].portfolioUrl")).containsExactly("https://behance.net/lina-rh");
-        perform(get("/company-space/programs/" + programId("bach-rh") + "/preview"), advisor).andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.candidates[?(@.firstName == 'Lina')].portfolioUrl").value("https://behance.net/lina-rh"));
+        assertThat(publicJson(get("/public/entreprise/formations/bach-rh"))).doesNotContain("behance");
+        assertThat(json(get("/company-space/programs/" + programId("bach-rh") + "/preview"), advisor)).doesNotContain("behance");
+        assertThat(JsonPath.<String>read(profile("bach-rh", lina, access), "$.data.portfolioUrl")).isEqualTo("https://behance.net/lina-rh");
 
         // Valeur écrite hors de l'API (ancienne donnée, base modifiée à la main) : jamais envoyée aux entreprises.
         lina.setPortfolioUrl("javascript:alert(1)");
         studentRepository.saveAndFlush(lina);
-        String page = publicJson(get("/public/entreprise/formations/bach-rh"));
-        assertThat(page).doesNotContain("javascript");
-        assertThat(JsonPath.<List<Object>>read(page, "$.data.candidates[?(@.firstName == 'Lina')].portfolioUrl")).containsExactly((Object) null);
+        String profile = profile("bach-rh", lina, access);
+        assertThat(profile).doesNotContain("javascript");
+        assertThat(JsonPath.<Object>read(profile, "$.data.portfolioUrl")).isNull();
     }
 
     @Test
-    @DisplayName("Page d'une formation : prénom, nom, formation, promotion, rythme, disponibilité et lien vers le CV, rien d'autre")
+    @DisplayName("Lot 15.2 : page d'une formation = cartes anonymisées (initiales, formation, rythme, début, zone, compétences), rien d'autre")
     void programPageShowsOnlyCardFields() throws Exception {
         String programId = programId("bach-rh");
         perform(put("/company-space/programs/" + programId).contentType(MediaType.APPLICATION_JSON)
@@ -180,16 +272,16 @@ class CompanySpaceIntegrationTest {
         studentRepository.saveAndFlush(lina);
 
         String page = publicJson(get("/public/entreprise/formations/bach-rh"));
-        assertThat(page).doesNotContain("Secrète").doesNotContain("Villefictive").doesNotContain("75011");
+        assertThat(page).doesNotContain("Secrète").doesNotContain("Villefictive").doesNotContain("75011").doesNotContain("Lina");
         assertThat(JsonPath.<String>read(page, "$.data.intro"))
                 .isEqualTo("Vous pouvez retrouver ici l'ensemble des CV de nos étudiants en Bachelor RH.");
         assertThat(JsonPath.<String>read(page, "$.data.texts.warningText")).contains("mise en place de contrat avec notre école exclusivement");
-        List<Map<String, Object>> cards = JsonPath.read(page, "$.data.candidates[?(@.firstName == 'Lina')]");
+        List<Map<String, Object>> cards = JsonPath.read(page, "$.data.candidates[?(@.id == '" + lina.getId() + "')]");
         assertThat(cards).hasSize(1);
-        assertThat(cards.get(0)).containsOnlyKeys("id", "firstName", "lastName", "formation", "promotion", "rhythm", "availability", "cvToken",
-                        "portfolioUrl")
-                .containsEntry("portfolioUrl", null)
-                .containsEntry("formation", "Bachelor RH").containsEntry("promotion", "Bachelor RH Zorglub 2026-2027")
+        assertThat(cards.get(0)).containsOnlyKeys("id", "initials", "formation", "rhythm", "availability", "zone", "skills",
+                "skillsDeclared")
+                .containsEntry("initials", "L. E.").containsEntry("zone", "Paris (75)")
+                .containsEntry("formation", "Bachelor RH")
                 .containsEntry("rhythm", "2 jours école / 3 jours entreprise").containsEntry("availability", "Septembre 2026");
         assertThat(page).doesNotContain("lina.entreprise@itic.fr");
 
@@ -197,7 +289,7 @@ class CompanySpaceIntegrationTest {
         perform(put("/company-space/programs/" + programId).contentType(MediaType.APPLICATION_JSON).content("{\"visible\":false}"), advisor);
         publicCall(get("/public/entreprise/formations/bach-rh")).andExpect(status().isNotFound());
         perform(get("/company-space/programs/" + programId + "/preview"), advisor).andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.candidates[?(@.firstName == 'Lina')]", hasSize(1)));
+                .andExpect(jsonPath("$.data.candidates[?(@.id == '" + lina.getId() + "')]", hasSize(1)));
     }
 
     @Test
@@ -229,29 +321,32 @@ class CompanySpaceIntegrationTest {
     }
 
     @Test
-    @DisplayName("CV par lien signé : PDF en ligne ou à télécharger, jamais indexé ; lien modifié 404, expiré 410, contrat déclaré ensuite 404")
+    @DisplayName("CV par lien signé (accès entreprise requis, lot 15.2) : PDF en ligne ou à télécharger, jamais indexé ; sans accès 403 ; lien modifié 404, expiré 410, contrat déclaré ensuite 404")
     void signedCvLinks() throws Exception {
-        String token = token("bach-rh", "Lina");
-        publicCall(get("/public/entreprise/cv/" + token)).andExpect(status().isOk())
+        Cookie access = access("rh@acme-cv.test");
+        String token = token("bach-rh", lina, access);
+        publicCall(get("/public/entreprise/cv/" + token)).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.messageKey").value("company-space-access-required"));
+        publicCall(get("/public/entreprise/cv/" + token).cookie(access)).andExpect(status().isOk())
                 .andExpect(content().contentType(MediaType.APPLICATION_PDF))
                 .andExpect(header().string("X-Robots-Tag", "noindex, nofollow, noarchive"))
                 .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, org.hamcrest.Matchers.startsWith("inline")))
                 .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
                 .andExpect(content().string("%PDF-1.4 cv"));
-        publicCall(get("/public/entreprise/cv/" + token + "?telechargement=true")).andExpect(status().isOk())
+        publicCall(get("/public/entreprise/cv/" + token + "?telechargement=true").cookie(access)).andExpect(status().isOk())
                 .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, org.hamcrest.Matchers.containsString("attachment")))
                 .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, org.hamcrest.Matchers.containsString("cv-lina-entreprise.pdf")));
 
-        publicCall(get("/public/entreprise/cv/" + token.substring(0, token.length() - 2) + "xx")).andExpect(status().isNotFound());
+        publicCall(get("/public/entreprise/cv/" + token.substring(0, token.length() - 2) + "xx").cookie(access)).andExpect(status().isNotFound());
         CV cv = cvRepository.findByStudentId(lina.getId()).orElseThrow();
         String expired = companySpaceService.cvToken(lina.getId(), cv.getId(), UUID.fromString(programId("bach-rh")),
                 Instant.now().minusSeconds(5));
-        publicCall(get("/public/entreprise/cv/" + expired)).andExpect(status().isGone())
+        publicCall(get("/public/entreprise/cv/" + expired).cookie(access)).andExpect(status().isGone())
                 .andExpect(jsonPath("$.messageKey").value("company-space-link-expired"));
 
         contract(lina);
         entityManager.flush();
-        publicCall(get("/public/entreprise/cv/" + token)).andExpect(status().isNotFound());
+        publicCall(get("/public/entreprise/cv/" + token).cookie(access)).andExpect(status().isNotFound());
     }
 
     @Test
@@ -348,13 +443,15 @@ class CompanySpaceIntegrationTest {
         long pages = JsonPath.<List<Number>>read(before, "$.data[?(@.slug == 'bach-rh')].pageViews30d").get(0).longValue();
         long cvs = JsonPath.<List<Number>>read(before, "$.data[?(@.slug == 'bach-rh')].cvViews30d").get(0).longValue();
 
-        String token = token("bach-rh", "Lina");
+        Cookie access = access("rh@acme-stats.test");
+        String token = token("bach-rh", lina, access);
         publicJson(get("/public/entreprise/formations/bach-rh"));
-        publicCall(get("/public/entreprise/cv/" + token)).andExpect(status().isOk());
+        publicCall(get("/public/entreprise/cv/" + token).cookie(access)).andExpect(status().isOk());
         perform(get("/company-space/programs/" + programId("bach-rh") + "/preview"), advisor).andExpect(status().isOk());
 
         String after = json(get("/company-space/programs"), advisor);
-        assertThat(JsonPath.<List<Number>>read(after, "$.data[?(@.slug == 'bach-rh')].pageViews30d").get(0).longValue()).isEqualTo(pages + 2);
+        // Lot 15.2 : le lien du CV vient du profil complet (accès), pas de la page : une seule page vue ici.
+        assertThat(JsonPath.<List<Number>>read(after, "$.data[?(@.slug == 'bach-rh')].pageViews30d").get(0).longValue()).isEqualTo(pages + 1);
         assertThat(JsonPath.<List<Number>>read(after, "$.data[?(@.slug == 'bach-rh')].cvViews30d").get(0).longValue()).isEqualTo(cvs + 1);
         String stats = json(get("/company-space/stats"), advisor);
         assertThat(JsonPath.<Map<String, Object>>read(stats, "$.data"))
@@ -477,19 +574,69 @@ class CompanySpaceIntegrationTest {
                 .doesNotContain(programId("bach-rh"));
     }
 
+    /** Nombre de CV d'une formation de l'annuaire ; échoue si elle n'y figure pas (lot 15.1 : l'absence se teste à part). */
     private long cvCount(String directory, String slug) {
         List<Number> counts = JsonPath.read(directory, "$.data.levels[*].domains[*].programs[?(@.slug == '" + slug + "')].cvCount");
+        assertThat(counts).as(slug + " doit figurer dans l'annuaire").hasSize(1);
         return counts.get(0).longValue();
     }
 
-    private List<String> names(String slug) throws Exception {
-        return JsonPath.read(publicJson(get("/public/entreprise/formations/" + slug)), "$.data.candidates[*].firstName");
+    private List<String> slugs(String directory) {
+        return JsonPath.read(directory, "$.data.levels[*].domains[*].programs[*].slug");
     }
 
-    private String token(String slug, String firstName) throws Exception {
-        List<String> tokens = JsonPath.read(publicJson(get("/public/entreprise/formations/" + slug)),
-                "$.data.candidates[?(@.firstName == '" + firstName + "')].cvToken");
-        return tokens.get(0);
+    /** Formation de test dans son propre domaine (niveau Mastère), rattachée aux promotions dont le nom contient keywords. */
+    private CompanySpaceProgram program(String slug, String domain, String keywords) {
+        CompanySpaceProgram p = new CompanySpaceProgram();
+        p.setId(java.util.UUID.randomUUID());
+        p.setLevel(CompanySpaceProgram.Level.MASTERE);
+        p.setDomain(domain);
+        p.setLabel("Formation " + slug);
+        p.setSlug(slug);
+        p.setSlugConfirmed(true);
+        p.setMatchKeywords(keywords);
+        p.setSortOrder(999);
+        p.setCreatedAt(java.time.Instant.now());
+        p.setUpdatedAt(java.time.Instant.now());
+        return programRepository.save(p);
+    }
+
+    private boolean audited(String text) {
+        return auditLogRepository.findAll().stream().anyMatch(l -> l.getDescription() != null && l.getDescription().contains(text));
+    }
+
+    /** Prénoms des étudiants affichés (lot 15.2 : la carte n'a que l'identifiant, le prénom est lu en base). */
+    private List<String> names(String slug) throws Exception {
+        List<String> ids = JsonPath.read(publicJson(get("/public/entreprise/formations/" + slug)), "$.data.candidates[*].id");
+        return ids.stream().map(id -> studentRepository.findById(UUID.fromString(id)).orElseThrow().getFirstName()).toList();
+    }
+
+    /** Lot 15.2 : accès entreprise valable 30 jours (fiche + lien), porté par le cookie du navigateur. */
+    private Cookie access(String email) {
+        CompanySpaceCompany company = new CompanySpaceCompany();
+        company.setEmail(email);
+        company.setCompanyName("Acme RH");
+        company.setContactName("Paul Martin");
+        company.setTermsAcceptedAt(Instant.now());
+        company.setCreatedAt(Instant.now());
+        company.setUpdatedAt(Instant.now());
+        companyRepository.save(company);
+        String raw = CompanyAccessService.newToken();
+        CompanySpaceAccessToken token = new CompanySpaceAccessToken();
+        token.setCompany(company);
+        token.setTokenHash(CompanyAccessService.hash(raw));
+        token.setCreatedAt(Instant.now());
+        token.setExpiresAt(Instant.now().plus(java.time.Duration.ofDays(30)));
+        accessTokenRepository.save(token);
+        return new Cookie(CompanyAccessCookie.NAME, raw);
+    }
+
+    private String profile(String slug, Student student, Cookie access) throws Exception {
+        return publicJson(get("/public/entreprise/profils/" + student.getId() + "?formation=" + slug).cookie(access));
+    }
+
+    private String token(String slug, Student student, Cookie access) throws Exception {
+        return JsonPath.read(profile(slug, student, access), "$.data.cvToken");
     }
 
     private String programId(String slug) {

@@ -93,7 +93,7 @@ describe('Offres de l’étudiant au lendemain du déploiement', () => {
         await flush();
         expect(screen.getByRole('button', { name: 'Toutes les offres' }).getAttribute('aria-pressed')).toBe('true');
         expect(screen.getByTestId('empty-mine-note')).toBeTruthy();
-        expect(screen.getAllByText('Chargé de recrutement').length).toBeGreaterThan(0);
+        expect((await screen.findAllByText('Chargé de recrutement')).length).toBeGreaterThan(0);
     });
 
     it('formation impossible à charger : la liste s’affiche quand même (aucun écran blanc)', async () => {

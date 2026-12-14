@@ -57,4 +57,19 @@ public class ConversationMessage {
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
+
+    /** Lot 15.3 : offre d'une entreprise validée par l'équipe (l'étiquette « Entreprise · nom » vient au lot 15.4). */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "company_id")
+    @OnDelete(action = OnDeleteAction.SET_NULL)
+    private com.itic.paris.platform.company.model.CompanySpaceCompany company;
+
+    /**
+     * Lot 15.4 (corrections) : message d'une entreprise. Reste vrai après l'effacement de la fiche (company passe à null),
+     * pour afficher « Entreprise supprimée » au lieu d'un message ordinaire de l'équipe. Valeur par défaut en base (V71) :
+     * les insertions SQL des migrations Java (V64) ne la précisent pas.
+     */
+    @org.hibernate.annotations.ColumnDefault("false")
+    @Column(name = "from_company", nullable = false)
+    private boolean fromCompany;
 }

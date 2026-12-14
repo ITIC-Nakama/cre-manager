@@ -1,14 +1,32 @@
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Loader2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import ProgramView from '../../../components/company/ProgramView';
+import { FILTER_KEYS, type ProgramFilters } from '../../../components/company/programFilters';
 import { fetchCompanyProgram } from '../../../api-s/requests/CompanySpaceRequest';
 
 /** /entreprise/candidats/:slug : même adresse courte que les anciens liens itic.short.gy. */
 export default function CompanyProgramPage() {
     const { t } = useTranslation();
     const { slug = '' } = useParams();
+    // Lot 15.6 : filtres gardés dans l'adresse (une adresse partagée garde ses filtres).
+    const [searchParams, setSearchParams] = useSearchParams();
+    const filters: ProgramFilters = {};
+    FILTER_KEYS.forEach((k) => {
+        const v = searchParams.get(k);
+        if (v) filters[k] = v;
+    });
+    const onFiltersChange = (next: ProgramFilters) => {
+        setSearchParams((prev) => {
+            const params = new URLSearchParams(prev);
+            FILTER_KEYS.forEach((k) => {
+                if (next[k]) params.set(k, next[k]);
+                else params.delete(k);
+            });
+            return params;
+        }, { replace: true });
+    };
     // Les liens vers les CV sont signés pour 15 minutes : la page se recharge d'elle-même avant leur expiration.
     const { data, isLoading, isError } = useQuery({
         queryKey: ['company-space', 'program', slug],
@@ -19,7 +37,7 @@ export default function CompanyProgramPage() {
     });
 
     return (
-        <div className="space-y-6">
+        <div className="mx-auto max-w-6xl space-y-6 px-6 pb-24 pt-28 sm:pt-40">
             <Link to="/entreprise/candidats" className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-500 hover:text-[#3f74ff]">
                 <ArrowLeft className="h-4 w-4" /> {t('company.program.back', 'Toutes les formations')}
             </Link>
@@ -33,7 +51,7 @@ export default function CompanyProgramPage() {
                     </Link>
                 </div>
             ) : (
-                <ProgramView page={data} />
+                <ProgramView page={data} filters={filters} onFiltersChange={onFiltersChange} />
             )}
         </div>
     );

@@ -17,6 +17,30 @@ if (!('ResizeObserver' in globalThis)) {
   (globalThis as unknown as { ResizeObserver: typeof ResizeObserverStub }).ResizeObserver = ResizeObserverStub;
 }
 
+// Apparitions à l'entrée dans l'écran (Espace entreprise, motion) : jsdom ne fournit pas IntersectionObserver.
+// L'observateur signale tout de suite « visible » : les éléments animés sont rendus comme à l'écran.
+class IntersectionObserverStub {
+  root = null;
+  rootMargin = '';
+  thresholds = [] as number[];
+  private callback: IntersectionObserverCallback;
+  constructor(callback: IntersectionObserverCallback) {
+    this.callback = callback;
+  }
+  observe(target: Element) {
+    // Jamais en synchrone : motion pose ses abonnements après l'appel à observe().
+    queueMicrotask(() =>
+      this.callback([{ isIntersecting: true, target } as IntersectionObserverEntry], this as unknown as IntersectionObserver));
+  }
+  unobserve() {}
+  disconnect() {}
+  takeRecords() { return [] as IntersectionObserverEntry[]; }
+}
+
+if (!('IntersectionObserver' in globalThis)) {
+  (globalThis as unknown as { IntersectionObserver: typeof IntersectionObserverStub }).IntersectionObserver = IntersectionObserverStub;
+}
+
 if (!window.matchMedia) {
   window.matchMedia = (query: string) => ({
     matches: false, media: query, onchange: null,

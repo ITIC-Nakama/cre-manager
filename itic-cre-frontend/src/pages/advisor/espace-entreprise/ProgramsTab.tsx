@@ -46,12 +46,20 @@ export default function ProgramsTab({ isAdmin }: { isAdmin: boolean }) {
     }
     const levels = ['BTS', 'BACHELOR', 'MASTERE'] as const;
     const unlinked = programs.filter((p) => p.visible && p.linkedPromotions.length === 0).length;
+    // Lot 15.1 : avec le réglage « Masquer les formations sans CV », une formation à 0 CV n'est pas dans l'annuaire mais
+    // son lien direct marche ; masquée à l'œil, sa page est introuvable (404) : le message ne doit pas promettre le lien.
+    const zeroHint = (p: AdminProgram) => {
+        if (!p.visible) return t('company_admin.programs.zero_masked_hint', 'Aucun étudiant n’apparaît. Formation masquée (œil) : sa page est introuvable.');
+        return settings?.hideEmptyPrograms === false
+            ? t('company_admin.programs.zero_hint', 'Aucun étudiant n’apparaît : la page publique est vide.')
+            : t('company_admin.programs.zero_hidden_hint', 'Aucun étudiant n’apparaît : la formation est retirée de l’annuaire jusqu’au premier CV (son lien direct reste valable).');
+    };
 
     return (
         <div className="space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <p className="text-sm text-slate-500 dark:text-[#9aa0a6]">
-                    {t('company_admin.programs.hint', 'Chaque formation a sa page dans la CVthèque. Les étudiants des promotions affichées y apparaissent quand leur CV est validé, tant qu’ils n’ont pas de contrat.')}
+                    {t('company_admin.programs.hint', 'Chaque formation a sa page dans la CVthèque. Les étudiants des promotions affichées y apparaissent quand leur CV est validé, selon le critère de contrat des Réglages (par défaut : ni alternance ni autre contrat en cours ; un stage ne masque pas).')}
                 </p>
                 {isAdmin && (
                     <button type="button" onClick={() => setEditing('new')}
@@ -81,7 +89,7 @@ export default function ProgramsTab({ isAdmin }: { isAdmin: boolean }) {
                                         <th className="px-5 py-2 font-semibold">{t('company_admin.programs.col_program', 'Formation')}</th>
                                         <th className="px-3 py-2 font-semibold">{t('company_admin.programs.col_address', 'Adresse de la page')}</th>
                                         <th className="px-3 py-2 font-semibold">{t('company_admin.programs.col_promotions', 'Promotions affichées')}</th>
-                                        <th className="px-3 py-2 font-semibold text-right" title={t('company_admin.programs.col_visible_hint', 'Étudiants qui apparaissent réellement : compte actif, CV validé, sans contrat, d’accord pour apparaître.')}>{t('company_admin.programs.col_visible', 'Étudiants visibles')}</th>
+                                        <th className="px-3 py-2 font-semibold text-right" title={t('company_admin.programs.col_visible_hint', 'Étudiants qui apparaissent réellement : compte actif, CV validé, critère de contrat des Réglages respecté, d’accord pour apparaître.')}>{t('company_admin.programs.col_visible', 'Étudiants visibles')}</th>
                                         <th className="px-3 py-2 font-semibold text-right">{t('company_admin.programs.col_views', 'Visites (30 derniers jours)')}</th>
                                         <th className="px-5 py-2" />
                                     </tr>
@@ -112,9 +120,9 @@ export default function ProgramsTab({ isAdmin }: { isAdmin: boolean }) {
                                             <td className="px-3 py-3 text-right font-semibold whitespace-nowrap">
                                                 {p.cvCount === 0 ? (
                                                     <span className="relative inline-flex items-center gap-1 text-amber-700 dark:text-amber-300" data-testid="zero-visible"
-                                                        title={t('company_admin.programs.zero_hint', 'Aucun étudiant n’apparaît : la page publique est vide.')}>
+                                                        title={zeroHint(p)}>
                                                         <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />0
-                                                        <span className="sr-only">{t('company_admin.programs.zero_hint', 'Aucun étudiant n’apparaît : la page publique est vide.')}</span>
+                                                        <span className="sr-only">{zeroHint(p)}</span>
                                                     </span>
                                                 ) : <span className="text-slate-900 dark:text-white">{p.cvCount}</span>}
                                             </td>

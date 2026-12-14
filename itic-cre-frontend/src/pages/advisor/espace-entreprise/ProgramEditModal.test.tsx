@@ -167,7 +167,8 @@ describe('formulaire « Formations de la CVthèque »', () => {
         await open(SIO1, false);
         const preview = screen.getByTestId('live-preview');
         expect(within(preview).getByRole('heading', { level: 1, hidden: true }).textContent).toBe('BTS SIO - 1A');
-        expect(within(preview).getAllByText('Camille EXEMPLE', { exact: false }).length).toBeGreaterThan(0);
+        expect(within(preview).getAllByText('Profil C. E.').length).toBe(1);
+        expect(within(preview).queryByText(/Camille|EXEMPLE/)).toBeNull();
         fireEvent.change(input('Nom de la formation affiché aux entreprises'), { target: { value: 'SIO — Option cyber' } });
         expect(within(preview).getByRole('heading', { level: 1, hidden: true }).textContent).toBe('BTS SIO — Option cyber');
         expect(within(preview).getAllByText('Dès septembre 2026', { exact: false }).length).toBeGreaterThan(0);

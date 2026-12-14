@@ -26,12 +26,29 @@ public interface CompanySpaceRequestRepository extends JpaRepository<CompanySpac
     @EntityGraph(attributePaths = "program")
     List<CompanySpaceRequest> findByStudentIdOrderByCreatedAtDesc(UUID studentId);
 
+    /** Lot 15.6 : demandes envoyées par une fiche entreprise (page « Mes offres »). */
+    @EntityGraph(attributePaths = {"program", "student"})
+    List<CompanySpaceRequest> findByCompanyAccountIdOrderByCreatedAtDesc(UUID companyId);
+
     @Query("SELECT r.program.id, count(r) FROM CompanySpaceRequest r WHERE r.program IS NOT NULL AND r.createdAt >= :since GROUP BY r.program.id")
     List<Object[]> countByProgramSince(@Param("since") Instant since);
 
     @Modifying
     @Query("DELETE FROM CompanySpaceRequest r WHERE r.student.id = :studentId")
     int deleteByStudentId(@Param("studentId") UUID studentId);
+
+    /** Lot 15.4 : suppression d'une fiche entreprise à sa demande : ses demandes « Ce profil m'intéresse » partent aussi. */
+    @Modifying
+    @Query("DELETE FROM CompanySpaceRequest r WHERE r.companyAccount.id = :companyId")
+    int deleteByCompanyId(@Param("companyId") UUID companyId);
+
+    /**
+     * Lot 15.4 (verification du 10/12) : demandes envoyees sans lien d'acces (donc non rattachees a la fiche) avec la
+     * meme adresse que le contact d'une fiche effacee : elles portent son nom, son adresse et son telephone.
+     */
+    @Modifying
+    @Query("DELETE FROM CompanySpaceRequest r WHERE r.companyAccount IS NULL AND LOWER(r.email) = LOWER(:email)")
+    int deleteUnlinkedByEmail(@Param("email") String email);
 
     @Modifying
     @Query("DELETE FROM CompanySpaceRequest r WHERE r.createdAt < :before")

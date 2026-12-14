@@ -10,5 +10,8 @@ public interface CvDraftRepository extends JpaRepository<CvDraft, UUID> {
 
     Optional<CvDraft> findByStudentId(UUID studentId);
 
+    /** Lot 15.2 : brouillons de plusieurs étudiants (compétences clés des cartes de l'Espace entreprise). */
+    java.util.List<CvDraft> findByStudentIdIn(java.util.Collection<UUID> studentIds);
+
     void deleteByStudentId(UUID studentId);
 }
