@@ -12,6 +12,35 @@ import { startVersionWatcher } from './pwa/versionWatcher'
 
 // Identifiant du build (commit), aussi publié dans /version.json : sert à repérer qu'une autre version est en ligne.
 document.documentElement.dataset.build = __APP_BUILD_ID__;
+
+// Lot 15.6 (étape 6) : préchauffage de l'Espace entreprise. Sans lui, la vitrine se charge en cascade
+// (garde → coquille → page → photo, un aller-retour chacun) ; ici tout part en parallèle dès le démarrage,
+// et la photo du héros (élément LCP de l'accueil) est préchargée avant même le rendu React.
+if (window.location.pathname.startsWith('/entreprise')) {
+  void import('./pages/public/entreprise/CompanySpaceGate');
+  void import('./pages/public/entreprise/CompanyLayout');
+  import('./hooks/usePublicConfig').then(async ({ PUBLIC_CONFIG_KEY }) => {
+    const { fetchPublicConfig } = await import('./api-s/requests/PublicConfigRequest');
+    void queryClient.prefetchQuery({ queryKey: PUBLIC_CONFIG_KEY, queryFn: fetchPublicConfig, staleTime: Infinity });
+  });
+  if (/^\/entreprise\/?$/.test(window.location.pathname)) {
+    void import('./pages/public/entreprise/CompanyHomePage');
+    import('./api-s/requests/CompanySpaceRequest').then(async ({ rememberCompanySpaceKey, fetchCompanyDirectory }) => {
+      rememberCompanySpaceKey(new URLSearchParams(window.location.search).get('cle'));
+      const { COMPANY_DIRECTORY_KEY } = await import('./pages/public/entreprise/useCompanyDirectory');
+      void queryClient.prefetchQuery({ queryKey: COMPANY_DIRECTORY_KEY, queryFn: fetchCompanyDirectory, staleTime: 60_000 });
+    });
+    import('./components/company/photos').then(({ photo }) => {
+      const lien = document.createElement('link');
+      lien.rel = 'preload';
+      lien.as = 'image';
+      lien.setAttribute('fetchpriority', 'high');
+      lien.imageSrcset = photo('campus-facade').avifSrcSet;
+      lien.imageSizes = '100vw';
+      document.head.appendChild(lien);
+    });
+  }
+}
 let swRegistration: ServiceWorkerRegistration | undefined;
 
 // Auto-update du Service Worker en arrière-plan avec alerte Toast

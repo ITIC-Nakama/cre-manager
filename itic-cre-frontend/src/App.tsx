@@ -17,8 +17,6 @@ import { useUserStore } from './store/UserStore'
 import { Role } from './types/models/Auth'
 
 import { Toaster } from 'sonner'
-import StudentDashboard from './pages/student/dashboard/StudentDashboard'
-import StudentCVPage from './pages/student/cv/StudentCVPage'
 // Pages chargées à la demande : leurs dépendances lourdes (éditeur Tiptap/ProseMirror, assistant de CV) restent
 // hors du bundle principal, qui doit tenir sous la limite de précache de la PWA (workbox, 2 Mo).
 const ContenuPage = lazy(() => import('./pages/advisor/formation/ContenuPage'))
@@ -38,6 +36,37 @@ const CompanyOffersPage = lazy(() => import('./pages/public/entreprise/CompanyOf
 const CompanySpacePage = lazy(() => import('./pages/advisor/espace-entreprise/CompanySpacePage'))
 const CartePage = lazy(() => import('./pages/advisor/carte/CartePage'))
 const SkillTreePage = lazy(() => import('./pages/student/connaissances/SkillTreePage'))
+// Lot 15.6 (etape 6) : toutes les pages connectées passent en chargement différé pour alléger le
+// bundle d'entrée — un visiteur de l'Espace entreprise ne télécharge plus l'application interne.
+const StudentDashboard = lazy(() => import('./pages/student/dashboard/StudentDashboard'))
+const StudentCVPage = lazy(() => import('./pages/student/cv/StudentCVPage'))
+const StudentOffresPage = lazy(() => import('./pages/student/offres/OffresPage'))
+const CandidaturesListPage = lazy(() => import('./pages/student/candidatures/CandidaturesListPage'))
+const CandidatureDetailPage = lazy(() => import('./pages/student/candidatures/CandidatureDetailPage'))
+const CategoryArticlesPage = lazy(() => import('./pages/student/connaissances/CategoryArticlesPage'))
+const ArticleReaderPage = lazy(() => import('./pages/student/connaissances/ArticleReaderPage'))
+const QuizPage = lazy(() => import('./pages/student/connaissances/QuizPage'))
+const ConseillersPage = lazy(() => import('./pages/student/conseillers/ConseillersPage'))
+const StudentMessagesPage = lazy(() => import('./pages/student/messages/StudentMessagesPage'))
+const AdvisorDashboard = lazy(() => import('./pages/advisor/dashboard/AdvisorDashboard'))
+const EtudiantsPage = lazy(() => import('./pages/advisor/etudiants/EtudiantsPage'))
+const CandidaturesPage = lazy(() => import('./pages/advisor/candidatures/CandidaturesPage'))
+const SupervisorOffresPage = lazy(() => import('./pages/advisor/offres/OffresPage'))
+const OffresCategoriesPage = lazy(() => import('./pages/advisor/offres/CategoriesPage'))
+const ExternalSyncPage = lazy(() => import('./pages/advisor/offres/ExternalSyncPage'))
+const ParametresPage = lazy(() => import('./pages/dashboard/parametres'))
+const CVValidationPage = lazy(() => import('./pages/advisor/cv-validation/CVValidationPage'))
+const GamificationPage = lazy(() => import('./pages/advisor/gamification/GamificationPage'))
+const ConversationsPage = lazy(() => import('./pages/advisor/conversations/ConversationsPage'))
+const AlumniPage = lazy(() => import('./pages/advisor/alumni/AlumniPage'))
+const UnsubscribePage = lazy(() => import('./pages/public/UnsubscribePage'))
+const AlumniFormPage = lazy(() => import('./pages/public/AlumniFormPage'))
+const AdvisorPage = lazy(() => import('./pages/admin/AdvisorPage'))
+const AuditLogsPage = lazy(() => import('./pages/admin/AuditLogsPage'))
+const PromotionsPage = lazy(() => import('./pages/admin/PromotionsPage'))
+const PromotionDetailPage = lazy(() => import('./pages/admin/PromotionDetailPage'))
+const PrivacyPolicyPage = lazy(() => import('./pages/legal/PrivacyPolicyPage'))
+const TermsPage = lazy(() => import('./pages/legal/TermsPage'))
 
 /**
  * Notifications : sur l'Espace entreprise, elles glissent depuis le bas (style iOS), empilées et refermables ;
@@ -67,36 +96,9 @@ function LazyPage({ children }: { children: ReactNode }) {
     </Suspense>
   )
 }
-import StudentOffresPage from './pages/student/offres/OffresPage'
-import CandidaturesListPage from './pages/student/candidatures/CandidaturesListPage'
-import CandidatureDetailPage from './pages/student/candidatures/CandidatureDetailPage'
-import CategoryArticlesPage from './pages/student/connaissances/CategoryArticlesPage'
-import ArticleReaderPage from './pages/student/connaissances/ArticleReaderPage'
-import QuizPage from './pages/student/connaissances/QuizPage'
-import ConseillersPage from './pages/student/conseillers/ConseillersPage'
-import StudentMessagesPage from './pages/student/messages/StudentMessagesPage'
-import AdvisorDashboard from './pages/advisor/dashboard/AdvisorDashboard'
-import EtudiantsPage from './pages/advisor/etudiants/EtudiantsPage'
-import CandidaturesPage from './pages/advisor/candidatures/CandidaturesPage'
-import SupervisorOffresPage from './pages/advisor/offres/OffresPage'
-import OffresCategoriesPage from './pages/advisor/offres/CategoriesPage'
-import ExternalSyncPage from './pages/advisor/offres/ExternalSyncPage'
-import ParametresPage from './pages/dashboard/parametres'
-import CVValidationPage from './pages/advisor/cv-validation/CVValidationPage'
-import GamificationPage from './pages/advisor/gamification/GamificationPage'
-import ConversationsPage from './pages/advisor/conversations/ConversationsPage'
-import AlumniPage from './pages/advisor/alumni/AlumniPage'
-import UnsubscribePage from './pages/public/UnsubscribePage'
-import AlumniFormPage from './pages/public/AlumniFormPage'
-import AdvisorPage from './pages/admin/AdvisorPage'
-import AuditLogsPage from './pages/admin/AuditLogsPage'
-import PromotionsPage from './pages/admin/PromotionsPage'
-import PromotionDetailPage from './pages/admin/PromotionDetailPage'
 import ChangePasswordRequiredPage from './pages/auth/ChangePasswordRequiredPage'
 
 
-import PrivacyPolicyPage from './pages/legal/PrivacyPolicyPage'
-import TermsPage from './pages/legal/TermsPage'
 import CookieBanner from './components/common/CookieBanner'
 import PwaInstallBanner from './components/common/PwaInstallBanner'
 
@@ -139,13 +141,13 @@ function App() {
         </Route>
 
         {/* Public Legal Pages */}
-        <Route path="/privacy" element={<PrivacyPolicyPage />} />
-        <Route path="/terms" element={<TermsPage />} />
+        <Route path="/privacy" element={<LazyPage><PrivacyPolicyPage /></LazyPage>} />
+        <Route path="/terms" element={<LazyPage><TermsPage /></LazyPage>} />
 
         {/* Public alumni contact form — hors AuthLayout : reste accessible même connecté */}
-        <Route path="/alumni" element={<AlumniFormPage />} />
+        <Route path="/alumni" element={<LazyPage><AlumniFormPage /></LazyPage>} />
         {/* Lien « Ne plus recevoir ces e-mails » des e-mails d'offres (sans connexion) */}
-        <Route path="/email/desinscription" element={<UnsubscribePage />} />
+        <Route path="/email/desinscription" element={<LazyPage><UnsubscribePage /></LazyPage>} />
         {/* Espace entreprise : annuaire public des CV (sans connexion, jamais indexé). Masqué (lot 10) : « Page non disponible ». */}
         <Route element={<LazyPage><CompanySpaceGate><CompanyLayout /></CompanySpaceGate></LazyPage>}>
           <Route path="/entreprise" element={<CompanyHomePage />} />
@@ -170,50 +172,50 @@ function App() {
 
         {/* Student Routes */}
         <Route element={<StudentLayout />}>
-          <Route path="/student/dashboard"     element={<StudentDashboard />} />
-          <Route path="/student/candidatures"  element={<CandidaturesListPage />} />
-          <Route path="/student/candidatures/:id" element={<CandidatureDetailPage />} />
-          <Route path="/student/offres"        element={<StudentOffresPage />} />
-          <Route path="/student/conseillers"   element={<ConseillersPage />} />
-          <Route path="/student/messages"      element={<StudentMessagesPage />} />
+          <Route path="/student/dashboard"     element={<LazyPage><StudentDashboard /></LazyPage>} />
+          <Route path="/student/candidatures"  element={<LazyPage><CandidaturesListPage /></LazyPage>} />
+          <Route path="/student/candidatures/:id" element={<LazyPage><CandidatureDetailPage /></LazyPage>} />
+          <Route path="/student/offres"        element={<LazyPage><StudentOffresPage /></LazyPage>} />
+          <Route path="/student/conseillers"   element={<LazyPage><ConseillersPage /></LazyPage>} />
+          <Route path="/student/messages"      element={<LazyPage><StudentMessagesPage /></LazyPage>} />
           {legacyRoutes(STUDENT_LEGACY_REDIRECTS)}
           <Route path="/student/connaissances"                        element={<LazyPage><SkillTreePage /></LazyPage>} />
-          <Route path="/student/connaissances/:categoryId"            element={<CategoryArticlesPage />} />
-          <Route path="/student/connaissances/:categoryId/:articleId" element={<ArticleReaderPage />} />
-          <Route path="/student/connaissances/:categoryId/:articleId/quiz" element={<QuizPage />} />
-          <Route path="/student/cv"            element={<StudentCVPage />} />
-          <Route path="/student/cv/assistant"  element={<StudentCVPage mode="builder" />} />
-          <Route path="/student/cv/depot"      element={<StudentCVPage mode="upload" />} />
-          <Route path="/student/parametres"    element={<ParametresPage />} />
+          <Route path="/student/connaissances/:categoryId"            element={<LazyPage><CategoryArticlesPage /></LazyPage>} />
+          <Route path="/student/connaissances/:categoryId/:articleId" element={<LazyPage><ArticleReaderPage /></LazyPage>} />
+          <Route path="/student/connaissances/:categoryId/:articleId/quiz" element={<LazyPage><QuizPage /></LazyPage>} />
+          <Route path="/student/cv"            element={<LazyPage><StudentCVPage /></LazyPage>} />
+          <Route path="/student/cv/assistant"  element={<LazyPage><StudentCVPage mode="builder" /></LazyPage>} />
+          <Route path="/student/cv/depot"      element={<LazyPage><StudentCVPage mode="upload" /></LazyPage>} />
+          <Route path="/student/parametres"    element={<LazyPage><ParametresPage /></LazyPage>} />
         </Route>
 
         {/* Advisor / Admin Routes */}
         <Route element={<SupervisorLayout />}>
-          <Route path="/supervisor/dashboard"     element={<AdvisorDashboard />} />
-          <Route path="/supervisor/etudiants"     element={<EtudiantsPage />} />
-          <Route path="/supervisor/etudiants/:studentId" element={<EtudiantsPage />} />
-          <Route path="/supervisor/candidatures"  element={<CandidaturesPage />} />
-          <Route path="/supervisor/offres"        element={<SupervisorOffresPage />} />
-          <Route path="/supervisor/offres/categories" element={<OffresCategoriesPage />} />
-          <Route path="/supervisor/cv"            element={<CVValidationPage />} />
+          <Route path="/supervisor/dashboard"     element={<LazyPage><AdvisorDashboard /></LazyPage>} />
+          <Route path="/supervisor/etudiants"     element={<LazyPage><EtudiantsPage /></LazyPage>} />
+          <Route path="/supervisor/etudiants/:studentId" element={<LazyPage><EtudiantsPage /></LazyPage>} />
+          <Route path="/supervisor/candidatures"  element={<LazyPage><CandidaturesPage /></LazyPage>} />
+          <Route path="/supervisor/offres"        element={<LazyPage><SupervisorOffresPage /></LazyPage>} />
+          <Route path="/supervisor/offres/categories" element={<LazyPage><OffresCategoriesPage /></LazyPage>} />
+          <Route path="/supervisor/cv"            element={<LazyPage><CVValidationPage /></LazyPage>} />
           <Route path="/supervisor/contenu"       element={<LazyPage><ContenuPage /></LazyPage>} />
-          <Route path="/supervisor/gamification"  element={<GamificationPage />} />
+          <Route path="/supervisor/gamification"  element={<LazyPage><GamificationPage /></LazyPage>} />
           {/* Lot 10 : les « Demandes d'aide » sont remplacées par la messagerie ; les anciens liens y mènent. */}
           {legacyRoutes(STAFF_LEGACY_REDIRECTS)}
-          <Route path="/supervisor/conversations" element={<ConversationsPage />} />
-          <Route path="/supervisor/conversations/:studentId" element={<ConversationsPage />} />
-          <Route path="/supervisor/alumni"        element={<AlumniPage />} />
+          <Route path="/supervisor/conversations" element={<LazyPage><ConversationsPage /></LazyPage>} />
+          <Route path="/supervisor/conversations/:studentId" element={<LazyPage><ConversationsPage /></LazyPage>} />
+          <Route path="/supervisor/alumni"        element={<LazyPage><AlumniPage /></LazyPage>} />
           <Route path="/supervisor/espace-entreprise" element={<LazyPage><CompanySpacePage /></LazyPage>} />
           <Route path="/supervisor/carte" element={<LazyPage><CartePage /></LazyPage>} />
-          <Route path="/supervisor/parametres"    element={<ParametresPage />} />
+          <Route path="/supervisor/parametres"    element={<LazyPage><ParametresPage /></LazyPage>} />
 
           {/* Admin-only — advisors are redirected to their dashboard */}
           <Route element={<RequireAuthMiddleware allowedRoles={[Role.ADMIN]} redirectTo="/supervisor/dashboard"><Outlet /></RequireAuthMiddleware>}>
-            <Route path="/admin/conseillers" element={<AdvisorPage />} />
-            <Route path="/admin/promotions"  element={<PromotionsPage />} />
-            <Route path="/admin/promotions/:id" element={<PromotionDetailPage />} />
-            <Route path="/admin/audit"       element={<AuditLogsPage />} />
-            <Route path="/supervisor/offres/synchronisation-externe" element={<ExternalSyncPage />} />
+            <Route path="/admin/conseillers" element={<LazyPage><AdvisorPage /></LazyPage>} />
+            <Route path="/admin/promotions"  element={<LazyPage><PromotionsPage /></LazyPage>} />
+            <Route path="/admin/promotions/:id" element={<LazyPage><PromotionDetailPage /></LazyPage>} />
+            <Route path="/admin/audit"       element={<LazyPage><AuditLogsPage /></LazyPage>} />
+            <Route path="/supervisor/offres/synchronisation-externe" element={<LazyPage><ExternalSyncPage /></LazyPage>} />
           </Route>
 
         </Route>
