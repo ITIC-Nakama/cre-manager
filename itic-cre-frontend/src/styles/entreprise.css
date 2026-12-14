@@ -19,21 +19,53 @@
   src: url('../assets/fonts/InterVariable.woff2') format('woff2');
 }
 
+/* Lot 15.6 « Monument » : deux polices libres auto-hébergées, sous-ensemble latin.
+   Anybody (condensée, axe de largeur) pour les titres géants — licence OFL : LICENSE-Anybody-OFL.txt.
+   Fraunces (serif douce) pour les accroches et l'heure — licence OFL : LICENSE-Fraunces-OFL.txt. */
+@font-face {
+  font-family: 'AnybodyVariable';
+  font-style: normal;
+  font-weight: 100 900;
+  font-stretch: 50% 150%;
+  font-display: swap;
+  src: url('../assets/fonts/AnybodyVariable.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'FrauncesVariable';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('../assets/fonts/FrauncesVariable.woff2') format('woff2');
+}
+
 .ee {
   /* Le bleu ITIC, repris du site officiel (#3F74FF), et sa valeur d'appui. */
   --ee-blue: #3f74ff;
   --ee-blue-press: #2f63ee;
-  /* Encres et fonds, esprit page produit : noir doux, gris discrets. */
+  /* Lot 15.6 « Monument » : la palette d'affiche, aux couleurs d'ITIC.
+     Marine = le fond principal (le rouge de Monument), accent = le bleu ITIC, papier = blanc bleuté (le sable). */
+  --ee-navy: #0b1b3a;
+  --ee-night: #05070d;
+  --ee-sand: #eef2f8;
+  /* Accent adouci : le bleu #3F74FF ne tient le contraste AA sur marine qu'en très grand (≥ 24 px) ;
+     pour les petits textes bleus sur fond marine ou nuit, on passe à cette valeur (≈ 6,9:1). */
+  --ee-accent-soft: #7fa3ff;
+  --ee-band-blue: #3f74ff;
+  --ee-band-orange: #e2782e;
+  --ee-rail: #2f63ee;
+  /* Encres et fonds clairs : noir doux, gris discrets. */
   --ee-ink: #1d1d1f;
   --ee-ink-soft: #55555a;
   --ee-ink-faint: #86868b;
   --ee-paper: #ffffff;
   --ee-mist: #f5f5f7;
-  --ee-night: #060608;
-  --ee-night-ink: #f5f5f7;
-  --ee-night-soft: #a1a1a6;
-  /* Une seule grammaire de mouvement. */
+  --ee-night-ink: var(--ee-sand);
+  --ee-night-soft: #a9b4c7;
+  /* Une seule grammaire de mouvement (entrées) + la sortie douce de Monument (survols). */
   --ee-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ee-ease-hover: cubic-bezier(0.5, 1, 0.89, 1);
+  --ee-ease-block: cubic-bezier(0.76, 0, 0.24, 1);
 
   font-family: 'InterVariable', 'Inter', ui-sans-serif, system-ui, 'Segoe UI', Roboto, sans-serif;
   font-optical-sizing: auto;
@@ -123,12 +155,13 @@
 }
 
 .ee-btn-primary {
-  background: var(--ee-blue);
+  /* Fond #2f63ee : blanc dessus = 5,07:1 (AA), contre 4,08:1 sur #3f74ff. */
+  background: var(--ee-blue-press);
   color: #fff;
 }
 
 .ee-btn-primary:hover {
-  background: var(--ee-blue-press);
+  background: #2453d6;
 }
 
 .ee-btn-quiet {
@@ -331,4 +364,209 @@
 /* ─── FAQ (accordéon natif details/summary) ──────────────────────────────────── */
 .ee .ee-faq summary::marker {
     content: '';
+}
+
+/* ═══ Lot 15.6 « Monument » : l'affiche de cinéma, aux couleurs d'ITIC ═══════ */
+
+/* Titres géants condensés en capitales (Anybody resserrée), interligne d'affiche.
+   0,92 au lieu du 0,85 de Monument : les capitales accentuées du français (É, À) ne se rognent pas. */
+.ee-display {
+  font-family: 'AnybodyVariable', 'InterVariable', system-ui, sans-serif;
+  font-variation-settings: 'wdth' 60;
+  font-weight: 780;
+  text-transform: uppercase;
+  line-height: 0.92;
+  letter-spacing: -0.015em;
+}
+
+.ee-display-xl {
+  font-size: clamp(3rem, 1rem + 9.5vw, 10rem);
+}
+
+.ee-display-lg {
+  font-size: clamp(2.3rem, 1rem + 5.4vw, 6.5rem);
+}
+
+.ee-display-md {
+  font-size: clamp(1.6rem, 1rem + 2.6vw, 3.25rem);
+}
+
+/* Accroche d'une phrase, serif douce (Fraunces). */
+.ee-serif {
+  font-family: 'FrauncesVariable', Georgia, serif;
+  font-weight: 460;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+}
+
+/* Fond marine (le « rouge » de Monument) et fond nuit. */
+.ee-navy {
+  background: var(--ee-navy);
+  color: var(--ee-sand);
+}
+
+.ee-navy .ee-subtitle,
+.ee-navy .ee-body {
+  color: var(--ee-night-soft);
+}
+
+/* Motif zigzag fin (lignes brisées discrètes sur un aplat), dessiné en SVG. */
+.ee-zigzag {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='14' viewBox='0 0 28 14'%3E%3Cpath d='M0 10.5 7 3.5l7 7 7-7 7 7' fill='none' stroke='rgba(238,242,248,0.09)' stroke-width='1.4'/%3E%3C/svg%3E");
+  background-size: 28px 14px;
+}
+
+.ee-zigzag-blue {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='14' viewBox='0 0 28 14'%3E%3Cpath d='M0 10.5 7 3.5l7 7 7-7 7 7' fill='none' stroke='rgba(11,27,58,0.12)' stroke-width='1.4'/%3E%3C/svg%3E");
+  background-size: 28px 14px;
+}
+
+/* Filet fin « à la Monument » : un dégradé d'un pixel, jamais de bordure pleine. */
+.ee-rule {
+  background-image: linear-gradient(transparent calc(100% - 1px), currentColor 1px);
+}
+
+/* Lien souligné par un trait qui se déploie (survol et focus). */
+.ee-underline {
+  background-image: linear-gradient(currentColor, currentColor);
+  background-size: 0% 1px;
+  background-position: 0 100%;
+  background-repeat: no-repeat;
+  transition: background-size 0.4s cubic-bezier(0.45, 0, 0.55, 1);
+}
+
+.ee-underline:hover,
+.ee-underline:focus-visible {
+  background-size: 100% 1px;
+}
+
+/* ─── Rail vertical fixe (ordinateur) et barre haute (téléphone) ───────────── */
+
+.ee-rail {
+  background: var(--ee-rail);
+  color: #fff;
+}
+
+.ee-vertical {
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+}
+
+/* Heure de Paris, en serif, comme le repère vivant de Monument. */
+.ee-clock {
+  font-family: 'FrauncesVariable', Georgia, serif;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ─── Bandes d'appel à l'action empilées (mot géant + grande flèche) ────────── */
+
+.ee-band {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  width: 100%;
+  padding: clamp(1.1rem, 3.5vw, 2.4rem) clamp(1.25rem, 5vw, 4rem);
+  transition: padding 0.35s var(--ee-ease-hover);
+}
+
+.ee-band:hover {
+  padding-left: clamp(1.8rem, 6vw, 5rem);
+}
+
+.ee-band-blue {
+  background: var(--ee-band-blue);
+  color: #fff;
+}
+
+.ee-band-orange {
+  background: var(--ee-band-orange);
+  color: var(--ee-night);
+}
+
+.ee-band-navy {
+  background: var(--ee-navy);
+  color: var(--ee-sand);
+}
+
+/* ─── Panneau latéral à bord diagonal (formulaires, comme le « Pitch us ») ──── */
+
+.ee-panel {
+  clip-path: polygon(clamp(0px, 6vw, 72px) 0, 100% 0, 100% 100%, 0 100%);
+}
+
+@media (max-width: 639px) {
+  .ee-panel {
+    clip-path: none; /* plein écran sur téléphone : toute la largeur est utile */
+  }
+}
+
+/* ─── Liste numérotée avec photo au survol (équipe Monument → étapes ITIC) ──── */
+
+.ee-numbered-row {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: baseline;
+  gap: 1.25rem;
+  padding: 1.1rem 0;
+}
+
+.ee-numbered-num {
+  font-family: 'AnybodyVariable', system-ui, sans-serif;
+  font-variation-settings: 'wdth' 60;
+  font-weight: 700;
+  font-size: 0.95rem;
+  color: var(--ee-accent-soft);
+}
+
+/* ─── Écran de chargement (première visite de la session seulement) ─────────── */
+
+.ee-intro {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--ee-navy);
+  color: var(--ee-sand);
+}
+
+.ee-intro-wave {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  background: var(--ee-blue);
+  /* La crête en zigzag de la vague qui monte. */
+  clip-path: polygon(0 12px, 4% 0, 8% 12px, 12% 0, 16% 12px, 20% 0, 24% 12px, 28% 0, 32% 12px, 36% 0,
+      40% 12px, 44% 0, 48% 12px, 52% 0, 56% 12px, 60% 0, 64% 12px, 68% 0, 72% 12px, 76% 0,
+      80% 12px, 84% 0, 88% 12px, 92% 0, 96% 12px, 100% 0, 100% 100%, 0 100%);
+}
+
+/* ─── Ken Burns : zoom lent d'une photo fixe (à la place des vidéos) ─────────── */
+
+.ee-kenburns {
+  animation: ee-kenburns 14s var(--ee-ease) both;
+}
+
+@keyframes ee-kenburns {
+  from {
+    transform: scale(1);
+  }
+
+  to {
+    transform: scale(1.07);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ee-kenburns {
+    animation: none;
+  }
+
+  .ee-band,
+  .ee-underline {
+    transition: none;
+  }
 }

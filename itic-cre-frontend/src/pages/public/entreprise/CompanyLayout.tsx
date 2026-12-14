@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'react';
-import { Link, NavLink, Outlet, useLocation, useSearchParams } from 'react-router-dom';
+import { Link, Outlet, useLocation, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
-import { BadgeCheck, CircleHelp, Globe, Home, MapPin, Phone, Send, Sparkles, Users } from 'lucide-react';
+import { BadgeCheck, CircleHelp, MapPin, Menu, Phone, Send, Sparkles } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import logoDark from '../../../assets/itic-paris-logo-dark.svg';
 import logoWhite from '../../../assets/itic-paris-logo-white.svg';
 import CompanyRequestModal from '../../../components/company/CompanyRequestModal';
 import { EeConfirm } from '../../../components/company/EeModal';
+import EeIntro from '../../../components/company/EeIntro';
+import { introWanted } from '../../../components/company/introGate';
+import EeMenu from '../../../components/company/EeMenu';
+import { useParisClock } from '../../../components/company/useParisClock';
 import { infoFeedback } from '../../../components/company/feedback';
 import { leaveCompanyAccess, rememberCompanySpaceKey } from '../../../api-s/requests/CompanySpaceRequest';
 import { COMPANY_ACCESS_KEY, useCompanyAccess } from '../../../components/company/useCompanyAccess';
@@ -34,8 +37,8 @@ function useNoIndex() {
 }
 
 /**
- * Lot 15.5 : l'Espace entreprise quitte le thème sombre forcé du CRE le temps de la visite (vitrine claire,
- * esprit page produit). La classe est rendue au départ : le reste du site ne change pas.
+ * Lot 15.5 : l'Espace entreprise quitte le thème sombre forcé du CRE le temps de la visite. La classe est
+ * rendue au départ : le reste du site ne change pas.
  */
 function useEeTheme() {
     useEffect(() => {
@@ -53,9 +56,10 @@ function useEeTheme() {
 const FR_DATE = (iso: string) => new Date(iso).toLocaleDateString('fr-FR');
 
 /**
- * Espace entreprise (public, sans connexion, vouvoiement). Lot 15.5 « design cinématique » : barre flottante
- * translucide (en haut sur ordinateur, en bas sur téléphone) avec l'état d'accès, pages pleine largeur, pied de
- * page contact. Le contrôle d'accès reste côté serveur : cette coquille n'affiche jamais plus que l'API ne rend.
+ * Espace entreprise (public, sans connexion, vouvoiement). Lot 15.6 « Monument » : rail vertical fixe à
+ * gauche sur ordinateur (logo, menu, « Défiler »), heure de Paris en haut à droite, barre fixe en haut sur
+ * téléphone, menu plein écran. Le contrôle d'accès reste côté serveur : cette coquille n'affiche jamais plus
+ * que l'API ne rend.
  */
 export default function CompanyLayout() {
     const { t, i18n } = useTranslation();
@@ -72,6 +76,9 @@ export default function CompanyLayout() {
     const [contactOpen, setContactOpen] = useState(false);
     const [accessOpen, setAccessOpen] = useState(false);
     const [confirmLeave, setConfirmLeave] = useState(false);
+    const [menuOpen, setMenuOpen] = useState(false);
+    const [intro, setIntro] = useState(introWanted);
+    const clock = useParisClock();
     const texts = data?.texts;
     const queryClient = useQueryClient();
     const { data: access } = useCompanyAccess(ready && !isError);
@@ -88,96 +95,123 @@ export default function CompanyLayout() {
     // (corrections du 12/12), la page explique elle-même quoi faire.
     const showAccess = !!access?.active && pathname !== '/entreprise/acces';
 
-    const navItems = [
-        { to: '/entreprise', end: true, icon: Home, label: t('company.nav.home', 'Accueil') },
-        { to: '/entreprise/candidats', end: false, icon: Users, label: t('company.nav.candidates', 'Nos candidats') },
-        { to: '/entreprise/comment-ca-marche', end: false, icon: Sparkles, label: t('company.nav.how', 'Comment ça marche') },
+    const menuItems = [
+        { to: '/entreprise', label: t('company.nav.home', 'Accueil') },
+        { to: '/entreprise/candidats', label: t('company.nav.candidates', 'Nos candidats') },
+        { to: '/entreprise/comment-ca-marche', label: t('company.nav.how', 'Comment ça marche') },
+        { to: '/entreprise/pourquoi-itic', label: t('company.nav.why', 'Pourquoi recruter à ITIC') },
+        { to: '/entreprise/questions-frequentes', label: t('company.nav.faq', 'Questions fréquentes') },
+        ...(access?.active ? [{ to: '/entreprise/mes-offres', label: t('company.nav.my_offers', 'Mes offres') }] : []),
+        { to: '/entreprise/deposer-une-offre', label: t('company.nav.deposit', 'Déposer une offre'), strong: true },
     ];
 
-    const desktopNavClass = ({ isActive }: { isActive: boolean }) =>
-        `rounded-full px-3.5 py-2 text-sm font-semibold transition-colors ${isActive
-            ? 'bg-[#1d1d1f] text-white'
-            : 'text-[#1d1d1f]/80 hover:bg-black/5'}`;
+    const accessPill = showAccess && (
+        <button type="button" onClick={() => setAccessOpen((o) => !o)} data-testid="access-banner"
+            aria-expanded={accessOpen}
+            className="flex items-center gap-1.5 rounded-full bg-emerald-600/15 px-3 py-2 text-[13px] font-bold text-emerald-300 hover:bg-emerald-600/25 lg:bg-emerald-700 lg:text-white lg:hover:bg-emerald-600">
+            <BadgeCheck className="h-4 w-4" aria-hidden="true" />
+            <span className="max-w-[40vw] truncate">
+                {access?.expiresAt
+                    ? t('company.access_open_until', 'Accès ouvert jusqu’au {{date}}', { date: FR_DATE(access.expiresAt) })
+                    : t('company.access_open', 'Accès ouvert')}
+            </span>
+        </button>
+    );
 
     return (
         <MotionConfig reducedMotion="user">
-            <div className="ee min-h-dvh bg-white pb-20 sm:pb-0">
-                {/* ─── Barre flottante (ordinateur) ─────────────────────────────────── */}
-                <header className="fixed inset-x-0 top-4 z-50 hidden justify-center px-4 sm:flex">
-                    <div className="ee-glass flex items-center gap-1 rounded-full py-1.5 pl-4 pr-1.5">
-                        <Link to="/entreprise" viewTransition className="mr-2 flex shrink-0 items-center" aria-label="ITIC Paris — accueil de l’Espace entreprise">
-                            <img src={logoDark} alt="" className="h-6 w-auto" />
-                        </Link>
-                        <nav className="flex items-center gap-0.5" aria-label={t('company.nav.label', 'Espace entreprise')}>
-                            {navItems.map((item) => (
-                                <NavLink key={item.to} to={item.to} end={item.end} viewTransition className={desktopNavClass}>
-                                    {item.label}
-                                </NavLink>
-                            ))}
-                            <a href="#contact" className="rounded-full px-3.5 py-2 text-sm font-semibold text-[#1d1d1f]/80 hover:bg-black/5">
-                                {t('company.nav.contact', 'Contact')}
-                            </a>
-                        </nav>
-                        {showAccess && (
-                            <button type="button" onClick={() => setAccessOpen((o) => !o)} data-testid="access-banner"
-                                aria-expanded={accessOpen}
-                                className="ml-1 flex items-center gap-1.5 rounded-full bg-emerald-600/10 px-3 py-2 text-[13px] font-bold text-emerald-700 hover:bg-emerald-600/15">
-                                <BadgeCheck className="h-4 w-4" aria-hidden="true" />
-                                {access?.expiresAt
-                                    ? t('company.access_open_until', 'Accès ouvert jusqu’au {{date}}', { date: FR_DATE(access.expiresAt) })
-                                    : t('company.access_open', 'Accès ouvert')}
-                            </button>
-                        )}
-                        <button type="button" onClick={toggleLang}
-                            className="ml-0.5 flex items-center gap-1 rounded-full px-2.5 py-2 text-xs font-bold text-[#6e6e73] hover:bg-black/5"
-                            aria-label={t('company.lang', 'Changer de langue')}>
-                            <Globe className="h-3.5 w-3.5" aria-hidden="true" />{lang}
-                        </button>
-                    </div>
-                </header>
+            <div className="ee min-h-dvh bg-white">
+                <AnimatePresence>{intro && <EeIntro onDone={() => setIntro(false)} />}</AnimatePresence>
 
-                {/* ─── Téléphone : logo discret en haut, barre flottante en bas ─────── */}
-                <header className="fixed inset-x-0 top-0 z-50 flex items-center justify-between px-4 py-3 sm:hidden">
-                    <Link to="/entreprise" viewTransition className="ee-glass flex items-center rounded-full px-3.5 py-2"
-                        aria-label="ITIC Paris — accueil de l’Espace entreprise">
-                        <img src={logoDark} alt="" className="h-5 w-auto" />
+                {/* ─── Rail vertical fixe (ordinateur) ───────────────────────────────── */}
+                <div className="ee-rail fixed inset-y-0 left-0 z-50 hidden w-16 flex-col items-center justify-between py-4 lg:flex"
+                    data-testid="ee-rail">
+                    <Link to="/entreprise" viewTransition aria-label="ITIC Paris — accueil de l’Espace entreprise">
+                        <img src={logoWhite} alt="" className="h-9 w-auto" />
                     </Link>
-                    <div className="flex items-center gap-2">
+                    <button type="button" onClick={() => setMenuOpen(true)} data-testid="menu-button"
+                        aria-haspopup="dialog" aria-expanded={menuOpen} aria-label={t('company.nav.menu', 'Menu')}
+                        className="flex h-12 w-12 flex-col items-center justify-center gap-[7px] rounded-full hover:bg-white/15">
+                        <span className="h-[2px] w-6 bg-white" aria-hidden="true" />
+                        <span className="h-[2px] w-6 bg-white" aria-hidden="true" />
+                    </button>
+                    <span className="ee-vertical rotate-180 text-[11px] font-semibold uppercase tracking-[0.22em] text-white/80">
+                        {t('company.rail.scroll', 'Défiler')}
+                    </span>
+                </div>
+
+                {/* ─── Heure de Paris, accès et langue (ordinateur, en haut à droite) ── */}
+                <div className="fixed right-4 top-4 z-50 hidden items-center gap-2 lg:flex">
+                    {accessPill}
+                    <button type="button" onClick={toggleLang}
+                        className="rounded-full bg-black/55 px-3 py-2 text-xs font-bold text-white backdrop-blur hover:bg-black/70"
+                        aria-label={t('company.lang', 'Changer de langue')}>
+                        {lang}
+                    </button>
+                    <span className="ee-clock rounded-full bg-black/55 px-3.5 py-2 text-sm text-white backdrop-blur"
+                        data-testid="paris-clock" aria-label={t('company.rail.time', 'Heure à Paris')}>
+                        {clock} <span className="opacity-70">Paris</span>
+                    </span>
+                </div>
+
+                {/* ─── Téléphone : barre fixe en haut ───────────────────────────────── */}
+                <header className="ee-rail fixed inset-x-0 top-0 z-50 flex items-center justify-between gap-2 px-4 py-2.5 lg:hidden">
+                    <Link to="/entreprise" viewTransition className="flex items-center"
+                        aria-label="ITIC Paris — accueil de l’Espace entreprise">
+                        <img src={logoWhite} alt="" className="h-6 w-auto" />
+                    </Link>
+                    <div className="flex items-center gap-1.5">
                         {showAccess && (
                             <button type="button" onClick={() => setAccessOpen((o) => !o)} data-testid="access-banner-mobile"
-                                className="ee-glass flex items-center gap-1.5 rounded-full px-3 py-2 text-[12px] font-bold text-emerald-700">
+                                className="flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-1.5 text-[12px] font-bold text-white">
                                 <BadgeCheck className="h-4 w-4" aria-hidden="true" />
                                 {t('company.access_open', 'Accès ouvert')}
                             </button>
                         )}
-                        <button type="button" onClick={toggleLang} className="ee-glass rounded-full px-3 py-2 text-xs font-bold text-[#6e6e73]"
+                        <button type="button" onClick={toggleLang}
+                            className="rounded-full bg-white/15 px-2.5 py-1.5 text-xs font-bold text-white"
                             aria-label={t('company.lang', 'Changer de langue')}>
                             {lang}
                         </button>
+                        <button type="button" onClick={() => setMenuOpen(true)} data-testid="menu-button-mobile"
+                            aria-haspopup="dialog" aria-expanded={menuOpen} aria-label={t('company.nav.menu', 'Menu')}
+                            className="flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-white">
+                            <Menu className="h-5 w-5" aria-hidden="true" />
+                        </button>
                     </div>
                 </header>
-                <nav className="ee-glass fixed inset-x-3 bottom-3 z-50 flex items-stretch justify-around rounded-[1.4rem] px-1 py-1 sm:hidden"
-                    aria-label={t('company.nav.label', 'Espace entreprise')}>
-                    {navItems.map((item) => (
-                        <NavLink key={item.to} to={item.to} end={item.end} viewTransition
-                            className={({ isActive }) =>
-                                `flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-2xl px-1 py-2 text-[10.5px] font-semibold ${isActive ? 'bg-[#1d1d1f] text-white' : 'text-[#1d1d1f]/75'}`}>
-                            <item.icon className="h-5 w-5" aria-hidden="true" />
-                            <span className="truncate">{item.label}</span>
-                        </NavLink>
-                    ))}
-                    <a href="#contact" className="flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-2xl px-1 py-2 text-[10.5px] font-semibold text-[#1d1d1f]/75">
-                        <Phone className="h-5 w-5" aria-hidden="true" />
-                        <span className="truncate">{t('company.nav.contact', 'Contact')}</span>
-                    </a>
-                </nav>
+
+                <AnimatePresence>
+                    {menuOpen && (
+                        <EeMenu items={menuItems} onClose={() => setMenuOpen(false)}
+                            footer={
+                                <div className="flex flex-wrap items-center gap-3 text-sm text-white/75">
+                                    <button type="button" onClick={toggleLang} className="ee-underline font-bold uppercase tracking-wide">
+                                        {lang === 'FR' ? 'English' : 'Français'}
+                                    </button>
+                                    <span aria-hidden="true">·</span>
+                                    <a href="#contact" onClick={() => setMenuOpen(false)} className="ee-underline">
+                                        {t('company.nav.contact', 'Contact')}
+                                    </a>
+                                    {showAccess && access?.companyName && (
+                                        <>
+                                            <span aria-hidden="true">·</span>
+                                            <span className="flex items-center gap-1.5 text-emerald-300">
+                                                <BadgeCheck className="h-4 w-4" aria-hidden="true" />{access.companyName}
+                                            </span>
+                                        </>
+                                    )}
+                                </div>
+                            } />
+                    )}
+                </AnimatePresence>
 
                 {/* ─── Détail de l'accès (clic sur la pastille) ─────────────────────── */}
                 <AnimatePresence>
                     {accessOpen && access?.active && (
                         <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }}
                             transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
-                            className="ee-glass fixed left-1/2 top-20 z-50 w-[min(92vw,22rem)] -translate-x-1/2 rounded-3xl p-5 sm:top-[4.6rem]"
+                            className="ee-glass fixed right-4 top-16 z-50 w-[min(92vw,22rem)] rounded-3xl p-5"
                             role="region" aria-label={t('company.access_detail', 'Votre accès')}>
                             <p className="text-sm font-bold">{access.companyName}</p>
                             <p className="mt-0.5 text-sm text-[#6e6e73]">
@@ -205,10 +239,10 @@ export default function CompanyLayout() {
                 )}
 
                 {/* ─── Contenu ──────────────────────────────────────────────────────── */}
-                <main className="pt-16 sm:pt-0">
+                <main className="pt-14 lg:pl-16 lg:pt-0">
                     {ready && isError ? (
                         <div className="mx-auto max-w-lg px-6 pb-24 pt-28 text-center sm:pt-40">
-                            <p className="ee-title">{t('company.unavailable_title', 'Page indisponible')}</p>
+                            <p className="ee-display ee-display-md">{t('company.unavailable_title', 'Page indisponible')}</p>
                             <p className="ee-body mt-4 text-[#6e6e73]">
                                 {t('company.unavailable_text', 'Ce lien n’est pas valide ou a été remplacé. Contactez le Pôle Entreprises d’ITIC Paris.')}
                             </p>
@@ -221,16 +255,16 @@ export default function CompanyLayout() {
 
                 {/* ─── Contact (pied de page) ───────────────────────────────────────── */}
                 {texts && !isError && (
-                    <footer id="contact" className="ee-night ee-slash-top mt-0 scroll-mt-24">
-                        <div className="mx-auto grid max-w-6xl gap-10 px-6 pb-28 pt-24 sm:pb-20 md:grid-cols-[1.4fr_1fr] md:items-center">
+                    <footer id="contact" className="ee-night ee-zigzag mt-0 scroll-mt-24 lg:pl-16">
+                        <div className="mx-auto grid max-w-6xl gap-10 px-6 pb-20 pt-24 md:grid-cols-[1.4fr_1fr] md:items-center">
                             <div>
-                                <p className="ee-kicker">{t('company.nav.contact', 'Contact')}</p>
-                                <h2 className="ee-title mt-3 text-white">{texts.contactTitle}</h2>
-                                {texts.contactText && <p className="ee-body mt-4 max-w-xl text-[#a1a1a6]">{texts.contactText}</p>}
-                                <div className="mt-6 flex flex-col gap-3 text-[15px] text-[#a1a1a6]">
+                                <p className="ee-kicker !text-[var(--ee-accent-soft)]">{t('company.nav.contact', 'Contact')}</p>
+                                <h2 className="ee-display ee-display-lg mt-3 text-white">{texts.contactTitle}</h2>
+                                {texts.contactText && <p className="ee-body mt-4 max-w-xl text-[#a9b4c7]">{texts.contactText}</p>}
+                                <div className="mt-6 flex flex-col gap-3 text-[15px] text-[#a9b4c7]">
                                     {texts.address && (
                                         <span className="flex items-start gap-2.5 whitespace-pre-line">
-                                            <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#3f74ff]" aria-hidden="true" />{texts.address}
+                                            <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[var(--ee-accent-soft)]" aria-hidden="true" />{texts.address}
                                         </span>
                                     )}
                                 </div>
@@ -243,18 +277,16 @@ export default function CompanyLayout() {
                                 <button type="button" onClick={() => setContactOpen(true)} className="ee-btn ee-btn-quiet">
                                     <Send className="h-4 w-4" aria-hidden="true" /> {t('company.contact_form', 'Ou écrivez-nous')}
                                 </button>
-                                <Link to="/entreprise/questions-frequentes" viewTransition
-                                    className="ee-btn ee-btn-quiet">
+                                <Link to="/entreprise/questions-frequentes" viewTransition className="ee-btn ee-btn-quiet">
                                     <CircleHelp className="h-4 w-4" aria-hidden="true" /> {t('company.nav.faq', 'Questions fréquentes')}
                                 </Link>
-                                <Link to="/entreprise/pourquoi-itic" viewTransition
-                                    className="ee-btn ee-btn-quiet">
+                                <Link to="/entreprise/pourquoi-itic" viewTransition className="ee-btn ee-btn-quiet">
                                     <Sparkles className="h-4 w-4" aria-hidden="true" /> {t('company.nav.why', 'Pourquoi recruter à ITIC')}
                                 </Link>
                             </div>
                         </div>
                         <div className="border-t border-white/10">
-                            <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-6 py-6 text-[13px] text-[#86868b]">
+                            <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-6 py-6 text-[13px] text-[#8b96ab]">
                                 <span className="flex items-center gap-2">
                                     <img src={logoWhite} alt="ITIC Paris" className="h-5 w-auto" />
                                     <span>· {t('company.title', 'Espace Entreprise')}</span>
