@@ -29,7 +29,12 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
 }
 
-export default function PwaInstallBanner() {
+/**
+ * `allowed` (demande de Jules, 08/12/2026, voir PwaBannerScope) : faux hors de l'espace étudiant et sur les pages CV.
+ * Le composant reste monté pour garder l'événement d'installation du navigateur (« beforeinstallprompt », envoyé une
+ * seule fois par chargement, souvent sur /login) ; seul l'affichage est retenu.
+ */
+export default function PwaInstallBanner({ allowed = true }: { allowed?: boolean }) {
   const { t } = useTranslation();
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [showBanner, setShowBanner] = useState(false);
@@ -43,7 +48,7 @@ export default function PwaInstallBanner() {
 
   // Fenêtres et bandeaux du bas, observés tant que la bannière est en jeu (une vérification par image).
   useEffect(() => {
-    if (!showBanner) return;
+    if (!showBanner || !allowed) return;
     let frame = requestAnimationFrame(() => setYieldToOthers(somethingMustStayOnTop()));
     const observer = new MutationObserver(() => {
       cancelAnimationFrame(frame);
@@ -56,9 +61,9 @@ export default function PwaInstallBanner() {
       observer.disconnect();
       cancelAnimationFrame(frame);
     };
-  }, [showBanner]);
+  }, [showBanner, allowed]);
 
-  const barShown = showBanner && !yieldToOthers;
+  const barShown = showBanner && allowed && !yieldToOthers;
 
   // Place réservée en bas des pages : le bas du contenu reste visible et cliquable au-dessus de la bannière.
   useEffect(() => {
@@ -162,7 +167,7 @@ export default function PwaInstallBanner() {
     localStorage.setItem(PwaBannerDismissedUntilStorageKey, sevenDays.toString());
   };
 
-  if (!showBanner) return null;
+  if (!showBanner || !allowed) return null;
 
   return (
     <div data-pwa-banner className="contents">
