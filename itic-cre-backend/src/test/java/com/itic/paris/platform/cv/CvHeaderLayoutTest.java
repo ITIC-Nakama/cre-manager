@@ -198,6 +198,19 @@ class CvHeaderLayoutTest {
                 .as("%s : CV complet sans photo", template).isEqualTo(1);
     }
 
+    @org.junit.jupiter.api.Test
+    @DisplayName("Classique : plus de pied « Etudiant(e) ITIC Paris » au-dessus du logo (doublon, Jules 14/12), ni dans le PDF ni dans l'apercu")
+    void classiqueHasNoStudentFooterAnymore() throws IOException {
+        CvDraftData data = data(true);
+        assertThat(renderService.renderHtml(student(true), data, options(CvTemplate.CLASSIQUE))).doesNotContain("class=\"itic-footer\"");
+        assertThat(renderService.renderPreviewHtml(student(true), data, options(CvTemplate.CLASSIQUE))).doesNotContain("class=\"itic-footer\"");
+        byte[] pdf = renderService.renderPdf(student(true), data, options(CvTemplate.CLASSIQUE)).bytes();
+        try (org.apache.pdfbox.pdmodel.PDDocument doc = org.apache.pdfbox.Loader.loadPDF(pdf)) {
+            String text = new org.apache.pdfbox.text.PDFTextStripper().getText(doc);
+            assertThat(text).doesNotContain("Enseignement supérieur privé");
+        }
+    }
+
     @ParameterizedTest(name = "{0}")
     @EnumSource(CvTemplate.class)
     @DisplayName("Un CV long reste sur deux pages, avec et sans photo (le logo reduit n'ajoute pas de page)")

@@ -2,7 +2,7 @@
 <!--
   Modele "Classique" (maquette Jules) : une colonne, sobre. En-tete : nom en marine, poste vise, coordonnees,
   photo (portrait 5:6) seule en haut a droite ; sans photo, nom et coordonnees sur toute la largeur. Logo ITIC en bas
-  a droite de chaque page (demande de Jules du 11/12). Pied « Etudiant(e) ITIC Paris » apres la derniere section.
+  a droite de chaque page (demande de Jules du 11/12). Plus de pied "Etudiant(e) ITIC Paris" : doublon avec le logo (Jules, 14/12).
   Titres en capitales espacees, filet gris. Ordre par defaut : formation d'abord (CvTemplate.CLASSIQUE).
 -->
 <html xmlns:th="http://www.thymeleaf.org" th:lang="${lang}">
@@ -61,6 +61,5 @@
     <th:block th:replace="~{cv/fragments :: section(${s})}"></th:block>
   </th:block>
 
-  <div th:replace="~{cv/fragments :: iticFooter}"></div>
 </body>
 </html>
