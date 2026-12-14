@@ -10,6 +10,7 @@ import { EeConfirm } from '../../../components/company/EeModal';
 import EeIntro from '../../../components/company/EeIntro';
 import { introWanted } from '../../../components/company/introGate';
 import EeMenu from '../../../components/company/EeMenu';
+import EeFloatingDeposit from '../../../components/company/EeFloatingDeposit';
 import { useParisClock } from '../../../components/company/useParisClock';
 import { infoFeedback } from '../../../components/company/feedback';
 import { leaveCompanyAccess, rememberCompanySpaceKey } from '../../../api-s/requests/CompanySpaceRequest';
@@ -311,6 +312,8 @@ export default function CompanyLayout() {
                         </div>
                     </footer>
                 )}
+                {/* Lot 15.6 : « Déposer une offre » toujours à portée de main, en bas à droite. */}
+                {ready && !isError && <EeFloatingDeposit />}
                 {contactOpen && <CompanyRequestModal onClose={() => setContactOpen(false)} />}
             </div>
         </MotionConfig>
