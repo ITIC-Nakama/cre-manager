@@ -49,7 +49,11 @@ public class SecurityConfig {
             "/public/entreprise/acces/ouvrir",
             "/public/entreprise/acces/quitter",
             // Lot 15.3 : « Proposer une offre à ce candidat » (le cookie d'accès est vérifié par le service).
-            "/public/entreprise/offres"
+            "/public/entreprise/offres",
+            // Lot 15.6 : dépôt d'offre direct (cookie d'accès vérifié par le service) et suggestions de formations.
+            "/public/entreprise/offres/deposer",
+            "/public/entreprise/offres/suggestions",
+            "/public/entreprise/acces/renvoyer"
     );
 
     private static final Set<String> PUBLIC_DOC_PREFIXES = Set.of(
@@ -111,6 +115,11 @@ public class SecurityConfig {
         if (HttpMethod.GET.matches(request.getMethod()) && path.startsWith("/public/entreprise/")) {
             return true;
         }
+        // Lot 15.6 : page « Mes offres » — modification (PUT) et « Poste pourvu » (POST), id dans le chemin.
+        if ((HttpMethod.PUT.matches(request.getMethod()) || HttpMethod.POST.matches(request.getMethod()))
+                && path.startsWith("/public/entreprise/mes-offres/")) {
+            return true;
+        }
         if (HttpMethod.GET.matches(request.getMethod()) && path.equals("/public/config")) {
             return true;
         }
@@ -160,6 +169,9 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/promotions", "/promotions/**").permitAll()
                         // Espace entreprise : annuaire, pages des formations et CV par lien signé, sans connexion.
                         .requestMatchers(HttpMethod.GET, "/public/entreprise/**").permitAll()
+                        // Lot 15.6 : « Mes offres » (le service exige le cookie d'accès, pas un compte).
+                        .requestMatchers(HttpMethod.PUT, "/public/entreprise/mes-offres/*").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/public/entreprise/mes-offres/*/pourvu").permitAll()
                         .requestMatchers(HttpMethod.GET, "/public/config").permitAll()
                         .anyRequest().authenticated())
                 .logout(logout -> logout.disable());

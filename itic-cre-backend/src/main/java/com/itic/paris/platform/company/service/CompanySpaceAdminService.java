@@ -121,7 +121,8 @@ public class CompanySpaceAdminService {
                                 String notificationEmail, boolean privateAccess, String accessKey,
                                 boolean hideEmptyPrograms, String levelColorBts, String levelColorBachelor,
                                 String levelColorMastere, int accessLinkDays, boolean accessApprovalRequired,
-                                String candidateContractRule, int companyRetentionMonths) {
+                                String candidateContractRule, int companyRetentionMonths, String offerReviewDelayText,
+                                String offerReviewDelay) {
     }
 
     public record SettingsForm(String homeTitle, String homeIntro, String contactTitle, String contactText,
@@ -129,7 +130,8 @@ public class CompanySpaceAdminService {
                                String notificationEmail, Boolean privateAccess,
                                Boolean hideEmptyPrograms, String levelColorBts, String levelColorBachelor,
                                String levelColorMastere, Integer accessLinkDays, Boolean accessApprovalRequired,
-                               String candidateContractRule, Integer companyRetentionMonths) {
+                               String candidateContractRule, Integer companyRetentionMonths,
+                               String offerReviewDelayText) {
     }
 
     /** keySkills (lot 15.2) : 3 compétences clés au plus, montrées sur la carte anonymisée si le CV vient d'un dépôt. */
@@ -549,6 +551,18 @@ public class CompanySpaceAdminService {
                     + f.companyRetentionMonths() + " mois", null);
             s.setCompanyRetentionMonths(f.companyRetentionMonths());
         }
+        // Lot 15.6 : délai de relecture annoncé aux entreprises (vide : retour au défaut).
+        if (f.offerReviewDelayText() != null) {
+            String v = f.offerReviewDelayText().trim();
+            if (v.length() > 150) {
+                throw new AppException(HttpStatus.BAD_REQUEST, MessageKey.COMPANY_SPACE_SETTINGS_INVALID);
+            }
+            String stored = v.isEmpty() ? null : v;
+            if (!java.util.Objects.equals(stored, s.getOfferReviewDelayText())) {
+                s.setOfferReviewDelayText(stored);
+                audit("Espace entreprise : délai de relecture annoncé → " + s.reviewDelay(), null);
+            }
+        }
         if (!colors.isEmpty()) {
             audit("Espace entreprise : couleurs des niveaux modifiées (" + String.join(", ", colors) + ")", null);
         }
@@ -574,7 +588,7 @@ public class CompanySpaceAdminService {
                 s.getPhone(), s.getPromotionIntro(), s.getWarningText(), s.getNotificationEmail(), s.isPrivateAccess(),
                 s.getAccessKey(), s.isHideEmptyPrograms(), s.getLevelColorBts(), s.getLevelColorBachelor(),
                 s.getLevelColorMastere(), s.getAccessLinkDays(), s.isAccessApprovalRequired(), s.contractRule().name(),
-                s.getCompanyRetentionMonths());
+                s.getCompanyRetentionMonths(), s.getOfferReviewDelayText(), s.reviewDelay());
     }
 
     /** Couleur #rrggbb, en minuscules ; autre chose : 400 company-space-color-invalid. */

@@ -519,7 +519,7 @@ class CompanyOfferIntegrationTest {
                 .content(JSON.writeValueAsString(form))).andExpect(status().isAccepted());
         ArgumentCaptor<String> link = ArgumentCaptor.forClass(String.class);
         verify(emailService, atLeastOnce()).sendCompanySpaceAccessLink(eq(form.get("email").toString()), any(), any(),
-                link.capture(), any(), any());
+                link.capture(), any(), any(), any());
         String last = link.getAllValues().get(link.getAllValues().size() - 1);
         return last.replaceAll(".*#jeton=([^&]+)$", "$1");
     }

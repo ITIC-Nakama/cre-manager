@@ -100,22 +100,31 @@ describe('Lot 15.2 : sans accès, formulaire à deux choix', () => {
         await settle();
         fireEvent.click(screen.getByRole('button', { name: /Voir le profil complet/ }));
         const dialog = screen.getByRole('dialog', { name: 'Voir les profils complets' });
+        // Parcours en 3 étapes (lot 15.5) : besoin → entreprise → coordonnées → récapitulatif.
         fireEvent.click(within(dialog).getByRole('button', { name: /Je veux juste voir les profils/ }));
-        expect(within(dialog).getByRole('link', { name: 'Politique de confidentialité' }).getAttribute('href')).toBe('/privacy');
+        await screen.findByLabelText(/^Entreprise/);
         fill(/^Entreprise/, 'Acme Fictive');
+        fireEvent.click(screen.getByRole('button', { name: /Continuer/ }));
+        await screen.findByLabelText(/^Nom/);
+        expect(within(dialog).getByRole('link', { name: 'Politique de confidentialité' }).getAttribute('href')).toBe('/privacy');
         fill(/^Nom/, 'Paul Durand');
         fill(/E-mail professionnel/, 'paul@acme-fictive.test');
-        const submit = screen.getByRole('button', { name: 'Recevoir mon lien d’accès' }) as HTMLButtonElement;
-        expect(submit.disabled).toBe(true);
+        // Corrections du 12/12 (A.1) : le bouton reste cliquable ; sans la case d'usage, un message sous la case.
+        const verify = screen.getByRole('button', { name: /Vérifier ma demande/ }) as HTMLButtonElement;
+        expect(verify.disabled).toBe(false);
+        fireEvent.click(verify);
+        expect(api.post).not.toHaveBeenCalled();
+        expect(screen.getByText('Cochez cette case pour continuer')).toBeTruthy();
+        expect(screen.getByTestId('error-summary').textContent).toContain('1 champ à corriger');
         fireEvent.click(screen.getByTestId('terms'));
-        expect(submit.disabled).toBe(false);
-        await act(async () => { fireEvent.click(submit); });
+        fireEvent.click(verify);
+        await screen.findByTestId('access-recap');
+        await act(async () => { fireEvent.click(screen.getByTestId('access-recap-ok')); });
         expect(api.post).toHaveBeenCalledWith('/public/entreprise/acces', expect.objectContaining({
             choice: 'PROFILES', company: 'Acme Fictive', contactName: 'Paul Durand', email: 'paul@acme-fictive.test',
-            termsAccepted: true, website: '',
+            termsAccepted: true, website: '', formElapsedMs: expect.any(Number),
         }), { params: {} });
         expect(api.post.mock.calls[0][1]).not.toHaveProperty('offerTitle');
-        expect(screen.getByTestId('access-sent').textContent).toContain('paul@acme-fictive.test');
     });
 
     it('« J’ai un poste à pourvoir » : intitulé, formation visée (celle de la page), date à venir et lieu obligatoires', async () => {
@@ -125,25 +134,30 @@ describe('Lot 15.2 : sans accès, formulaire à deux choix', () => {
         await settle();
         fireEvent.click(screen.getByRole('button', { name: /Voir le profil complet/ }));
         fireEvent.click(screen.getByRole('button', { name: /J’ai un poste à pourvoir/ }));
-        fill(/^Entreprise/, 'Acme Fictive');
-        fill(/^Nom/, 'Paul Durand');
-        fill(/E-mail professionnel/, 'paul@acme-fictive.test');
-        fireEvent.click(screen.getByTestId('terms'));
-        const submit = screen.getByRole('button', { name: 'Recevoir mon lien d’accès' }) as HTMLButtonElement;
-        expect(submit.disabled).toBe(true);
         await screen.findByRole('option', { name: 'Bachelor Communication' });
         expect((screen.getByLabelText(/Formation visée/) as HTMLSelectElement).value).toBe('bach-rh');
         fill(/Intitulé du poste/, 'Alternant(e) RH');
         fill(/^Lieu/, 'Paris 11e');
         fill(/Date de démarrage/, '2020-01-01');
-        expect(submit.disabled).toBe(true);
+        // Corrections du 12/12 (A.1) : une date passée est signalée sous le champ, le bouton reste cliquable.
+        fireEvent.click(screen.getByRole('button', { name: /Continuer/ }));
+        expect(screen.getByText('La date de démarrage ne peut pas être passée')).toBeTruthy();
+        expect(api.post).not.toHaveBeenCalled();
         fill(/Date de démarrage/, '2099-09-01');
-        expect(submit.disabled).toBe(false);
-        await act(async () => { fireEvent.click(submit); });
+        fireEvent.click(screen.getByRole('button', { name: /Continuer/ }));
+        await screen.findByLabelText(/^Entreprise/);
+        fill(/^Entreprise/, 'Acme Fictive');
+        fireEvent.click(screen.getByRole('button', { name: /Continuer/ }));
+        await screen.findByLabelText(/^Nom/);
+        fill(/^Nom/, 'Paul Durand');
+        fill(/E-mail professionnel/, 'paul@acme-fictive.test');
+        fireEvent.click(screen.getByTestId('terms'));
+        fireEvent.click(screen.getByRole('button', { name: /Vérifier ma demande/ }));
+        await screen.findByTestId('access-recap');
+        await act(async () => { fireEvent.click(screen.getByTestId('access-recap-ok')); });
         expect(api.post).toHaveBeenCalledWith('/public/entreprise/acces', expect.objectContaining({
             choice: 'OFFER', offerTitle: 'Alternant(e) RH', offerProgramSlug: 'bach-rh', offerStartDate: '2099-09-01', offerLocation: 'Paris 11e',
         }), { params: {} });
-        expect(screen.getByText(/l’équipe du Pôle Entreprises la relit avant toute publication/)).toBeTruthy();
     });
 
     it('autocomplétion : la suggestion remplit SIRET, effectif, NAF et IDCC ; API absente : saisie libre, jamais bloquée', async () => {
@@ -155,16 +169,21 @@ describe('Lot 15.2 : sans accès, formulaire à deux choix', () => {
         await settle();
         fireEvent.click(screen.getByRole('button', { name: /Voir le profil complet/ }));
         fireEvent.click(screen.getByRole('button', { name: /Je veux juste voir les profils/ }));
+        await screen.findByLabelText(/^Entreprise/);
         fill(/^Entreprise/, 'acme fic');
         const option = await screen.findByRole('option', { name: /ACME FICTIVE/ }, { timeout: 2000 });
         fireEvent.mouseDown(option);
         expect((screen.getByLabelText(/^Entreprise/) as HTMLInputElement).value).toBe('ACME FICTIVE');
         expect((screen.getByLabelText(/SIRET/) as HTMLInputElement).value).toBe('12345678900012');
         expect(screen.getByTestId('company-found').textContent).toContain('20 à 49 salariés');
+        fireEvent.click(screen.getByRole('button', { name: /Continuer/ }));
+        await screen.findByLabelText(/^Nom/);
         fill(/^Nom/, 'Paul Durand');
         fill(/E-mail professionnel/, 'paul@acme-fictive.test');
         fireEvent.click(screen.getByTestId('terms'));
-        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Recevoir mon lien d’accès' })); });
+        fireEvent.click(screen.getByRole('button', { name: /Vérifier ma demande/ }));
+        await screen.findByTestId('access-recap');
+        await act(async () => { fireEvent.click(screen.getByTestId('access-recap-ok')); });
         expect(api.post).toHaveBeenCalledWith('/public/entreprise/acces', expect.objectContaining({
             company: 'ACME FICTIVE', siret: '12345678900012', headcount: '20 à 49 salariés', nafCode: '70.22Z', idcc: '1486',
         }), { params: {} });
@@ -178,19 +197,25 @@ describe('Lot 15.2 : sans accès, formulaire à deux choix', () => {
         await settle();
         fireEvent.click(screen.getByRole('button', { name: /Voir le profil complet/ }));
         fireEvent.click(screen.getByRole('button', { name: /Je veux juste voir les profils/ }));
+        await screen.findByLabelText(/^Entreprise/);
         fill(/^Entreprise/, 'Petite Boîte Fictive');
         await waitFor(() => expect(api.get).toHaveBeenCalledWith('/public/entreprise/recherche-entreprises', expect.anything()), { timeout: 2000 });
         expect(await screen.findByText('Aucune entreprise trouvée : saisie libre.')).toBeTruthy();
         expect(screen.queryByRole('listbox')).toBeNull();
+        // Corrections du 12/12 (A.1) : SIRET incomplet signalé avec le compte des chiffres manquants.
         fill(/SIRET/, '1234');
+        fireEvent.click(screen.getByRole('button', { name: /Continuer/ }));
+        expect(screen.getByText('Le SIRET compte 14 chiffres : il en manque 10')).toBeTruthy();
+        expect(api.post).not.toHaveBeenCalled();
+        fill(/SIRET/, '');
+        fireEvent.click(screen.getByRole('button', { name: /Continuer/ }));
+        await screen.findByLabelText(/^Nom/);
         fill(/^Nom/, 'Eva');
         fill(/E-mail professionnel/, 'eva@boite-fictive.test');
         fireEvent.click(screen.getByTestId('terms'));
-        const submit = screen.getByRole('button', { name: 'Recevoir mon lien d’accès' }) as HTMLButtonElement;
-        expect(submit.disabled).toBe(true);
-        fill(/SIRET/, '');
-        expect(submit.disabled).toBe(false);
-        await act(async () => { fireEvent.click(submit); });
+        fireEvent.click(screen.getByRole('button', { name: /Vérifier ma demande/ }));
+        await screen.findByTestId('access-recap');
+        await act(async () => { fireEvent.click(screen.getByTestId('access-recap-ok')); });
         expect(api.post).toHaveBeenCalledWith('/public/entreprise/acces', expect.objectContaining({ company: 'Petite Boîte Fictive' }), { params: {} });
     });
 });

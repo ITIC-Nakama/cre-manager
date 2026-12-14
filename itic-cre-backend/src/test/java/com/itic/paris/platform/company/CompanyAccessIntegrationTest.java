@@ -45,10 +45,13 @@ import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.mail.javamail.JavaMailSender;
@@ -104,6 +107,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "app.company-space.access-rate-limit.per-email=3",
         "app.company-space.access-rate-limit.global=1000"
 })
+@ExtendWith(OutputCaptureExtension.class)
 class CompanyAccessIntegrationTest {
 
     private static final AtomicInteger IP = new AtomicInteger(1);
@@ -317,7 +321,7 @@ class CompanyAccessIntegrationTest {
         robot.put("website", "http://spam");
         submitForm(nextIp(), robot).andExpect(status().isAccepted());
         assertThat(companyRepository.findByEmail("robot@spam-fictive.test")).isEmpty();
-        verify(emailService, never()).sendCompanySpaceAccessLink(any(), any(), any(), any(), any(), any());
+        verify(emailService, never()).sendCompanySpaceAccessLink(any(), any(), any(), any(), any(), any(), any());
 
         // 3 formulaires par e-mail et par jour, quelle que soit l'adresse IP.
         for (int i = 0; i < 3; i++) {
@@ -368,7 +372,7 @@ class CompanyAccessIntegrationTest {
                 eq("Offre à valider : Alternant(e) chargé(e) de recrutement (Omega Fictive)"), any());
         verify(emailService, never()).sendCompanySpaceRequest(any(), any(), any(), any(), any(), any(), any(), any());
         verify(emailService).sendCompanySpaceAccessLink(eq("rh@omega-fictive.test"), eq("Paul Martin"), eq("Omega Fictive"),
-                anyString(), anyString(), eq("Alternant(e) chargé(e) de recrutement"));
+                anyString(), anyString(), eq("Alternant(e) chargé(e) de recrutement"), anyString());
 
         form.put("email", "rh@omega2-fictive.test");
         form.put("offerStartDate", LocalDate.now().minusDays(1).toString());
@@ -458,7 +462,7 @@ class CompanyAccessIntegrationTest {
 
         ArgumentCaptor<String> link = ArgumentCaptor.forClass(String.class);
         submitForm(nextIp(), profilesForm("rh@kappa-fictive.test", "Kappa", "Nina"), key).andExpect(status().isAccepted());
-        verify(emailService).sendCompanySpaceAccessLink(eq("rh@kappa-fictive.test"), any(), any(), link.capture(), any(), any());
+        verify(emailService).sendCompanySpaceAccessLink(eq("rh@kappa-fictive.test"), any(), any(), link.capture(), any(), any(), any());
         assertThat(link.getValue()).startsWith("http://localhost:5173/entreprise/acces?cle=" + key + "#jeton=");
         CompanySpaceCompany company = companyRepository.findByEmail("rh@kappa-fictive.test").orElseThrow();
         assertThat(tokenRepository.findUsable(company.getId(), Instant.now()).get(0).getExpiresAt())
@@ -601,6 +605,83 @@ class CompanyAccessIntegrationTest {
         verify(lookupClient, never()).search("ab");
     }
 
+    // ─── Corrections du 12/12 : piège à robots (durée de saisie) et demandes en attente ─────
+
+    @Test
+    @DisplayName("Envoi en moins de 3 s = robot : ignoré sans erreur mais journalisé (sans donnée personnelle) ; durée normale acceptée")
+    void tooFastSubmissionIsSilentlyIgnoredAndLogged(CapturedOutput output) throws Exception {
+        Map<String, Object> fast = profilesForm("robot2@spam-fictive.test", "Spam Fictive", "Bot");
+        fast.put("formElapsedMs", 800);
+        submitForm(nextIp(), fast).andExpect(status().isAccepted());
+        assertThat(companyRepository.findByEmail("robot2@spam-fictive.test")).isEmpty();
+        verify(emailService, never()).sendCompanySpaceAccessLink(any(), any(), any(), any(), any(), any(), any());
+        assertThat(output.getOut()).contains("trop vite").doesNotContain("robot2@spam-fictive.test", "Spam Fictive");
+
+        Map<String, Object> human = profilesForm("rh@lente-fictive.test", "Lente Fictive", "Eva");
+        human.put("formElapsedMs", 8_500);
+        submitForm(nextIp(), human).andExpect(status().isAccepted());
+        assertThat(companyRepository.findByEmail("rh@lente-fictive.test")).isPresent();
+    }
+
+    @Test
+    @DisplayName("Champ piège rempli : journalisé (sans donnée personnelle), et « Ce profil m'intéresse » protégé comme le formulaire d'accès")
+    void honeypotIsLoggedOnBothPublicForms(CapturedOutput output) throws Exception {
+        Map<String, Object> robot = profilesForm("robot3@spam-fictive.test", "Spam Fictive", "Bot");
+        robot.put("website", "http://spam");
+        submitForm(nextIp(), robot).andExpect(status().isAccepted());
+        assertThat(output.getOut()).contains("champ piège").doesNotContain("robot3@spam-fictive.test");
+
+        // « Ce profil m'intéresse » : envoi trop rapide ignoré de la même façon.
+        long before = requestRepository.count();
+        publicCall(post("/public/entreprise/demandes").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"company\":\"Spam Fictive\",\"contactName\":\"Bot\",\"email\":\"robot4@spam-fictive.test\","
+                        + "\"message\":\"Bonjour\",\"formElapsedMs\":500}")).andExpect(status().isAccepted());
+        assertThat(requestRepository.count()).isEqualTo(before);
+        assertThat(output.getOut()).doesNotContain("robot4@spam-fictive.test");
+
+        // Mais avec un accès valable, le formulaire arrive prérempli : un envoi en moins de 3 s est humain
+        // et doit être enregistré (seul le champ piège reste éliminatoire).
+        String raw = submitAndCaptureToken(profilesForm("rh@verte-fictive.test", "Verte Fictive", "Lia"));
+        publicCall(post("/public/entreprise/acces/ouvrir").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"token\":\"" + raw + "\"}")).andExpect(status().isOk());
+        publicCall(post("/public/entreprise/demandes").cookie(new Cookie(CompanyAccessCookie.NAME, raw))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"company\":\"Verte Fictive\",\"contactName\":\"Lia\",\"email\":\"rh@verte-fictive.test\","
+                        + "\"message\":\"Ce profil nous intéresse\",\"formElapsedMs\":900}"))
+                .andExpect(status().isAccepted());
+        assertThat(requestRepository.count()).isEqualTo(before + 1);
+    }
+
+    @Test
+    @DisplayName("Demande d'accès en attente : l'entreprise reste en attente quelle que soit l'adresse (même SIRET), même repassée en « accordées automatiquement »")
+    void pendingCompanyStaysPendingWhateverTheAddress() throws Exception {
+        perform(put("/company-space/settings").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"accessApprovalRequired\":true}"), admin).andExpect(status().isOk());
+        Map<String, Object> first = profilesForm("contact@koala-fictive.test", "Koala Fictive", "Ana");
+        first.put("siret", "11122233300011");
+        submitForm(nextIp(), first).andExpect(status().isAccepted());
+
+        // Même SIRET, autre adresse, toujours en mode « après validation » : en attente aussi.
+        Map<String, Object> second = profilesForm("autre@koala-fictive.test", "Koala Fictive", "Bob");
+        second.put("siret", "11122233300011");
+        submitForm(nextIp(), second).andExpect(status().isAccepted());
+
+        // Réglage repassé à « accordées automatiquement » : la demande en attente ne s'accorde pas toute seule,
+        // ni pour la même adresse, ni pour une autre adresse avec le même SIRET.
+        perform(put("/company-space/settings").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"accessApprovalRequired\":false}"), admin).andExpect(status().isOk());
+        Map<String, Object> third = profilesForm("troisieme@koala-fictive.test", "Koala Fictive", "Zoé");
+        third.put("siret", "11122233300011");
+        submitForm(nextIp(), third).andExpect(status().isAccepted());
+        submitForm(nextIp(), first).andExpect(status().isAccepted());
+        verify(emailService, never()).sendCompanySpaceAccessLink(any(), any(), any(), any(), any(), any(), any());
+        assertThat(companyRepository.findByEmail("contact@koala-fictive.test").orElseThrow().getApprovedAt()).isNull();
+        assertThat(companyRepository.findByEmail("troisieme@koala-fictive.test").orElseThrow().getApprovedAt()).isNull();
+
+        // Une entreprise sans lien avec cette demande reçoit bien son lien directement (mode automatique).
+        submitAndCaptureToken(profilesForm("rh@libre-fictive.test", "Libre Fictive", "Lou"));
+    }
+
     // ─── Outils ──────────────────────────────────────────────────────────────────────
 
     private Map<String, Object> card(Student student) throws Exception {
@@ -625,7 +706,7 @@ class CompanyAccessIntegrationTest {
         submitForm(nextIp(), form).andExpect(status().isAccepted());
         ArgumentCaptor<String> link = ArgumentCaptor.forClass(String.class);
         verify(emailService, atLeastOnce()).sendCompanySpaceAccessLink(eq(form.get("email").toString().toLowerCase()), any(), any(),
-                link.capture(), any(), any());
+                link.capture(), any(), any(), any());
         String last = link.getAllValues().get(link.getAllValues().size() - 1);
         return last.replaceAll(".*#jeton=([^&]+)$", "$1");
     }

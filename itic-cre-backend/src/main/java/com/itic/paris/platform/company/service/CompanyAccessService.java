@@ -85,11 +85,18 @@ public class CompanyAccessService {
 
     public enum Choice { OFFER, PROFILES }
 
-    /** Formulaire public. website : champ piège (rempli = robot). offer* : seulement pour le choix OFFER. */
+    /**
+     * Formulaire public. website : champ piège (rempli = robot) ; formElapsedMs : durée de saisie mesurée par le site
+     * (moins de 3 s = robot, absente = ancienne version du site, acceptée). offer* : seulement pour le choix OFFER.
+     */
     public record AccessForm(String choice, String company, String siret, String headcount, String nafCode, String idcc,
                              String contactName, String email, String phone, Boolean termsAccepted, String website,
                              String offerTitle, String offerProgramSlug, String offerStartDate, String offerLocation,
-                             String offerDescription) {
+                             String offerDescription, Long formElapsedMs,
+                             // Lot 15.6 : formulaire d'offre complet (facultatif, envoyé par le nouveau panneau).
+                             List<String> offerProgramSlugs, Boolean offerProgramsUnknown, UUID offerContractTypeId,
+                             String offerRhythm, String offerRemote, String offerMissions, String offerProfile,
+                             String offerSalary, String offerApplyEmail) {
     }
 
     /** Ce que le navigateur sait de son accès (préremplissage de « Ce profil m'intéresse »). */
@@ -140,6 +147,7 @@ public class CompanyAccessService {
     private final CompanySpaceProfileViewRepository viewRepository;
     private final CompanySpaceOfferRepository offerRepository;
     private final CompanySpaceProgramRepository programRepository;
+    private final com.itic.paris.platform.jobboard.repository.ContractTypeRepository contractTypeRepository;
     private final FixedWindowRateLimiter rateLimiter;
     private final NotificationEmailService notificationEmailService;
     private final AuditLogService auditLogService;
@@ -180,7 +188,7 @@ public class CompanyAccessService {
     @Transactional
     public void submit(AccessForm form, String key, String clientIp) {
         CompanySpaceSettings settings = settingsService.requireAccess(key);
-        if (form.website() != null && !form.website().isBlank()) {
+        if (RobotTrap.isRobot(form.website(), form.formElapsedMs(), "formulaire d'accès")) {
             return;
         }
         if (!rateLimiter.tryAcquire("company-space-access:ip:" + clientIp, formsPerIp, Duration.ofHours(1))
@@ -228,8 +236,15 @@ public class CompanyAccessService {
             // créé ni envoyé.
             return;
         }
-        boolean needsApproval = settings.isAccessApprovalRequired()
-                && (known.isEmpty() || known.get().getApprovedAt() == null);
+        // Corrections du 12/12 : une entreprise en attente de validation reste en attente, quelle que soit l'adresse
+        // e-mail utilisée (même fiche, ou autre fiche jamais validée au même SIRET), même si le réglage est repassé à
+        // « accordées automatiquement » entre-temps. Une entreprise déjà validée garde son accès direct (lot 15.4).
+        boolean submitterUnapproved = known.isEmpty() || known.get().getApprovedAt() == null;
+        boolean pendingValidation = submitterUnapproved
+                && ((known.isPresent() && tokenRepository.existsAwaitingFor(known.get().getId()))
+                || (details.siret() != null && tokenRepository.existsAwaitingForUnapprovedSiret(details.siret())));
+        boolean needsApproval = pendingValidation
+                || (settings.isAccessApprovalRequired() && submitterUnapproved);
         if (offer != null && known.isPresent()) {
             // Lot 15.3 : plafond d'offres par entreprise et par jour (réglable), vérifié avant toute écriture.
             offerValidators.checkDailyCap(known.get());
@@ -271,6 +286,15 @@ public class CompanyAccessService {
             o.setStartDate(offer.startDate());
             o.setLocation(offer.location());
             o.setDescription(offer.description());
+            o.getPrograms().addAll(offer.programs());
+            o.setProgramsUnknown(offer.programsUnknown());
+            o.setContractType(offer.contractType());
+            o.setRhythm(offer.rhythm());
+            o.setRemoteWork(offer.remote());
+            o.setMissions(offer.missions());
+            o.setCandidateProfile(offer.profile());
+            o.setSalary(offer.salary());
+            o.setApplyEmail(offer.applyEmail());
             o.setAccessToken(token);
             o.setCreatedAt(now);
             offerRepository.save(o);
@@ -289,7 +313,55 @@ public class CompanyAccessService {
             return;
         }
         notificationEmailService.sendCompanySpaceAccessLink(email, contactName, companyName, accessLink(rawToken, settings),
-                LocalDate.ofInstant(token.getExpiresAt(), PARIS).format(FR_DATE), offer != null ? offer.title() : null);
+                LocalDate.ofInstant(token.getExpiresAt(), PARIS).format(FR_DATE), offer != null ? offer.title() : null,
+                offer != null ? settings.reviewDelay() : null);
+    }
+
+    /** Lot 15.6 : formulaire « J'ai déjà un accès » — e-mail seul, plus le champ piège. */
+    public record ResendForm(String email, String website, Long formElapsedMs) {
+    }
+
+    /**
+     * Lot 15.6 : renvoi d'un lien d'accès à une fiche connue, validée et non bloquée. Dans tous les autres cas
+     * (adresse inconnue, fiche jamais validée, fiche bloquée), rien n'est créé ni envoyé — et la réponse HTTP est
+     * exactement la même, pour que le formulaire ne dise jamais si une adresse est connue.
+     */
+    @Transactional
+    public void resend(ResendForm form, String key, String clientIp) {
+        CompanySpaceSettings settings = settingsService.requireAccess(key);
+        if (RobotTrap.isRobot(form.website(), form.formElapsedMs(), "renvoi de lien d'accès")) {
+            return;
+        }
+        if (!rateLimiter.tryAcquire("company-space-resend:ip:" + clientIp, 5, Duration.ofHours(1))
+                || !rateLimiter.tryAcquire("company-space-resend:global-day", formsGlobalPerDay, Duration.ofDays(1))) {
+            throw new AppException(HttpStatus.TOO_MANY_REQUESTS, MessageKey.TOO_MANY_REQUESTS);
+        }
+        String email = form.email() == null ? "" : form.email().trim().toLowerCase(Locale.ROOT);
+        if (email.isEmpty() || email.length() > 254 || !EMAIL.matcher(email).matches()) {
+            throw invalid();
+        }
+        if (!rateLimiter.tryAcquire("company-space-resend:email:" + email, 3, Duration.ofDays(1))) {
+            // Plafond par adresse atteint : même réponse neutre, rien ne part de plus.
+            return;
+        }
+        Optional<CompanySpaceCompany> known = companyRepository.findByEmail(email);
+        if (known.isEmpty() || known.get().getApprovedAt() == null || known.get().isBlocked()
+                || blockedIdentityRepository.existsByEmailSha256(hash(email))) {
+            return;
+        }
+        CompanySpaceCompany company = known.get();
+        Instant now = Instant.now();
+        String rawToken = newToken();
+        CompanySpaceAccessToken token = new CompanySpaceAccessToken();
+        token.setCompany(company);
+        token.setTokenHash(hash(rawToken));
+        token.setCreatedAt(now);
+        token.setExpiresAt(now.plus(Duration.ofDays(settings.getAccessLinkDays())));
+        token.setAwaitingApproval(false);
+        tokenRepository.save(token);
+        notificationEmailService.sendCompanySpaceAccessLink(email, company.getContactName(), company.getCompanyName(),
+                accessLink(rawToken, settings), LocalDate.ofInstant(token.getExpiresAt(), PARIS).format(FR_DATE),
+                null, null);
     }
 
     /** Lot 15.4 : e-mail « demande d'accès à valider » aux valideurs de l'Espace entreprise (plafonné par jour). */
@@ -570,7 +642,8 @@ public class CompanyAccessService {
                 "Espace entreprise : demande d'accès accordée à " + name);
         tokenRepository.flush();
         notificationEmailService.sendCompanySpaceAccessLink(c.getEmail(), contact, name, accessLink(rawToken, settings),
-                LocalDate.ofInstant(t.getExpiresAt(), PARIS).format(FR_DATE), offerTitle);
+                LocalDate.ofInstant(t.getExpiresAt(), PARIS).format(FR_DATE), offerTitle,
+                offerTitle != null ? settings.reviewDelay() : null);
     }
 
     /**
@@ -710,15 +783,50 @@ public class CompanyAccessService {
     // ─── Outils ───────────────────────────────────────────────────────────────────────
 
     private record OfferDraft(String title, CompanySpaceProgram program, LocalDate startDate, String location,
-                              String description) {
+                              String description, List<CompanySpaceProgram> programs, boolean programsUnknown,
+                              com.itic.paris.platform.jobboard.model.ContractType contractType, String rhythm,
+                              String remote, String missions, String profile, String salary, String applyEmail) {
     }
+
+    /** Valeurs de télétravail permises (lot 15.6), partagées avec le dépôt direct. */
+    private static final java.util.Set<String> REMOTE_VALUES = java.util.Set.of("ONSITE", "HYBRID", "REMOTE");
 
     private OfferDraft offer(AccessForm form) {
         String title = optional(form.offerTitle(), 150);
         String location = optional(form.offerLocation(), 150);
         String description = optional(form.offerDescription(), 3000);
-        CompanySpaceProgram program = form.offerProgramSlug() == null ? null
-                : programRepository.findBySlug(form.offerProgramSlug().trim()).filter(CompanySpaceProgram::isVisible).orElse(null);
+        // Lot 15.6 : plusieurs formations (ou « Je ne sais pas, l'équipe choisira ») ; l'ancien champ reste accepté.
+        boolean unknown = Boolean.TRUE.equals(form.offerProgramsUnknown());
+        java.util.LinkedHashSet<CompanySpaceProgram> programs = new java.util.LinkedHashSet<>();
+        if (form.offerProgramSlugs() != null) {
+            if (form.offerProgramSlugs().size() > 20) {
+                throw new AppException(HttpStatus.BAD_REQUEST, MessageKey.COMPANY_SPACE_OFFER_INVALID);
+            }
+            for (String slug : form.offerProgramSlugs()) {
+                if (slug == null || slug.isBlank()) continue;
+                programRepository.findBySlug(slug.trim()).filter(CompanySpaceProgram::isVisible).ifPresent(programs::add);
+                if (programs.size() == 5) break;
+            }
+        }
+        if (programs.isEmpty() && form.offerProgramSlug() != null) {
+            programRepository.findBySlug(form.offerProgramSlug().trim()).filter(CompanySpaceProgram::isVisible)
+                    .ifPresent(programs::add);
+        }
+        com.itic.paris.platform.jobboard.model.ContractType contractType = form.offerContractTypeId() == null ? null
+                : contractTypeRepository.findById(form.offerContractTypeId())
+                        .filter(t -> Boolean.TRUE.equals(t.getActive())).orElse(null);
+        String rhythm = optional(form.offerRhythm(), 300);
+        String missions = optional(form.offerMissions(), 3000);
+        String profile = optional(form.offerProfile(), 3000);
+        String salary = optional(form.offerSalary(), 150);
+        String remote = form.offerRemote() == null || form.offerRemote().isBlank() ? null
+                : form.offerRemote().trim().toUpperCase(Locale.ROOT);
+        String applyEmail = form.offerApplyEmail() == null || form.offerApplyEmail().isBlank() ? null
+                : form.offerApplyEmail().trim().toLowerCase(Locale.ROOT);
+        if ((remote != null && !REMOTE_VALUES.contains(remote))
+                || (applyEmail != null && (applyEmail.length() > 320 || !EMAIL.matcher(applyEmail).matches()))) {
+            throw new AppException(HttpStatus.BAD_REQUEST, MessageKey.COMPANY_SPACE_OFFER_INVALID);
+        }
         LocalDate start;
         try {
             start = form.offerStartDate() == null ? null : LocalDate.parse(form.offerStartDate().trim());
@@ -726,11 +834,13 @@ public class CompanyAccessService {
             start = null;
         }
         LocalDate today = LocalDate.now(PARIS);
-        if (title == null || location == null || program == null || start == null
+        if (title == null || location == null || (programs.isEmpty() && !unknown) || start == null
                 || start.isBefore(today) || start.isAfter(today.plusYears(2))) {
             throw new AppException(HttpStatus.BAD_REQUEST, MessageKey.COMPANY_SPACE_OFFER_INVALID);
         }
-        return new OfferDraft(title, program, start, location, description);
+        return new OfferDraft(title, programs.isEmpty() ? null : programs.iterator().next(), start, location, description,
+                List.copyOf(programs), unknown && programs.isEmpty(), contractType, rhythm, remote, missions, profile,
+                salary, applyEmail);
     }
 
     private Optional<CompanySpaceAccessToken> find(String rawToken) {

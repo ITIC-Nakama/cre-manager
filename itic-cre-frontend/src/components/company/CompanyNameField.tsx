@@ -9,11 +9,14 @@ import { searchCompanies, type CompanyMatch } from '../../api-s/requests/Company
  * Choisir une suggestion remplit SIRET, effectif, code NAF et IDCC. Rien trouvé ou API absente : la saisie reste libre,
  * le formulaire ne bloque jamais.
  */
-export default function CompanyNameField({ value, onChange, onPick, id }: {
+export default function CompanyNameField({ value, onChange, onPick, id, invalid = false, describedBy }: {
     value: string;
     onChange: (name: string) => void;
     onPick: (match: CompanyMatch) => void;
     id?: string;
+    /** Corrections du 12/12 (A.1) : erreur reliée au champ (`aria-invalid` + `aria-describedby`). */
+    invalid?: boolean;
+    describedBy?: string;
 }) {
     const { t } = useTranslation();
     // Suggestions rattachées à la saisie qui les a demandées : une réponse en retard ne s'affiche pas sous un autre nom.
@@ -60,7 +63,8 @@ export default function CompanyNameField({ value, onChange, onPick, id }: {
                 <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-[#3f74ff] pointer-events-none">
                     {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Building2 className="h-4 w-4" />}
                 </span>
-                <input id={id} className={fieldClass(false)} value={value} maxLength={150} autoComplete="organization" required
+                <input id={id} className={fieldClass(invalid)} value={value} maxLength={150} autoComplete="organization" required
+                    aria-invalid={invalid} aria-describedby={describedBy}
                     role="combobox" aria-expanded={showList} aria-controls={listId} aria-autocomplete="list"
                     aria-activedescendant={showList && active >= 0 ? optionId(active) : undefined}
                     onChange={(e) => { setPicked(null); onChange(e.target.value); }}

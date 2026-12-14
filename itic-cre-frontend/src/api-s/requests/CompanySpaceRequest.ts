@@ -13,6 +13,8 @@ export interface CompanySpaceTexts {
     warningText: string | null;
     /** Lot 15.4 : conservation des fiches entreprises sans visite (mois), annoncée dans le formulaire d'accès. */
     companyRetentionMonths?: number;
+    /** Lot 15.6 : délai de relecture des offres annoncé aux entreprises (réglable, défaut « 2 jours ouvrés »). */
+    offerReviewDelay?: string;
 }
 
 export interface DirectoryProgram { slug: string; label: string; displayName: string; cvCount: number }
@@ -86,6 +88,59 @@ export interface CompanyAccessForm {
     offerLocation?: string;
     /** Lot 15.3 : description facultative (3 000 caractères au plus). */
     offerDescription?: string;
+    /** Corrections du 12/12 : temps de remplissage (ms) — un envoi en moins de 3 s est un robot. */
+    formElapsedMs?: number;
+    // Lot 15.6 : formulaire d'offre complet (panneau « Déposer une offre », parcours sans accès).
+    offerProgramSlugs?: string[];
+    offerProgramsUnknown?: boolean;
+    offerContractTypeId?: string;
+    offerRhythm?: string;
+    offerRemote?: RemoteWork;
+    offerMissions?: string;
+    offerProfile?: string;
+    offerSalary?: string;
+    offerApplyEmail?: string;
+}
+
+// ─── Lot 15.6 : dépôt d'offre direct ────────────────────────────────────────────────
+
+export type RemoteWork = 'ONSITE' | 'HYBRID' | 'REMOTE';
+
+/** Dépôt complet par une entreprise qui a un accès valable (aucune info entreprise redemandée). */
+export interface CompanyOfferDeposit {
+    title: string;
+    programSlugs: string[];
+    /** « Je ne sais pas, l'équipe choisira » : l'équipe choisit au moins une formation avant la publication. */
+    programsUnknown?: boolean;
+    contractTypeId: string;
+    rhythm: string;
+    startDate: string;
+    location: string;
+    remoteWork: RemoteWork;
+    missions: string;
+    candidateProfile: string;
+    salary?: string;
+    /** Adresse de candidature (défaut : celle du contact). */
+    applyEmail?: string;
+}
+
+export interface ContractTypeOption { id: string; label: string; code: string | null }
+
+/** Formation suggérée par les mots-clés (§19, sans IA externe) : au plus 3, la plus pertinente d'abord. */
+export interface ProgramSuggestion { slug: string; name: string; score: number }
+
+export function depositCompanyOffer(form: CompanyOfferDeposit): Promise<void> {
+    return apiClient.post('/public/entreprise/offres/deposer', form, { params: keyParams() }).then(() => undefined);
+}
+
+export function fetchContractTypes(): Promise<ContractTypeOption[]> {
+    return apiClient.get('/public/entreprise/types-de-contrat', { params: keyParams() })
+        .then((r) => unwrap<ContractTypeOption[]>(r));
+}
+
+export function suggestOfferPrograms(title: string, text: string): Promise<ProgramSuggestion[]> {
+    return apiClient.post('/public/entreprise/offres/suggestions', { title, text }, { params: keyParams() })
+        .then((r) => unwrap<ProgramSuggestion[]>(r));
 }
 
 /** Lot 15.3 : « Proposer une offre à ce candidat » (entreprise avec un accès ; relue par l'équipe avant tout envoi). */
@@ -128,6 +183,8 @@ export interface CompanyRequestForm {
     phone?: string;
     message: string;
     website?: string;
+    /** Corrections du 12/12 : temps de remplissage (ms) — un envoi en moins de 3 s est un robot. */
+    formElapsedMs?: number;
 }
 
 // ─── Clé du lien privé ──────────────────────────────────────────────────────────────
@@ -206,6 +263,72 @@ export function proposeCompanyOffer(form: CompanyOfferProposal): Promise<void> {
 
 export function submitCompanyRequest(form: CompanyRequestForm): Promise<void> {
     return apiClient.post('/public/entreprise/demandes', form, { params: keyParams() }).then(() => undefined);
+}
+
+// ─── Lot 15.6 (étape 3) : recherche, « Mes offres », renvoi de lien ─────────────────
+
+/** Un groupe de résultats de recherche : la formation et ses cartes anonymisées (mêmes cartes que sa page). */
+export interface CandidateSearchGroup { slug: string; displayName: string; level: string; candidates: CompanyCandidate[] }
+
+export interface CandidateSearchResults { query: string; total: number; groups: CandidateSearchGroup[] }
+
+/** « Je cherche… » sur tout l'annuaire : cartes anonymisées (§27), formations visibles seulement (§29). */
+export function searchCandidates(q: string): Promise<CandidateSearchResults> {
+    return apiClient.get('/public/entreprise/recherche-candidats', { params: { q, ...keyParams() } })
+        .then((r) => unwrap<CandidateSearchResults>(r));
+}
+
+/** Une offre de l'entreprise, vue par elle (page « Mes offres »). */
+export interface MyCompanyOffer {
+    id: string;
+    status: 'PENDING' | 'APPROVED' | 'REFUSED';
+    title: string;
+    startDate: string;
+    location: string;
+    rhythm: string | null;
+    remoteWork: RemoteWork | null;
+    missions: string | null;
+    candidateProfile: string | null;
+    salary: string | null;
+    applyEmail: string | null;
+    contractTypeId: string | null;
+    contractTypeLabel: string | null;
+    programSlugs: string[];
+    programNames: string[];
+    programsUnknown: boolean;
+    createdAt: string;
+    decidedAt: string | null;
+    refusalReason: string | null;
+    filledAt: string | null;
+    /** Modifiable tant qu'elle est en relecture (statut PENDING). */
+    editable: boolean;
+    /** « Poste pourvu » possible : validée, publiée et pas encore retirée. */
+    canMarkFilled: boolean;
+}
+
+export interface MyCompanyRequest { id: string; programName: string | null; studentInitials: string | null; createdAt: string; handled: boolean }
+
+export interface MyCompanySpace { offers: MyCompanyOffer[]; requests: MyCompanyRequest[] }
+
+export function fetchMyOffers(): Promise<MyCompanySpace> {
+    return apiClient.get('/public/entreprise/mes-offres', { params: keyParams() }).then((r) => unwrap<MyCompanySpace>(r));
+}
+
+/** Modification par l'entreprise, en relecture seulement (sinon le serveur répond 409). */
+export function updateMyOffer(id: string, form: CompanyOfferDeposit): Promise<MyCompanyOffer> {
+    return apiClient.put(`/public/entreprise/mes-offres/${encodeURIComponent(id)}`, form, { params: keyParams() })
+        .then((r) => unwrap<MyCompanyOffer>(r));
+}
+
+/** « Poste pourvu » : retire l'offre publiée des « Offres d'emploi » (une seule fois). */
+export function markOfferFilled(id: string): Promise<MyCompanyOffer> {
+    return apiClient.post(`/public/entreprise/mes-offres/${encodeURIComponent(id)}/pourvu`, null, { params: keyParams() })
+        .then((r) => unwrap<MyCompanyOffer>(r));
+}
+
+/** « J'ai déjà un accès » : renvoi d'un lien par e-mail. Réponse identique que l'adresse soit connue ou non. */
+export function resendCompanyAccess(form: { email: string; website?: string; formElapsedMs?: number }): Promise<void> {
+    return apiClient.post('/public/entreprise/acces/renvoyer', form, { params: keyParams() }).then(() => undefined);
 }
 
 // ─── Back-office ────────────────────────────────────────────────────────────────────
@@ -319,6 +442,10 @@ export interface CompanySpaceSettings {
     candidateContractRule?: CandidateContractRule;
     /** Lot 15.4 : fiches entreprises sans visite effacées au bout de ce nombre de mois. */
     companyRetentionMonths?: number;
+    /** Lot 15.6 : délai de relecture annoncé aux entreprises (null : défaut « 2 jours ouvrés »). */
+    offerReviewDelayText?: string | null;
+    /** Délai effectivement affiché (jamais vide). */
+    offerReviewDelay?: string;
 }
 
 export type CandidateContractRule = 'EXCEPT_STAGE' | 'ALL' | 'NONE';
@@ -448,12 +575,31 @@ export interface AdminCompanyOffer {
     decidedBy: string | null;
     refusalReason: string | null;
     jobOfferId: string | null;
+    // Lot 15.6 : formulaire complet du dépôt direct.
+    programIds: string[];
+    programNames: string[];
+    /** « Je ne sais pas, l'équipe choisira » : l'équipe doit choisir au moins une formation avant la publication. */
+    programsUnknown: boolean;
+    contractTypeId: string | null;
+    contractTypeLabel: string | null;
+    rhythm: string | null;
+    remoteWork: RemoteWork | null;
+    missions: string | null;
+    candidateProfile: string | null;
+    salary: string | null;
+    applyEmail: string | null;
+    filledAt: string | null;
 }
 
 export interface CompanyOfferQueue { content: AdminCompanyOffer[]; pendingCount: number; canDecide: boolean }
 
-export interface CompanyOfferEdit { title?: string; description?: string; location?: string; startDate?: string; programId?: string }
-export interface CompanyOfferApproval extends CompanyOfferEdit { contractTypeId: string; applyEmail: string }
+export interface CompanyOfferEdit {
+    title?: string; description?: string; location?: string; startDate?: string; programId?: string;
+    /** Lot 15.6 : formations (remplace la liste), type de contrat et nouveaux champs du poste. */
+    programIds?: string[]; contractTypeId?: string; rhythm?: string; remoteWork?: string;
+    missions?: string; candidateProfile?: string; salary?: string;
+}
+export interface CompanyOfferApproval extends CompanyOfferEdit { contractTypeId?: string; applyEmail: string }
 
 export interface StaffMember { id: string; name: string; role: 'ADVISOR' | 'ADMIN'; jobTitle: string | null }
 

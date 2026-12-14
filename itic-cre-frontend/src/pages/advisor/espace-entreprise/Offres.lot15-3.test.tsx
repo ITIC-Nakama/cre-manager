@@ -10,6 +10,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import ProgramView from '../../../components/company/ProgramView';
 import OfferCard from '../../../components/shared/OfferCard';
 import OffersTab from './OffersTab';
+import { guessContractTypeId } from './offerContractGuess';
 import OfferValidationSection from './OfferValidationSection';
 import { fetchNewCompanyRequestCount } from '../../../api-s/requests/CompanySpaceRequest';
 import type {
@@ -38,6 +39,9 @@ const offer: AdminCompanyOffer = {
     companyName: 'Acme Fictive', contactName: 'Paul Durand', email: 'rh@acme-fictive.test', phone: null, studentId: 's1',
     studentName: 'Lina Martin', studentPromotion: 'Bachelor RH 2026-2027', createdAt: '2026-12-09T09:00:00Z', decidedAt: null,
     decidedBy: null, refusalReason: null, jobOfferId: null,
+    // Lot 15.6 : champs du dépôt direct (offre d'avant le lot : tout à vide).
+    programIds: ['p1'], programNames: ['Bachelor RH'], programsUnknown: false, contractTypeId: null, contractTypeLabel: null,
+    rhythm: null, remoteWork: null, missions: null, candidateProfile: null, salary: null, applyEmail: null, filledAt: null,
 };
 const contractTypes = [
     { id: 'ct-cdi', label: 'CDI', description: null, active: true, createdAt: '2026-01-01T00:00:00Z' },
@@ -88,7 +92,12 @@ describe('Lot 15.3 : « Proposer une offre » côté entreprise', () => {
         const dialog = screen.getByRole('dialog', { name: 'Proposer une offre à ce candidat' });
         expect(within(dialog).getByText(/Profil L\. M\./)).toBeTruthy();
         const submit = within(dialog).getByRole('button', { name: 'Envoyer l’offre à l’équipe' }) as HTMLButtonElement;
-        expect(submit.disabled).toBe(true);
+        // Corrections du 12/12 (A.1) : le bouton reste cliquable ; un clic à vide affiche un message sous chaque champ fautif.
+        expect(submit.disabled).toBe(false);
+        fireEvent.click(submit);
+        expect(api.post).not.toHaveBeenCalled();
+        expect(screen.getByTestId('error-summary').textContent).toContain('3 champs à corriger');
+        expect(screen.getByText('Indiquez la date de démarrage')).toBeTruthy();
         fill(/Intitulé du poste/, 'Alternant(e) RH');
         fill(/Date de démarrage/, nextYear);
         fill(/^Lieu/, 'Paris 11e');
@@ -150,16 +159,22 @@ describe('Lot 15.3 : « Proposer une offre » côté entreprise', () => {
         wrap(<ProgramView page={page} />);
         await settle();
         fireEvent.click(screen.getByRole('button', { name: /Voir le profil complet/ }));
+        // Parcours en 3 étapes (lot 15.5) : besoin (avec le poste) → entreprise → coordonnées → récapitulatif.
         fireEvent.click(screen.getByRole('button', { name: /J’ai un poste à pourvoir/ }));
         fill(/Intitulé du poste/, 'Alternant(e) RH');
         fill(/Date de démarrage/, nextYear);
         fill(/^Lieu/, 'Paris 11e');
         fireEvent.change(screen.getByTestId('offer-description'), { target: { value: 'Missions de paie.' } });
+        fireEvent.click(screen.getByRole('button', { name: /Continuer/ }));
+        await screen.findByLabelText(/^Entreprise/);
         fill(/^Entreprise/, 'Acme Fictive');
+        fireEvent.click(screen.getByRole('button', { name: /Continuer/ }));
+        await screen.findByLabelText(/^Nom/);
         fill(/^Nom/, 'Paul Durand');
         fill(/E-mail professionnel/, 'paul@acme-fictive.test');
         fireEvent.click(screen.getByTestId('terms'));
-        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Recevoir mon lien d’accès' })); });
+        fireEvent.click(screen.getByRole('button', { name: /Vérifier ma demande/ }));
+        await act(async () => { fireEvent.click(screen.getByTestId('access-recap-ok')); });
         expect(api.post).toHaveBeenCalledWith('/public/entreprise/acces', expect.objectContaining({
             choice: 'OFFER', offerTitle: 'Alternant(e) RH', offerDescription: 'Missions de paie.',
         }), { params: {} });
@@ -321,5 +336,45 @@ describe('Lot 15.3 : pastilles et étiquette', () => {
         expect(screen.getByTestId('company-space-badge').textContent).toBe('Espace entreprise');
         rerender(<MemoryRouter><QueryClientProvider client={new QueryClient()}><OfferCard offer={{ ...job, fromCompanySpace: false }} {...props} /></QueryClientProvider></MemoryRouter>);
         expect(screen.queryByTestId('company-space-badge')).toBeNull();
+    });
+});
+
+describe('Corrections du 12/12 : type de contrat proposé d’après l’intitulé de l’offre', () => {
+    const types = [...contractTypes, { id: 'ct-stage', label: 'Stage', description: null, active: true, createdAt: '2026-01-01T00:00:00Z' }];
+
+    it('« stage » donne Stage ; alternance, apprentissage ou professionnalisation donnent Alternance ; sinon aucun choix', () => {
+        expect(guessContractTypeId('Stage assistant(e) comptable', types)).toBe('ct-stage');
+        expect(guessContractTypeId('Recherche STAGIAIRE marketing', types)).toBe('ct-stage');
+        expect(guessContractTypeId('Alternance développeur web', types)).toBe('ct-alt');
+        expect(guessContractTypeId('Contrat d’apprentissage — vente', types)).toBe('ct-alt');
+        expect(guessContractTypeId('Contrat de professionnalisation', types)).toBe('ct-alt');
+        expect(guessContractTypeId('Chargé(e) de clientèle', types)).toBe('');
+        // « stage » au milieu d’un mot ne compte pas.
+        expect(guessContractTypeId('Community manager backstage', types)).toBe('');
+    });
+
+    it('intitulé ambigu : aucun type présélectionné et « Valider et publier » désactivé tant que le type n’est pas choisi', async () => {
+        const ambiguous = { ...offer, title: 'Chargé(e) de clientèle' };
+        serve({ '/company-space/offers': { content: [ambiguous], pendingCount: 1, canDecide: true }, '/jobboard/contract-types/active/list': types });
+        wrap(<OffersTab />);
+        await settle();
+        fireEvent.click(screen.getByRole('button', { name: /Relire et valider/ }));
+        await settle();
+        const dialog = screen.getByRole('dialog', { name: 'Relire l’offre de Acme Fictive' });
+        expect((within(dialog).getByTestId('offer-contract') as HTMLSelectElement).value).toBe('');
+        const approve = within(dialog).getByRole('button', { name: /Valider et publier/ }) as HTMLButtonElement;
+        expect(approve.disabled).toBe(true);
+        fireEvent.change(within(dialog).getByTestId('offer-contract'), { target: { value: 'ct-stage' } });
+        expect(approve.disabled).toBe(false);
+    });
+
+    it('« Stage … » : le type Stage est présélectionné dans la relecture', async () => {
+        const stage = { ...offer, title: 'Stage assistant(e) RH' };
+        serve({ '/company-space/offers': { content: [stage], pendingCount: 1, canDecide: true }, '/jobboard/contract-types/active/list': types });
+        wrap(<OffersTab />);
+        await settle();
+        fireEvent.click(screen.getByRole('button', { name: /Relire et valider/ }));
+        await settle();
+        expect((screen.getByTestId('offer-contract') as HTMLSelectElement).value).toBe('ct-stage');
     });
 });

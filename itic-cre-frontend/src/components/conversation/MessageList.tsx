@@ -21,6 +21,9 @@ interface Props {
 const sameDay = (a: Date, b: Date) =>
   a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 
+/** Lot 15.3 : le message d'une offre d'entreprise se termine par « Voir l'offre et postuler : <adresse> ». */
+const OFFER_LINE = /\n\nVoir l'offre et postuler : (https?:\/\/\S+)$/;
+
 /**
  * Fil de messages, du plus ancien au plus récent ; c'est lui qui défile. Au premier affichage et à l'arrivée d'un
  * message, il descend en bas (sauf si l'on est remonté lire l'historique et que le message n'est pas le sien).
@@ -72,6 +75,40 @@ export default function MessageList({
   const readMarkId = audience === 'staff' && studentLastReadMessageId
     ? [...messages].reverse().find((m) => !m.fromStudent && m.id <= studentLastReadMessageId)?.id ?? null
     : null;
+
+  /**
+   * Corps d'un message d'entreprise. Corrections du 12/12 : si la fiche de l'entreprise a été effacée, le lien
+   * « Voir l'offre et postuler » est désactivé avec la mention « Offre retirée » (l'offre liée à son adresse est
+   * retirée avec la fiche). Sinon, pour l'étudiant, la ligne devient un vrai lien.
+   */
+  const companyBody = (m: ConversationMessage) => {
+    const match = m.body.match(OFFER_LINE);
+    if (!match) return m.body;
+    const text = m.body.slice(0, match.index);
+    if (m.companyDeleted) {
+      return (
+        <>
+          {text}
+          {'\n\n'}
+          <span data-testid="offer-withdrawn" className="inline-flex flex-wrap items-center gap-1.5 text-slate-400 dark:text-slate-500">
+            <span className="line-through">{t('conversation.common.offer_link', 'Voir l’offre et postuler')}</span>
+            <span className="font-semibold">{t('conversation.common.offer_withdrawn', 'Offre retirée')}</span>
+          </span>
+        </>
+      );
+    }
+    if (audience !== 'student') return m.body;
+    return (
+      <>
+        {text}
+        {'\n\n'}
+        <a href={match[1]} data-testid="offer-link"
+          className="font-semibold underline text-[#2f5fe0] dark:text-[#8fb0ff] hover:no-underline">
+          {t('conversation.common.offer_link', 'Voir l’offre et postuler')}
+        </a>
+      </>
+    );
+  };
 
   const authorLabel = (m: ConversationMessage) => {
     if (m.companyName || m.companyDeleted) {
@@ -153,7 +190,7 @@ export default function MessageList({
                           ? `bg-indigo-50 dark:bg-indigo-950/50 text-slate-800 dark:text-slate-100 border border-indigo-100 dark:border-indigo-900/50 ${ours ? 'rounded-br-md' : 'rounded-bl-md'}`
                           : 'bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-bl-md'
                   }`}>
-                    {m.body}
+                    {fromCompany ? companyBody(m) : m.body}
                   </div>
                   <span className="px-1 mt-0.5 inline-flex items-center gap-1 text-[10px] text-slate-400">
                     <time dateTime={m.createdAt}>{formatTime(date)}</time>

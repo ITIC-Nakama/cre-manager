@@ -3,6 +3,9 @@ import { BarChart3, Briefcase, BriefcaseBusiness, Building2, ExternalLink, Gradu
 import { useTranslation } from 'react-i18next';
 import { useUserStore } from '../../../store/UserStore';
 import { Role } from '../../../types/models/Auth';
+import { useQuery } from '@tanstack/react-query';
+import { fetchCompanySpaceSettings } from '../../../api-s/requests/CompanySpaceRequest';
+import { SETTINGS_KEY } from './queryKeys';
 import { useNewCompanyRequestCount } from './useNewCompanyRequestCount';
 import { usePublicConfig } from '../../../hooks/usePublicConfig';
 import NotAvailablePage from '../../../components/shared/NotAvailablePage';
@@ -25,6 +28,15 @@ export default function CompanySpacePage() {
     // Lot 10 : espace masqué → page réservée aux admins (adresse directe), aucun menu n'y mène.
     const { companySpaceEnabled, isPending } = usePublicConfig();
     const { data: badges } = useNewCompanyRequestCount(!isPending && (companySpaceEnabled || isAdmin));
+    // Lot 15.6 : avec l'accès par lien privé, « Ouvrir l'Espace entreprise » doit emporter la clé —
+    // sans elle, la vitrine répond « Page non disponible » et l'équipe croit l'espace en panne.
+    const { data: spaceSettings, isLoading: settingsLoading } = useQuery({
+        queryKey: SETTINGS_KEY,
+        queryFn: fetchCompanySpaceSettings,
+        enabled: !isPending && companySpaceEnabled,
+        staleTime: 60_000,
+    });
+    const publicUrl = spaceSettings?.privateAccess ? `/entreprise?cle=${encodeURIComponent(spaceSettings.accessKey)}` : '/entreprise';
 
     const tabs: { key: Tab; label: string; icon: React.ReactNode; badge?: number }[] = [
         { key: 'formations', label: t('company_admin.tabs.programs', 'Formations de la CVthèque'), icon: <GraduationCap className="h-4 w-4" /> },
@@ -56,7 +68,7 @@ export default function CompanySpacePage() {
                         {t('company_admin.subtitle', 'L’annuaire public des CV pour les entreprises. Un étudiant y apparaît automatiquement quand son CV est validé, tant qu’il n’est pas en alternance ou en contrat (critère réglable), que son compte est actif et qu’il ne s’y est pas opposé.')}
                     </p>
                 </div>
-                {companySpaceEnabled && <a href="/entreprise" target="_blank" rel="noreferrer"
+                {companySpaceEnabled && !settingsLoading && <a href={publicUrl} target="_blank" rel="noreferrer"
                     className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800">
                     <ExternalLink className="h-4 w-4" /> {t('company_admin.open_public', 'Ouvrir l’Espace entreprise')}
                 </a>}

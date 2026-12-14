@@ -336,6 +336,28 @@ describe('Lot 15.4 : messagerie', () => {
         list('staff', [message({ companyName: null, companyDeleted: true })]);
         expect(screen.getByTestId('company-label').textContent).toBe('Entreprise supprimée · validée par Nadia Conseil');
     });
+
+    const offerBody = "Offre proposée par Phi Fictive (relue par l'équipe) : Vendeur(se)\nDémarrage : 01/02/2027 · Lieu : Paris"
+        + "\n\nVoir l'offre et postuler : http://localhost:5173/student/offres?offre=j9";
+
+    it('corrections du 12/12 — entreprise supprimée : « Voir l’offre et postuler » désactivé avec la mention « Offre retirée »', () => {
+        const view = list('student', [message({ companyName: null, companyDeleted: true, body: offerBody })]);
+        expect(screen.getByTestId('offer-withdrawn').textContent).toContain('Offre retirée');
+        expect(screen.queryByTestId('offer-link')).toBeNull();
+        expect(screen.queryByText(/offre=j9/)).toBeNull();
+        view.unmount();
+        // Côté équipe aussi : plus d'adresse morte dans le fil.
+        list('staff', [message({ companyName: null, companyDeleted: true, body: offerBody })]);
+        expect(screen.getByTestId('offer-withdrawn').textContent).toContain('Offre retirée');
+        expect(screen.queryByText(/offre=j9/)).toBeNull();
+    });
+
+    it('corrections du 12/12 — entreprise toujours là : « Voir l’offre et postuler » est un vrai lien pour l’étudiant', () => {
+        list('student', [message({ companyName: 'Phi Fictive', body: offerBody })]);
+        const link = screen.getByTestId('offer-link');
+        expect(link.getAttribute('href')).toBe('http://localhost:5173/student/offres?offre=j9');
+        expect(screen.queryByTestId('offer-withdrawn')).toBeNull();
+    });
 });
 
 describe('Lot 15.4 : compétences déclarées', () => {

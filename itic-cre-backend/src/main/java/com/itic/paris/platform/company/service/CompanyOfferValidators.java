@@ -163,12 +163,35 @@ public class CompanyOfferValidators {
     static List<String> details(CompanySpaceOffer offer) {
         List<String> lines = new ArrayList<>();
         lines.add("Poste : " + offer.getTitle());
-        if (offer.getProgram() != null) {
+        if (!offer.getPrograms().isEmpty()) {
+            lines.add("Formation(s) visée(s) : " + offer.getPrograms().stream()
+                    .map(com.itic.paris.platform.company.model.CompanySpaceProgram::displayName)
+                    .collect(Collectors.joining(", ")));
+        } else if (offer.getProgram() != null) {
             lines.add("Formation visée : " + offer.getProgram().displayName());
+        } else if (offer.isProgramsUnknown()) {
+            lines.add("Formation visée : au choix de l'équipe du Pôle Entreprises");
+        }
+        if (offer.getContractType() != null) {
+            lines.add("Contrat : " + offer.getContractType().getLabel());
+        }
+        if (offer.getRhythm() != null && !offer.getRhythm().isBlank()) {
+            lines.add("Rythme : " + offer.getRhythm().trim());
         }
         lines.add("Démarrage : " + offer.getStartDate().format(FR_DATE));
-        lines.add("Lieu : " + offer.getLocation());
+        lines.add("Lieu : " + offer.getLocation()
+                + (offer.getRemoteWork() != null ? " · " + remoteLabel(offer.getRemoteWork()) : ""));
         return lines;
+    }
+
+    /** Libellé FR du télétravail (ONSITE/HYBRID/REMOTE), pour les e-mails et l'offre publiée. */
+    public static String remoteLabel(String code) {
+        return switch (code == null ? "" : code) {
+            case "HYBRID" -> "Télétravail partiel";
+            case "REMOTE" -> "Télétravail complet";
+            case "ONSITE" -> "Sur place";
+            default -> code;
+        };
     }
 
     // ─── Réglages stockés en texte ────────────────────────────────────────────────────

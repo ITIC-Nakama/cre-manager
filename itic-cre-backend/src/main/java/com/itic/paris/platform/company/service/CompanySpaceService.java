@@ -82,7 +82,8 @@ public class CompanySpaceService {
 
     /** companyRetentionMonths (lot 15.4) : durée annoncée dans la mention d'information du formulaire d'accès. */
     public record Texts(String homeTitle, String homeIntro, String contactTitle, String contactText,
-                        String address, String phone, String warningText, int companyRetentionMonths) {
+                        String address, String phone, String warningText, int companyRetentionMonths,
+                        String offerReviewDelay) {
     }
 
     /** levelColors (lot 15.1) : couleur de chaque niveau (BTS, BACHELOR, MASTERE), réglable dans le back-office. */
@@ -114,8 +115,9 @@ public class CompanySpaceService {
     public record CvFile(InputStream content, String fileName) {
     }
 
+    /** website : champ piège ; formElapsedMs : durée de saisie mesurée par le site (moins de 3 s = robot). */
     public record RequestForm(String slug, UUID candidateId, String company, String contactName, String email,
-                              String phone, String message, String website) {
+                              String phone, String message, String website, Long formElapsedMs) {
     }
 
     private final CompanySpaceSettingsService settingsService;
@@ -213,6 +215,69 @@ public class CompanySpaceService {
                 program.getLabel(), program.displayName(), intro, candidates);
     }
 
+    // ─── Lot 15.6 : « Je cherche… » sur tout l'annuaire ────────────────────────────────
+
+    /** Un groupe de résultats : la formation et ses cartes anonymisées (mêmes règles que la page de la formation). */
+    public record SearchGroup(String slug, String displayName, String level, List<Candidate> candidates) {
+    }
+
+    public record SearchResults(String query, long total, List<SearchGroup> groups) {
+    }
+
+    /** Cartes renvoyées au plus (toutes formations confondues) : la recherche invite à préciser, pas à tout parcourir. */
+    private static final int SEARCH_MAX_CARDS = 60;
+
+    /**
+     * Lot 15.6 : recherche sur tout l'annuaire, sans identification. Les cartes sont les mêmes cartes anonymisées que
+     * les pages des formations (§27 : jamais de nom, d'e-mail, de téléphone ni de CV) et seules les formations visibles
+     * avec leurs candidats affichables (§29) répondent. Tous les mots doivent se retrouver dans la formation, le
+     * domaine, le rythme, la zone ou les compétences de la carte.
+     */
+    @Transactional(readOnly = true)
+    public SearchResults search(String query, String key, String clientIp) {
+        settingsService.requireAccess(key);
+        limitReads(clientIp);
+        if (!rateLimiter.tryAcquire("company-space-search:ip:" + clientIp, 60, Duration.ofMinutes(15))) {
+            throw new AppException(HttpStatus.TOO_MANY_REQUESTS, MessageKey.TOO_MANY_REQUESTS);
+        }
+        String cleaned = query == null ? "" : query.trim();
+        if (cleaned.length() > 120) {
+            cleaned = cleaned.substring(0, 120);
+        }
+        List<String> words = Arrays.stream(NON_WORD.split(normalize(cleaned))).filter(w -> !w.isEmpty()).toList();
+        if (words.isEmpty()) {
+            return new SearchResults(cleaned, 0, List.of());
+        }
+        List<SearchGroup> groups = new ArrayList<>();
+        long total = 0;
+        for (CompanySpaceProgram program : programRepository.findAllByOrderBySortOrderAscLabelAsc()) {
+            if (!program.isVisible() || total >= SEARCH_MAX_CARDS) {
+                continue;
+            }
+            List<CV> cvs = eligibleCvs(program);
+            Map<UUID, CvDraft> drafts = drafts(cvs);
+            List<Candidate> matches = new ArrayList<>();
+            for (CV cv : cvs) {
+                Student s = cv.getStudent();
+                KeySkills skills = keySkills(cv, drafts.get(s.getId()));
+                Candidate card = new Candidate(s.getId(), initials(s), program.displayName(), program.getRhythm(),
+                        program.getAvailability(), zone(s), skills.skills(), skills.declared());
+                String haystack = normalize(String.join(" ", card.formation(), program.getDomain(),
+                        program.getLevel().name(), card.rhythm() == null ? "" : card.rhythm(),
+                        card.availability() == null ? "" : card.availability(), card.zone() == null ? "" : card.zone(),
+                        String.join(" ", card.skills())));
+                if (words.stream().allMatch(haystack::contains) && total + matches.size() < SEARCH_MAX_CARDS) {
+                    matches.add(card);
+                }
+            }
+            if (!matches.isEmpty()) {
+                total += matches.size();
+                groups.add(new SearchGroup(program.getSlug(), program.displayName(), program.getLevel().name(), matches));
+            }
+        }
+        return new SearchResults(cleaned, total, groups);
+    }
+
     /**
      * Lot 15.2 : profil complet d'un étudiant de cette formation, pour une entreprise qui a un accès valable (sinon 403).
      * L'étudiant doit être affichable en ce moment dans cette formation (sinon 404). La consultation est enregistrée.
@@ -270,7 +335,12 @@ public class CompanySpaceService {
     @Transactional
     public void submitRequest(RequestForm form, String key, String clientIp, String accessToken) {
         CompanySpaceSettings settings = settingsService.requireAccess(key);
-        if (form.website() != null && !form.website().isBlank()) {
+        // Corrections du 12/12 : pour une entreprise avec un accès valable, le formulaire arrive prérempli
+        // (entreprise, contact, message) : l'envoyer en moins de 3 s est un geste humain normal. Le critère de
+        // durée ne vaut donc que pour les envois anonymes ; le champ piège, lui, s'applique toujours.
+        Optional<CompanySpaceCompany> current = accessService.current(accessToken);
+        if (RobotTrap.isRobot(form.website(), current.isPresent() ? null : form.formElapsedMs(),
+                "formulaire « Ce profil m'intéresse »")) {
             return;
         }
         if (!rateLimiter.tryAcquire("company-space-request:ip:" + clientIp, requestsPerIp, Duration.ofHours(1))
@@ -300,7 +370,7 @@ public class CompanySpaceService {
         r.setMessage(message);
         r.setCreatedAt(Instant.now());
         // Lot 15.2 : demande rattachée à la fiche de l'entreprise quand elle a un accès valable.
-        accessService.current(accessToken).ifPresent(r::setCompanyAccount);
+        current.ifPresent(r::setCompanyAccount);
         requestRepository.save(r);
 
         if (settings.getNotificationEmail() != null && !settings.getNotificationEmail().isBlank()) {
@@ -452,7 +522,7 @@ public class CompanySpaceService {
 
     static Texts texts(CompanySpaceSettings s) {
         return new Texts(s.getHomeTitle(), s.getHomeIntro(), s.getContactTitle(), s.getContactText(),
-                s.getAddress(), s.getPhone(), s.getWarningText(), s.getCompanyRetentionMonths());
+                s.getAddress(), s.getPhone(), s.getWarningText(), s.getCompanyRetentionMonths(), s.reviewDelay());
     }
 
     private void limitReads(String clientIp) {

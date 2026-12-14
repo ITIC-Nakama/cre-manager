@@ -173,7 +173,7 @@ class CompanySpaceLot154IntegrationTest {
         publicCall(post("/public/entreprise/acces").contentType(MediaType.APPLICATION_JSON)
                 .content(JSON.writeValueAsString(profilesForm("rh@omega-fictive.test", "Omega Fictive", "Hugo Bernard"))))
                 .andExpect(status().isAccepted());
-        verify(emailService, never()).sendCompanySpaceAccessLink(eq("rh@omega-fictive.test"), any(), any(), any(), any(), any());
+        verify(emailService, never()).sendCompanySpaceAccessLink(eq("rh@omega-fictive.test"), any(), any(), any(), any(), any(), any());
         assertThat(tokenRepository.count()).isEqualTo(tokens);
         // Même SIRET, autre adresse : le blocage ne se contourne pas en changeant d'e-mail.
         Map<String, Object> other = profilesForm("contact@omega2-fictive.test", "Omega Fictive", "Hugo Bernard");
@@ -182,7 +182,7 @@ class CompanySpaceLot154IntegrationTest {
                 .setParameter("id", id).executeUpdate();
         publicCall(post("/public/entreprise/acces").contentType(MediaType.APPLICATION_JSON)
                 .content(JSON.writeValueAsString(other))).andExpect(status().isAccepted());
-        verify(emailService, never()).sendCompanySpaceAccessLink(eq("contact@omega2-fictive.test"), any(), any(), any(), any(), any());
+        verify(emailService, never()).sendCompanySpaceAccessLink(eq("contact@omega2-fictive.test"), any(), any(), any(), any(), any(), any());
         assertThat(companyRepository.findByEmail("contact@omega2-fictive.test")).isEmpty();
         // Corps vide ou mal nommé : 400, jamais un déblocage par défaut.
         perform(put("/company-space/companies/" + id + "/blocked").contentType(MediaType.APPLICATION_JSON).content("{}"), advisor)
@@ -277,7 +277,7 @@ class CompanySpaceLot154IntegrationTest {
         entityManager.flush();
         assertThat(companyRepository.findByEmail("rh@kappa-fictive.test")).isEmpty();
         assertThat(companyRepository.findByEmail("contact@kappa2-fictive.test")).isEmpty();
-        verify(emailService, never()).sendCompanySpaceAccessLink(anyString(), any(), any(), any(), any(), any());
+        verify(emailService, never()).sendCompanySpaceAccessLink(anyString(), any(), any(), any(), any(), any(), any());
 
         // Liste (équipe) : SIRET et dates seulement ; étudiant 403.
         UUID trace = blockedIdentityRepository.findAll().get(0).getId();
@@ -321,7 +321,7 @@ class CompanySpaceLot154IntegrationTest {
                 .andExpect(status().isAccepted());
         entityManager.flush();
 
-        verify(emailService, never()).sendCompanySpaceAccessLink(eq("rh@rho-fictive.test"), any(), any(), any(), any(), any());
+        verify(emailService, never()).sendCompanySpaceAccessLink(eq("rh@rho-fictive.test"), any(), any(), any(), any(), any(), any());
         verify(emailService).sendCompanySpaceOfferMail(eq("rh@rho-fictive.test"), eq("Votre demande d'accès aux profils d'ITIC Paris"),
                 argThat(m -> "Demande bien reçue".equals(m.heading())));
         verify(emailService).sendCompanySpaceOfferMail(eq(advisor.getEmail()), eq("Demande d'accès à valider : Rho Fictive"),
@@ -462,7 +462,7 @@ class CompanySpaceLot154IntegrationTest {
         entityManager.flush();
         assertThat(JsonPath.<List<Object>>read(json(get("/company-space/access-requests"), advisor), "$.data.content")).isEmpty();
         perform(post("/company-space/access-requests/" + requestId + "/approve"), admin).andExpect(status().isConflict());
-        verify(emailService, never()).sendCompanySpaceAccessLink(eq("rh@lambda154-fictive.test"), any(), any(), any(), any(), any());
+        verify(emailService, never()).sendCompanySpaceAccessLink(eq("rh@lambda154-fictive.test"), any(), any(), any(), any(), any(), any());
     }
 
     // ─── Critère de contrat des candidats visibles ────────────────────────────────────
@@ -817,7 +817,7 @@ class CompanySpaceLot154IntegrationTest {
 
     private String capturedToken(String email) {
         ArgumentCaptor<String> link = ArgumentCaptor.forClass(String.class);
-        verify(emailService, atLeastOnce()).sendCompanySpaceAccessLink(eq(email), any(), any(), link.capture(), any(), any());
+        verify(emailService, atLeastOnce()).sendCompanySpaceAccessLink(eq(email), any(), any(), link.capture(), any(), any(), any());
         String last = link.getAllValues().get(link.getAllValues().size() - 1);
         return last.replaceAll(".*#jeton=([^&]+)$", "$1");
     }
