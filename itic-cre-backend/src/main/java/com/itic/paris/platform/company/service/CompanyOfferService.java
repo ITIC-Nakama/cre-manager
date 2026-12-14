@@ -242,7 +242,7 @@ public class CompanyOfferService {
         List<CompanySpaceProgram> programs = resolvePrograms(form.programSlugs());
         if (title == null || title.length() < 5 || location == null || rhythm == null || missions == null
                 || candidateProfile == null || start == null || contractType == null
-                || !REMOTE_VALUES.contains(remote) || (programs.isEmpty() && !unknown)) {
+                || remote == null || !REMOTE_VALUES.contains(remote) || (programs.isEmpty() && !unknown)) {
             throw new AppException(HttpStatus.BAD_REQUEST, MessageKey.COMPANY_SPACE_OFFER_INVALID);
         }
         String applyEmail = form.applyEmail() == null || form.applyEmail().isBlank()
@@ -394,8 +394,9 @@ public class CompanyOfferService {
                         .filter(t -> Boolean.TRUE.equals(t.getActive())).orElse(null);
         boolean unknown = Boolean.TRUE.equals(form.programsUnknown());
         List<CompanySpaceProgram> programs = resolvePrograms(form.programSlugs());
-        if (title == null || title.length() < 5 || location == null || rhythm == null || start == null
-                || contractType == null || !REMOTE_VALUES.contains(remote) || (programs.isEmpty() && !unknown)) {
+        if (title == null || title.length() < 5 || location == null || rhythm == null || missions == null
+                || candidateProfile == null || start == null || contractType == null
+                || remote == null || !REMOTE_VALUES.contains(remote) || (programs.isEmpty() && !unknown)) {
             throw new AppException(HttpStatus.BAD_REQUEST, MessageKey.COMPANY_SPACE_OFFER_INVALID);
         }
         String applyEmail = form.applyEmail() == null || form.applyEmail().isBlank()

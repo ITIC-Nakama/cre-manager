@@ -89,7 +89,7 @@ export default function CompanyDirectoryPage() {
                         </Reveal>
                     )}
                 </div>
-                {searching && <SearchResults result={search.data} loading={search.isLoading} />}
+                {searching && <SearchResults result={search.data} loading={search.isLoading} error={search.isError} />}
                 {!searching && data.levels.length === 0 && (
                     <p className="ee-body text-[#6e6e73]" data-testid="directory-empty">
                         {t('company.directory.empty', 'Aucun CV n’est disponible pour le moment. Revenez bientôt ou contactez-nous.')}
@@ -156,8 +156,20 @@ export default function CompanyDirectoryPage() {
  * Lot 15.6 : résultats de « Je cherche… » — mêmes cartes anonymisées que les pages des formations (§27),
  * groupées par formation, avec un lien vers la page de chaque formation (où tout se passe : profil, offre).
  */
-function SearchResults({ result, loading }: { result?: CandidateSearchResults; loading: boolean }) {
+function SearchResults({ result, loading, error }: { result?: CandidateSearchResults; loading: boolean; error?: boolean }) {
     const { t } = useTranslation();
+    // Relecture du 14/12 : sans ce cas, une erreur (dont la limite 429) laissait la roue tourner sans fin.
+    if (error) {
+        return (
+            <div className="flex flex-col items-center gap-2 px-4 py-16 text-center" data-testid="search-error">
+                <Users className="h-8 w-8 text-slate-300" aria-hidden="true" />
+                <p className="font-semibold text-slate-700">{t('company.search.error_title', 'La recherche n\u2019a pas abouti')}</p>
+                <p className="text-sm text-[#6e6e73]">
+                    {t('company.search.error_text', 'R\u00e9essayez dans quelques minutes, ou effacez le champ pour parcourir le r\u00e9pertoire.')}
+                </p>
+            </div>
+        );
+    }
     if (loading || !result) {
         return (
             <div className="flex justify-center py-16" aria-busy="true" data-testid="search-loading">

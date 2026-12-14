@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, Outlet, useLocation, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
@@ -78,6 +78,10 @@ export default function CompanyLayout() {
     const [confirmLeave, setConfirmLeave] = useState(false);
     const [menuOpen, setMenuOpen] = useState(false);
     const [intro, setIntro] = useState(introWanted);
+    // Relecture du 14/12 : callbacks stables, sinon les effets de EeIntro et EeMenu (deps [onDone]/[onClose])
+    // repartent de zero a chaque re-rendu du layout (requetes, horloge) : intro qui se relance, focus qui saute.
+    const introDone = useCallback(() => setIntro(false), []);
+    const closeMenu = useCallback(() => setMenuOpen(false), []);
     const clock = useParisClock();
     const texts = data?.texts;
     const queryClient = useQueryClient();
@@ -91,8 +95,13 @@ export default function CompanyLayout() {
     const toggleLang = () => i18n.changeLanguage((i18n.language || 'fr').startsWith('fr') ? 'en' : 'fr');
     const lang = (i18n.language || 'fr').split('-')[0].toUpperCase();
     // Lot 15.6 : l'attribut lang du document suit la langue affichée (lecteurs d'écran, correcteurs).
+    // En quittant l'Espace entreprise, on rend sa valeur d'origine au reste du site (français seul).
     useEffect(() => {
+        const avant = document.documentElement.lang;
         document.documentElement.lang = (i18n.language || 'fr').split('-')[0];
+        return () => {
+            document.documentElement.lang = avant || 'fr';
+        };
     }, [i18n.language]);
 
     // Page du lien d'accès : jamais de pastille « Accès ouvert » au-dessus d'un éventuel message d'erreur
@@ -125,7 +134,7 @@ export default function CompanyLayout() {
     return (
         <MotionConfig reducedMotion="user">
             <div className="ee min-h-dvh bg-white">
-                <AnimatePresence>{intro && <EeIntro onDone={() => setIntro(false)} />}</AnimatePresence>
+                <AnimatePresence>{intro && <EeIntro onDone={introDone} />}</AnimatePresence>
 
                 {/* ─── Rail vertical fixe (ordinateur) ───────────────────────────────── */}
                 <div className="ee-rail fixed inset-y-0 left-0 z-50 hidden w-16 flex-col items-center justify-between py-4 lg:flex"
@@ -187,7 +196,7 @@ export default function CompanyLayout() {
 
                 <AnimatePresence>
                     {menuOpen && (
-                        <EeMenu items={menuItems} onClose={() => setMenuOpen(false)}
+                        <EeMenu items={menuItems} onClose={closeMenu}
                             footer={
                                 <div className="flex flex-wrap items-center gap-3 text-sm text-white/75">
                                     <button type="button" onClick={toggleLang} className="ee-underline font-bold uppercase tracking-wide">

@@ -16,6 +16,8 @@ function loadEnglish() {
     if (!i18n.hasResourceBundle('en', 'translation')) {
       i18n.addResourceBundle('en', 'translation', m.default);
     }
+  }).catch(() => {
+    // Réseau en panne : l'interface reste en français ; nouvel essai au prochain changement de langue.
   });
 }
 

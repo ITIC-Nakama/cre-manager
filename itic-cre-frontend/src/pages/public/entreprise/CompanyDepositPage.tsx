@@ -325,7 +325,13 @@ export default function CompanyDepositPage() {
                         </p>
                         {!editOffer && (
                             <>
-                                <button type="button" className="ee-btn ee-btn-primary !px-4 !py-2 !text-[13px]" onClick={() => tapFeedback()}
+                                <button type="button" className="ee-btn ee-btn-primary !px-4 !py-2 !text-[13px]"
+                                    onClick={() => {
+                                        tapFeedback();
+                                        const champ = document.getElementById(ID.title);
+                                        champ?.scrollIntoView({ block: 'center' });
+                                        champ?.focus({ preventScroll: true });
+                                    }}
                                     data-testid="continue-company">
                                     {t('company.deposit.continue_with', 'Continuer avec {{name}}', { name: access?.companyName })}
                                 </button>

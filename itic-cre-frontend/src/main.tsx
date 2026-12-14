@@ -34,6 +34,7 @@ if (window.location.pathname.startsWith('/entreprise')) {
       const lien = document.createElement('link');
       lien.rel = 'preload';
       lien.as = 'image';
+      lien.type = 'image/avif'; // sans AVIF, le navigateur ignore le preload au lieu de telecharger pour rien
       lien.setAttribute('fetchpriority', 'high');
       lien.imageSrcset = photo('campus-facade').avifSrcSet;
       lien.imageSizes = '100vw';

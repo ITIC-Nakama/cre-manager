@@ -2972,7 +2972,9 @@
       "go": "Search",
       "label": "I’m looking for a profile",
       "open_program": "See the programme",
-      "placeholder": "I’m looking for… (e.g. HR, work-study, 75, Excel)"
+      "placeholder": "I’m looking for… (e.g. HR, work-study, 75, Excel)",
+      "error_title": "The search didn’t go through",
+      "error_text": "Try again in a few minutes, or clear the field to browse the directory."
     },
     "skills_declared": "Skills declared by the student",
     "thanks": {

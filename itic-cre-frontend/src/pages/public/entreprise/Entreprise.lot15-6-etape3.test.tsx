@@ -194,6 +194,24 @@ describe('B. « Je cherche… » sur tout l’annuaire', () => {
         expect(screen.queryByTestId('search-empty')).toBeNull();
         expect(screen.getByTestId('domain-card')).toBeTruthy();
     });
+
+    it('recherche en erreur (limite atteinte) : message explicite, jamais une roue sans fin', async () => {
+        serve();
+        api.get.mockImplementation((url: string) => {
+            if (url.startsWith('/public/entreprise/annuaire')) return Promise.resolve({ data: { data: directory } });
+            if (url.startsWith('/public/entreprise/acces/moi')) return Promise.resolve({ data: { data: withAccess } });
+            if (url.startsWith('/public/entreprise/recherche-candidats')) {
+                return Promise.reject(Object.assign(new Error('429'), { response: { status: 429 } }));
+            }
+            return Promise.reject(Object.assign(new Error('404'), { response: { status: 404 } }));
+        });
+        mount('/entreprise/candidats');
+        await settle();
+        fireEvent.change(screen.getByTestId('candidate-search'), { target: { value: 'excel' } });
+        await settleSearch();
+        expect(await screen.findByTestId('search-error')).toBeTruthy();
+        expect(screen.queryByTestId('search-loading')).toBeNull();
+    });
 });
 
 describe('C. Page « Mes offres »', () => {

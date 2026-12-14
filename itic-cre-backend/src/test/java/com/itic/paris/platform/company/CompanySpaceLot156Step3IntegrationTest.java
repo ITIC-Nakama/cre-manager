@@ -234,6 +234,15 @@ class CompanySpaceLot156Step3IntegrationTest {
         Map<String, Object> invalid = depositForm("x");
         publicCall(put("/public/entreprise/mes-offres/" + offerId).contentType(MediaType.APPLICATION_JSON)
                 .content(JSON.writeValueAsString(invalid)).cookie(cookie)).andExpect(status().isBadRequest());
+        // Relecture du 14/12 : champ absent -> 400 propre, jamais un 500 (Set.of refuse null).
+        Map<String, Object> sansTeletravail = depositForm("Assistant(e) plumologie encore");
+        sansTeletravail.remove("remoteWork");
+        publicCall(put("/public/entreprise/mes-offres/" + offerId).contentType(MediaType.APPLICATION_JSON)
+                .content(JSON.writeValueAsString(sansTeletravail)).cookie(cookie)).andExpect(status().isBadRequest());
+        Map<String, Object> sansMissions = depositForm("Assistant(e) plumologie encore");
+        sansMissions.remove("missions");
+        publicCall(put("/public/entreprise/mes-offres/" + offerId).contentType(MediaType.APPLICATION_JSON)
+                .content(JSON.writeValueAsString(sansMissions)).cookie(cookie)).andExpect(status().isBadRequest());
 
         // « Poste pourvu » avant publication : 409 (rien à retirer).
         publicCall(post("/public/entreprise/mes-offres/" + offerId + "/pourvu").cookie(cookie))
