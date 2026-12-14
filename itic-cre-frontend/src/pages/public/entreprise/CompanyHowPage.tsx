@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { ArrowRight, Clock3, EyeOff, MailCheck, ShieldCheck, UserRoundSearch } from 'lucide-react';
+import { ArrowRight, Clock3, EyeOff, FileCheck2, MailCheck, ShieldCheck, UserRoundSearch } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { DiagonalReveal, Reveal, WordReveal } from '../../../components/company/motionKit';
 import { photo } from '../../../components/company/photos';
@@ -31,17 +31,23 @@ export default function CompanyHowPage() {
             title: t('company.how.s3_title', 'Échangez avec le Pôle Entreprises'),
             text: t('company.how.s3_text', '« Ce profil m’intéresse » prévient l’équipe, qui revient vers vous. Vous pouvez aussi proposer une offre : elle est relue par l’école avant d’être transmise aux étudiants de la formation visée — jusque dans la messagerie du candidat repéré.'),
         },
+        {
+            icon: FileCheck2,
+            photoName: 'dev-informatique' as const,
+            title: t('company.how.s4_title', 'Déposez vos offres, suivez-les dans « Mes offres »'),
+            text: t('company.how.s4_text', '« Déposer une offre » depuis n’importe quelle page : les formations visées vous sont suggérées — ou l’équipe choisit pour vous. Puis « Mes offres » suit tout : statut, modification tant que l’offre est en relecture, « Poste pourvu » quand c’est signé, duplication pour la suivante.'),
+        },
     ];
     return (
         <>
-            <section className="bg-[#f5f5f7] px-6 pb-16 pt-32 sm:pb-24 sm:pt-44">
-                <div className="mx-auto max-w-4xl text-center">
-                    <Reveal><p className="ee-kicker">{t('company.nav.how', 'Comment ça marche')}</p></Reveal>
-                    <h1 className="ee-hero-title mt-4 text-[#1d1d1f]">
-                        <WordReveal text={t('company.how.title', 'Simple comme trois étapes.')} delay={0.15} />
+            <section className="bg-[var(--ee-sand)] px-6 pb-16 pt-32 sm:pb-24 sm:pt-44">
+                <div className="mx-auto max-w-5xl">
+                    <Reveal><p className="ee-serif text-lg text-[var(--ee-blue-press)]">{t('company.nav.how', 'Comment ça marche')}</p></Reveal>
+                    <h1 className="ee-display ee-display-lg mt-3 text-[var(--ee-navy)]">
+                        <WordReveal text={t('company.how.title', 'Simple, du premier regard à la signature.')} delay={0.15} />
                     </h1>
                     <Reveal index={2}>
-                        <p className="ee-subtitle mx-auto mt-6 max-w-2xl text-[#6e6e73]">
+                        <p className="ee-subtitle mt-6 max-w-2xl text-[#6e6e73]">
                             {t('company.how.intro', 'Pas de compte, pas d’abonnement, pas de frais. Juste des candidats préparés, et une équipe pour vous répondre.')}
                         </p>
                     </Reveal>
@@ -72,8 +78,8 @@ export default function CompanyHowPage() {
             {/* Les règles du jeu */}
             <section className="ee-night ee-slash-top py-20 sm:py-28">
                 <div className="mx-auto max-w-6xl px-6">
-                    <Reveal><p className="ee-kicker">{t('company.how.rules_kicker', 'Bon à savoir')}</p></Reveal>
-                    <Reveal index={1}><h2 className="ee-title mt-3 max-w-3xl text-white">{t('company.how.rules_title', 'Un accès maîtrisé, de bout en bout.')}</h2></Reveal>
+                    <Reveal><p className="ee-serif text-lg text-[#8fb0ff]">{t('company.how.rules_kicker', 'Bon à savoir')}</p></Reveal>
+                    <Reveal index={1}><h2 className="ee-display ee-display-md mt-3 max-w-3xl text-white">{t('company.how.rules_title', 'Un accès maîtrisé, de bout en bout.')}</h2></Reveal>
                     <div className="mt-10 grid gap-x-10 gap-y-8 sm:grid-cols-3">
                         {[
                             { icon: Clock3, title: t('company.how.rule_1', '30 jours, renouvelables'), text: t('company.how.rule_1_text', 'Votre lien d’accès vaut 30 jours. Expiré ? Redemandez-en un en deux minutes, avec la même adresse e-mail.') },

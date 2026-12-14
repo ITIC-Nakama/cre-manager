@@ -102,7 +102,7 @@ export default function CompanyAccessPage() {
                             {t('company.resend.text', 'Votre lien est perdu ou expiré ? Laissez l’adresse e-mail utilisée pour votre accès : un nouveau lien part aussitôt.')}
                         </p>
                         {existing?.active && (
-                            <div className="mt-6 rounded-[1.75rem] bg-white p-6 shadow-sm" data-testid="existing-access">
+                            <div className="mt-6 border border-[#e2e4ea] bg-white p-6" data-testid="existing-access">
                                 <p className="flex items-center gap-2 font-bold text-emerald-700">
                                     <BadgeCheck className="h-5 w-5 shrink-0" aria-hidden="true" />
                                     {t('company.access_page.existing_title', 'Bonne nouvelle : un accès est déjà ouvert sur ce navigateur.')}
@@ -129,7 +129,7 @@ export default function CompanyAccessPage() {
                             {message || t('company.access_page.error_text', 'Il a expiré ou a été retiré.')}
                         </p>
                         {existing?.active ? (
-                            <div className="mt-6 rounded-[1.75rem] bg-white p-6 text-left shadow-sm" data-testid="existing-access">
+                            <div className="mt-6 border border-[#e2e4ea] bg-white p-6 text-left" data-testid="existing-access">
                                 <p className="flex items-center gap-2 font-bold text-emerald-700">
                                     <BadgeCheck className="h-5 w-5 shrink-0" aria-hidden="true" />
                                     {t('company.access_page.existing_title', 'Bonne nouvelle : un accès est déjà ouvert sur ce navigateur.')}
@@ -197,7 +197,7 @@ function ResendForm() {
 
     if (sent) {
         return (
-            <div className="mt-6 rounded-[1.75rem] bg-white p-6 text-left shadow-sm" data-testid="resend-sent" aria-live="polite">
+            <div className="ee-panel mt-6 bg-white p-6 text-left sm:pl-12" data-testid="resend-sent" aria-live="polite">
                 <p className="flex items-center gap-2 font-bold text-[#1d1d1f]">
                     <MailCheck className="h-5 w-5 shrink-0 text-[#2f63ee]" aria-hidden="true" />
                     {t('company.resend.sent_title', 'C’est noté')}
@@ -209,7 +209,7 @@ function ResendForm() {
         );
     }
     return (
-        <form onSubmit={submit} className="mt-6 rounded-[1.75rem] bg-white p-6 text-left shadow-sm" noValidate data-testid="resend-form">
+        <form onSubmit={submit} className="ee-panel mt-6 bg-white p-6 text-left sm:pl-12" noValidate data-testid="resend-form">
             <label htmlFor="renvoi-email" className="block text-sm font-medium text-[#1d1d1f]">
                 {t('company.resend.email', 'E-mail de votre accès')} <span className="text-rose-500">*</span>
             </label>

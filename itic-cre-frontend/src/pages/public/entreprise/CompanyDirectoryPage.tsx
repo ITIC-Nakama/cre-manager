@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, CalendarClock, ChevronRight, Loader2, MapPin, Repeat, Search, Users } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -23,8 +23,10 @@ export default function CompanyDirectoryPage() {
     // Lot 15.6 : « Je cherche… » sur tout l'annuaire (cartes anonymisées, groupées par formation).
     // La requête vit ici (abonnée dès l'ouverture, déclenchée par `enabled`) : un composant monté au moment
     // exact où sa requête se résout peut rater la notification et rester bloqué sur « chargement ».
-    const [typed, setTyped] = useState('');
-    const [query, setQuery] = useState('');
+    // Le champ « Je cherche… » de l'accueil arrive ici avec ?q=… : la recherche part d'emblée.
+    const [params] = useSearchParams();
+    const [typed, setTyped] = useState(() => params.get('q') ?? '');
+    const [query, setQuery] = useState(() => (params.get('q') ?? '').trim());
     useEffect(() => {
         const timer = setTimeout(() => setQuery(typed.trim()), 450);
         return () => clearTimeout(timer);

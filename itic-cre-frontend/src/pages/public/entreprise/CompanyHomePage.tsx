@@ -1,7 +1,7 @@
-import { useRef } from 'react';
-import { Link } from 'react-router-dom';
+import { useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { motion, useScroll, useTransform } from 'motion/react';
-import { ArrowRight, BadgeCheck, ChevronDown, FileCheck2, Inbox, MailCheck, ShieldCheck, Sparkles, UserRoundSearch } from 'lucide-react';
+import { ArrowRight, BadgeCheck, ChevronDown, FileCheck2, Search, ShieldCheck, Sparkles } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { LEVEL_LABEL, levelColor } from '../../../components/company/levelColors';
 import { CountUp, DiagonalReveal, Reveal, WordReveal } from '../../../components/company/motionKit';
@@ -21,7 +21,9 @@ const EMPLOYERS = ['Air France', 'SNCF', 'Leroy Merlin', 'McDonald’s France', 
  */
 export default function CompanyHomePage() {
     const { t } = useTranslation();
+    const navigate = useNavigate();
     const { data } = useCompanyDirectory();
+    const [heroQuery, setHeroQuery] = useState('');
     const heroRef = useRef<HTMLElement>(null);
     const { scrollYProgress } = useScroll({ target: heroRef, offset: ['start start', 'end start'] });
     const parallaxY = useTransform(scrollYProgress, [0, 1], ['0%', '16%']);
@@ -48,15 +50,17 @@ export default function CompanyHomePage() {
                 <motion.span aria-hidden="true" className="absolute inset-y-[-25%] right-[-35%] w-[115%] bg-[#060608] will-change-transform"
                     style={{ rotate: -10 }} initial={{ x: '0%' }} animate={{ x: '145%' }} transition={{ duration: 0.95, ease: EASE, delay: 0.18 }} />
 
-                <div className="relative mx-auto w-full max-w-6xl px-6 pb-28 pt-32 sm:py-40">
+                <div className="relative mx-auto w-full max-w-6xl px-6 pb-24 pt-32 sm:py-36">
                     {data ? (
                         <>
-                            <motion.p className="ee-kicker" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }}
+                            {/* Lot 15.6 : l'accroche du back-office, en serif, au-dessus de l'affiche. */}
+                            <motion.p className="ee-serif text-lg text-[#d6d6db] sm:text-xl" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }}
                                 transition={{ duration: 0.5, ease: EASE, delay: 0.35 }}>
-                                ITIC Paris · {t('company.title', 'Espace Entreprise')}
+                                ITIC Paris · {data.texts.homeTitle}
                             </motion.p>
-                            <h1 className="ee-hero-title mt-4 max-w-4xl text-white">
-                                <WordReveal text={data.texts.homeTitle} delay={0.45} />
+                            {/* Titre d'affiche, géant et condensé (esprit Monument, couleurs ITIC). */}
+                            <h1 className="ee-display ee-display-xl mt-4 max-w-5xl text-white">
+                                <WordReveal text={t('company.home.poster_title', 'Prêts à recruter autrement ?')} delay={0.45} />
                             </h1>
                             {data.texts.homeIntro && (
                                 <motion.p className="ee-subtitle mt-6 max-w-2xl text-[#d6d6db]"
@@ -65,14 +69,34 @@ export default function CompanyHomePage() {
                                     {data.texts.homeIntro}
                                 </motion.p>
                             )}
-                            <motion.div className="mt-9 flex flex-wrap items-center gap-3"
+                            {/* « Je cherche… » : la même recherche que l'annuaire, lancée depuis l'affiche. */}
+                            <motion.form className="mt-9 flex w-full max-w-xl items-center gap-2"
                                 initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }}
-                                transition={{ duration: 0.6, ease: EASE, delay: 1.05 }}>
+                                transition={{ duration: 0.6, ease: EASE, delay: 1 }}
+                                onSubmit={(e) => {
+                                    e.preventDefault();
+                                    tapFeedback();
+                                    navigate(`/entreprise/candidats${heroQuery.trim() ? `?q=${encodeURIComponent(heroQuery.trim())}` : ''}`);
+                                }}>
+                                <label className="relative min-w-0 flex-1">
+                                    <span className="sr-only">{t('company.search.label', 'Je cherche un profil')}</span>
+                                    <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-white/60" aria-hidden="true" />
+                                    <input type="search" value={heroQuery} onChange={(e) => setHeroQuery(e.target.value)} data-testid="hero-search"
+                                        placeholder={t('company.search.placeholder', 'Je cherche… (ex. : RH, alternance, 75, Excel)')}
+                                        className="min-h-[48px] w-full rounded-full border border-white/25 bg-white/10 py-3 pl-12 pr-4 text-[15px] font-medium text-white placeholder:text-white/55 backdrop-blur outline-none transition-colors focus:border-white/60 focus:ring-2 focus:ring-white/30" />
+                                </label>
+                                <button type="submit" className="ee-btn ee-btn-primary !px-5" aria-label={t('company.search.go', 'Chercher')}>
+                                    <Search className="h-4 w-4" aria-hidden="true" />
+                                </button>
+                            </motion.form>
+                            <motion.div className="mt-5 flex flex-wrap items-center gap-3"
+                                initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }}
+                                transition={{ duration: 0.6, ease: EASE, delay: 1.1 }}>
                                 <Link to="/entreprise/candidats" viewTransition onClick={tapFeedback} className="ee-btn ee-btn-primary">
                                     {t('company.home.cta', 'Voir nos candidats')} <ArrowRight className="h-4 w-4" aria-hidden="true" />
                                 </Link>
-                                <Link to="/entreprise/comment-ca-marche" viewTransition onClick={tapFeedback} className="ee-btn ee-btn-quiet">
-                                    {t('company.nav.how', 'Comment ça marche')}
+                                <Link to="/entreprise/deposer-une-offre" viewTransition onClick={tapFeedback} className="ee-btn ee-btn-quiet">
+                                    {t('company.home.cta_deposit', 'Déposer une offre')}
                                 </Link>
                             </motion.div>
                         </>
@@ -108,6 +132,25 @@ export default function CompanyHomePage() {
                             </p>
                             <p className="ee-body mt-2 text-[#6e6e73]">{stat.label}</p>
                         </Reveal>
+                    ))}
+                </div>
+            </section>
+
+            {/* ─── 2 bis. Marquee des domaines, en lettres d'affiche ─────────────── */}
+            <section className="overflow-hidden bg-white pb-16 sm:pb-20" aria-hidden="true">
+                <div className="ee-marquee select-none" data-testid="domains-marquee">
+                    {[0, 1].map((copy) => (
+                        <div key={copy} className="flex shrink-0 items-center gap-8 pr-8">
+                            {data.levels.flatMap((l) => l.domains.map((d) => d.domain)).map((domain, i) => (
+                                <span key={`${copy}-${domain}-${i}`} className="flex shrink-0 items-center gap-8">
+                                    <span className="ee-display ee-display-lg whitespace-nowrap text-[#eef0f4]"
+                                        style={{ WebkitTextStroke: '1px #c8cdd8' }}>
+                                        {domain}
+                                    </span>
+                                    <span className="text-3xl text-[#3f74ff]">✶</span>
+                                </span>
+                            ))}
+                        </div>
                     ))}
                 </div>
             </section>
@@ -151,29 +194,46 @@ export default function CompanyHomePage() {
                 </div>
             </section>
 
-            {/* ─── 4. Comment ça marche, en 3 étapes ─────────────────────────────── */}
-            <section className="bg-white py-20 sm:py-28">
+            {/* ─── 4. Le parcours, en liste numérotée d'affiche (photo au survol) ── */}
+            <section className="ee-navy ee-zigzag py-20 sm:py-28">
                 <div className="mx-auto max-w-6xl px-6">
-                    <Reveal><p className="ee-kicker">{t('company.nav.how', 'Comment ça marche')}</p></Reveal>
-                    <Reveal index={1}><h2 className="ee-title mt-3 max-w-3xl">{t('company.home.how_title', 'Trois étapes, sans compte ni mot de passe.')}</h2></Reveal>
-                    <div className="mt-12 grid gap-6 md:grid-cols-3">
-                        {[
-                            { icon: UserRoundSearch, title: t('company.home.how_1', 'Parcourez des profils anonymes'), text: t('company.home.how_1_text', 'Formation, rythme, disponibilité, zone et compétences clés : de quoi vous faire une idée, sans aucune donnée nominative.') },
-                            { icon: MailCheck, title: t('company.home.how_2', 'Recevez votre lien d’accès'), text: t('company.home.how_2_text', 'Un formulaire court, puis un lien envoyé par e-mail, valable 30 jours. Il ouvre les noms, les CV et les portfolios.') },
-                            { icon: Inbox, title: t('company.home.how_3', 'Contactez, ou proposez une offre'), text: t('company.home.how_3_text', '« Ce profil m’intéresse » prévient le Pôle Entreprises. Vos offres sont relues par l’équipe avant d’être transmises aux étudiants.') },
-                        ].map((step, i) => (
-                            <Reveal key={step.title} index={i} className="rounded-[1.75rem] bg-[#f5f5f7] p-7">
-                                <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[#3f74ff] text-white">
-                                    <step.icon className="h-5 w-5" aria-hidden="true" />
-                                </span>
-                                <p className="mt-5 text-sm font-bold text-[#86868b]">{t('company.home.step', 'Étape {{n}}', { n: i + 1 })}</p>
-                                <h3 className="mt-1 text-xl font-bold tracking-tight">{step.title}</h3>
-                                <p className="ee-body mt-2 text-[#6e6e73]">{step.text}</p>
-                            </Reveal>
-                        ))}
+                    <Reveal><p className="ee-serif text-lg" style={{ color: 'var(--ee-accent-soft)' }}>{t('company.nav.how', 'Comment ça marche')}</p></Reveal>
+                    <Reveal index={1}>
+                        <h2 className="ee-display ee-display-lg mt-3 max-w-4xl" style={{ color: 'var(--ee-sand)' }}>
+                            {t('company.home.how_title_156', 'Du poste à l’alternant, en quatre temps')}
+                        </h2>
+                    </Reveal>
+                    <div className="relative mt-12">
+                        <ol className="relative z-10 max-w-3xl">
+                            {[
+                                { photo: 'vente-commerce', title: t('company.home.path_1', 'Décrivez votre poste'), text: t('company.home.path_1_text', 'Intitulé, missions, rythme, contrat : cinq minutes, sans compte ni mot de passe. Les formations visées vous sont même suggérées.'), to: '/entreprise/deposer-une-offre' },
+                                { photo: 'evenement-campus', title: t('company.home.path_2', 'L’équipe relit votre offre'), text: t('company.home.path_2_text', 'Le Pôle Entreprises vérifie chaque offre avant toute publication — délai annoncé, et tenu.'), to: '/entreprise/comment-ca-marche' },
+                                { photo: 'dev-informatique', title: t('company.home.path_3', 'Elle part vers les bonnes formations'), text: t('company.home.path_3_text', 'Publiée dans « Offres d’emploi » et signalée aux étudiants des formations visées, jusque dans la messagerie du candidat repéré.'), to: '/entreprise/candidats' },
+                                { photo: 'rentree-mastere', title: t('company.home.path_4', 'Suivez tout dans « Mes offres »'), text: t('company.home.path_4_text', 'Statut, modification tant que l’offre est en relecture, « Poste pourvu » quand c’est signé, duplication pour la suivante.'), to: '/entreprise/mes-offres' },
+                            ].map((step, i) => (
+                                <Reveal as="li" key={step.title} index={i} className="group ee-rule text-[#eef2f8]/20">
+                                    <Link to={step.to} viewTransition onClick={tapFeedback} className="ee-numbered-row relative" data-testid="path-step">
+                                        <span className="ee-numbered-num" aria-hidden="true">0{i + 1}</span>
+                                        <span className="min-w-0">
+                                            <span className="flex items-center gap-3">
+                                                <span className="ee-display ee-display-md transition-colors" style={{ color: 'var(--ee-sand)' }}>{step.title}</span>
+                                                <ArrowRight className="h-5 w-5 shrink-0 text-[#7FA3FF] opacity-0 transition-[opacity,transform] duration-300 group-hover:translate-x-1 group-hover:opacity-100" aria-hidden="true" />
+                                            </span>
+                                            <span className="ee-body mt-2 block max-w-xl" style={{ color: 'var(--ee-night-soft)' }}>{step.text}</span>
+                                        </span>
+                                        {/* Photo d'ambiance qui apparaît au survol (ordinateur seulement, décorative). */}
+                                        <span aria-hidden="true"
+                                            className="pointer-events-none absolute right-0 top-1/2 hidden h-44 w-64 -translate-y-1/2 rotate-[-4deg] overflow-hidden rounded-[1.2rem] opacity-0 shadow-2xl transition-[opacity,transform] duration-300 group-hover:rotate-[-1deg] group-hover:opacity-100 lg:block">
+                                            <Photo photo={photo(step.photo as Parameters<typeof photo>[0])} sizes="256px" className="h-full" />
+                                        </span>
+                                    </Link>
+                                </Reveal>
+                            ))}
+                        </ol>
                     </div>
-                    <Reveal index={3} className="mt-10">
-                        <Link to="/entreprise/comment-ca-marche" viewTransition className="ee-link ee-body inline-flex items-center gap-1.5">
+                    <Reveal index={4} className="mt-10">
+                        <Link to="/entreprise/comment-ca-marche" viewTransition
+                            className="ee-underline ee-body inline-flex items-center gap-1.5 font-semibold" style={{ color: 'var(--ee-accent-soft)' }}>
                             {t('company.home.how_more', 'Le fonctionnement en détail')} <ArrowRight className="h-4 w-4" aria-hidden="true" />
                         </Link>
                     </Reveal>
@@ -237,21 +297,30 @@ export default function CompanyHomePage() {
                 </div>
             </section>
 
-            {/* ─── 7. Appel à l'action ────────────────────────────────────────────── */}
-            <section className="bg-[#f5f5f7] py-20 text-center sm:py-28">
-                <div className="mx-auto max-w-3xl px-6">
+            {/* ─── 7. Appel à l'action : bandes d'affiche empilées ────────────────── */}
+            <section className="bg-white pt-14 text-center sm:pt-20">
+                <div className="mx-auto max-w-3xl px-6 pb-12">
                     <Reveal><h2 className="ee-title">{t('company.home.final_title', 'Votre prochain alternant est peut-être déjà là.')}</h2></Reveal>
                     <Reveal index={1}>
                         <p className="ee-body mt-4 text-[#6e6e73]">
                             {t('company.home.final_text', '{{count}} CV vous attendent, classés par formation. L’accès complet ne prend que deux minutes.', { count: totalCv })}
                         </p>
                     </Reveal>
-                    <Reveal index={2} className="mt-8">
-                        <Link to="/entreprise/candidats" viewTransition onClick={tapFeedback} className="ee-btn ee-btn-primary">
-                            {t('company.home.cta', 'Voir nos candidats')} <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                        </Link>
-                    </Reveal>
                 </div>
+                <nav aria-label={t('company.home.bands_label', 'Et maintenant ?')} data-testid="cta-bands">
+                    <Link to="/entreprise/deposer-une-offre" viewTransition onClick={tapFeedback} className="ee-band ee-band-blue">
+                        <span className="ee-display ee-display-lg text-left">{t('company.home.cta_deposit', 'Déposer une offre')}</span>
+                        <ArrowRight className="h-9 w-9 shrink-0 sm:h-14 sm:w-14" aria-hidden="true" />
+                    </Link>
+                    <Link to="/entreprise/candidats" viewTransition onClick={tapFeedback} className="ee-band ee-band-orange">
+                        <span className="ee-display ee-display-lg text-left">{t('company.home.cta', 'Voir nos candidats')}</span>
+                        <ArrowRight className="h-9 w-9 shrink-0 sm:h-14 sm:w-14" aria-hidden="true" />
+                    </Link>
+                    <Link to="/entreprise/questions-frequentes" viewTransition onClick={tapFeedback} className="ee-band ee-band-navy">
+                        <span className="ee-display ee-display-lg text-left">{t('company.home.cta_faq', 'Une question ?')}</span>
+                        <ArrowRight className="h-9 w-9 shrink-0 sm:h-14 sm:w-14" aria-hidden="true" />
+                    </Link>
+                </nav>
             </section>
 
             </>}

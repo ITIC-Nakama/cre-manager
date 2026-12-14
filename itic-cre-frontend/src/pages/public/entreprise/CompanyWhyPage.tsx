@@ -23,13 +23,13 @@ export default function CompanyWhyPage() {
                     <Photo photo={photo('evenement-campus')} eager sizes="100vw" />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/60 to-black/40" />
                 </div>
-                <div className="relative mx-auto max-w-4xl text-center">
-                    <Reveal><p className="ee-kicker">{t('company.nav.why', 'Pourquoi recruter à ITIC')}</p></Reveal>
-                    <h1 className="ee-hero-title mt-4 text-white">
+                <div className="relative mx-auto max-w-5xl">
+                    <Reveal><p className="ee-serif text-lg text-[#8fb0ff]">{t('company.nav.why', 'Pourquoi recruter à ITIC')}</p></Reveal>
+                    <h1 className="ee-display ee-display-lg mt-3 text-white">
                         <WordReveal text={t('company.why.title', 'L’alternance, c’est notre métier depuis 1986.')} delay={0.15} />
                     </h1>
                     <Reveal index={2}>
-                        <p className="ee-subtitle mx-auto mt-6 max-w-2xl text-[#d6d6db]">
+                        <p className="ee-subtitle mt-6 max-w-2xl text-[#d6d6db]">
                             {t('company.why.intro', 'Du BTS au Mastère, l’école forme des candidats qui connaissent le rythme de l’entreprise — et une équipe dédiée vous accompagne jusqu’à la signature.')}
                         </p>
                     </Reveal>
