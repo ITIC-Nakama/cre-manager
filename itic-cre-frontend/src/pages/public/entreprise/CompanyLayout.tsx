@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, Outlet, useLocation, useSearchParams } from 'react-router-dom';
 import { useScrollTopOnNavigate } from '../../../components/company/useScrollTopOnNavigate';
+import { useWindowScroll } from '../../../components/company/useWindowScroll';
 import { useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { BadgeCheck, CircleHelp, MapPin, Menu, Phone, Send, Sparkles } from 'lucide-react';
@@ -67,6 +68,8 @@ export default function CompanyLayout() {
     const { t, i18n } = useTranslation();
     const [params] = useSearchParams();
     const { pathname } = useLocation();
+    // Ordre voulu : la fenêtre redevient le conteneur de défilement avant le retour en haut.
+    useWindowScroll();
     useScrollTopOnNavigate();
     // Lien privé : la clé de l'adresse est gardée pour la visite (avant toute requête).
     const [ready] = useState(() => {
