@@ -331,6 +331,78 @@ export function resendCompanyAccess(form: { email: string; website?: string; for
     return apiClient.post('/public/entreprise/acces/renvoyer', form, { params: keyParams() }).then(() => undefined);
 }
 
+// ─── Lot 15.7 : Forum alternance ────────────────────────────────────────────────────
+
+/** Page publique du forum (404 si le forum est coupé ou sans date : la page ne s'affiche pas). */
+export interface CompanyForumInfo {
+    /** Date du forum (AAAA-MM-JJ). */
+    date: string;
+    title: string;
+    intro: string;
+    place: string;
+    /** Date non passée : le formulaire d'inscription est ouvert. */
+    registrationOpen: boolean;
+}
+
+export interface CompanyForumRegisterForm {
+    company: string;
+    contactName: string;
+    jobTitle?: string;
+    email: string;
+    phone?: string;
+    attendees: number;
+    sectors?: string;
+    message?: string;
+    /** Champ piège (robots) : toujours vide pour un humain. */
+    website?: string;
+    formElapsedMs?: number;
+}
+
+export function fetchCompanyForum(): Promise<CompanyForumInfo> {
+    return apiClient.get('/public/entreprise/forum', { params: keyParams() }).then((r) => unwrap<CompanyForumInfo>(r));
+}
+
+export function registerCompanyForum(form: CompanyForumRegisterForm): Promise<void> {
+    return apiClient.post('/public/entreprise/forum/inscriptions', form, { params: keyParams() }).then(() => undefined);
+}
+
+/** Une inscription, vue par l'équipe. */
+export interface AdminForumRegistration {
+    id: string;
+    forumDate: string;
+    company: string;
+    contactName: string;
+    jobTitle: string | null;
+    email: string;
+    phone: string | null;
+    attendees: number;
+    sectors: string | null;
+    message: string | null;
+    createdAt: string;
+}
+
+/** Réglages + inscriptions (GET /company-space/forum). default* : textes de repli affichés si un champ est vide. */
+export interface AdminForum {
+    enabled: boolean;
+    date: string | null;
+    title: string | null;
+    intro: string | null;
+    place: string | null;
+    defaultTitle: string;
+    defaultIntro: string;
+    defaultPlace: string;
+    registrations: AdminForumRegistration[];
+}
+
+/** Champs absents : inchangés ; date vide : forum sans date (page coupée). */
+export interface ForumSettingsForm { enabled?: boolean; date?: string; title?: string; intro?: string; place?: string }
+
+export const fetchAdminForum = () => apiClient.get('/company-space/forum').then((r) => unwrap<AdminForum>(r));
+export const updateForumSettings = (form: ForumSettingsForm) =>
+    apiClient.put('/company-space/forum/settings', form).then((r) => unwrap<AdminForum>(r));
+export const deleteForumRegistration = (id: string) =>
+    apiClient.delete(`/company-space/forum/registrations/${encodeURIComponent(id)}`).then(() => undefined);
+
 // ─── Back-office ────────────────────────────────────────────────────────────────────
 
 export interface PromotionRef { id: string; name: string }

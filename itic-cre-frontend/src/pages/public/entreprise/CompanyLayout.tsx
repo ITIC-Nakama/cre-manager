@@ -4,7 +4,7 @@ import { useScrollTopOnNavigate } from '../../../components/company/useScrollTop
 import { useWindowScroll } from '../../../components/company/useWindowScroll';
 import { useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
-import { BadgeCheck, CircleHelp, MapPin, Menu, Phone, Send, Sparkles } from 'lucide-react';
+import { BadgeCheck, CalendarDays, MapPin, Menu, Phone, Send, Sparkles } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import logoWhite from '../../../assets/itic-paris-logo-white.svg';
 import CompanyRequestModal from '../../../components/company/CompanyRequestModal';
@@ -13,6 +13,7 @@ import EeIntro from '../../../components/company/EeIntro';
 import { introWanted } from '../../../components/company/introGate';
 import EeMenu from '../../../components/company/EeMenu';
 import EeFloatingDeposit from '../../../components/company/EeFloatingDeposit';
+import EeForumAnnounce from '../../../components/company/EeForumAnnounce';
 import { useParisClock } from '../../../components/company/useParisClock';
 import { infoFeedback } from '../../../components/company/feedback';
 import { leaveCompanyAccess, rememberCompanySpaceKey } from '../../../api-s/requests/CompanySpaceRequest';
@@ -114,14 +115,14 @@ export default function CompanyLayout() {
     // (corrections du 12/12), la page explique elle-même quoi faire.
     const showAccess = !!access?.active && pathname !== '/entreprise/acces';
 
+    // Lot 15.7 : « Comment ça marche » et « Questions fréquentes » quittent le menu (pages supprimées).
     const menuItems = [
         { to: '/entreprise', label: t('company.nav.home', 'Accueil') },
         { to: '/entreprise/candidats', label: t('company.nav.candidates', 'Nos candidats') },
-        { to: '/entreprise/comment-ca-marche', label: t('company.nav.how', 'Comment ça marche') },
-        { to: '/entreprise/pourquoi-itic', label: t('company.nav.why', 'Pourquoi recruter à ITIC') },
-        { to: '/entreprise/questions-frequentes', label: t('company.nav.faq', 'Questions fréquentes') },
         ...(access?.active ? [{ to: '/entreprise/mes-offres', label: t('company.nav.my_offers', 'Mes offres') }] : []),
+        { to: '/entreprise/pourquoi-itic', label: t('company.nav.why', 'Pourquoi recruter à ITIC') },
         { to: '/entreprise/deposer-une-offre', label: t('company.nav.deposit', 'Déposer une offre'), strong: true },
+        { to: '/entreprise/forum-alternance', label: t('company.nav.forum', 'Forum alternance') },
     ];
 
     const accessPill = showAccess && (
@@ -296,8 +297,8 @@ export default function CompanyLayout() {
                                 <button type="button" onClick={() => setContactOpen(true)} className="ee-btn ee-btn-quiet">
                                     <Send className="h-4 w-4" aria-hidden="true" /> {t('company.contact_form', 'Ou écrivez-nous')}
                                 </button>
-                                <Link to="/entreprise/questions-frequentes" viewTransition className="ee-btn ee-btn-quiet">
-                                    <CircleHelp className="h-4 w-4" aria-hidden="true" /> {t('company.nav.faq', 'Questions fréquentes')}
+                                <Link to="/entreprise/forum-alternance" viewTransition className="ee-btn ee-btn-quiet">
+                                    <CalendarDays className="h-4 w-4" aria-hidden="true" /> {t('company.nav.forum', 'Forum alternance')}
                                 </Link>
                                 <Link to="/entreprise/pourquoi-itic" viewTransition className="ee-btn ee-btn-quiet">
                                     <Sparkles className="h-4 w-4" aria-hidden="true" /> {t('company.nav.why', 'Pourquoi recruter à ITIC')}
@@ -319,6 +320,8 @@ export default function CompanyLayout() {
                 )}
                 {/* Lot 15.6 : « Déposer une offre » toujours à portée de main, en bas à droite. */}
                 {ready && !isError && <EeFloatingDeposit hidden={menuOpen} />}
+                {/* Lot 15.7 : annonce du forum, une fois par visite, jamais sur la page du forum. */}
+                {ready && !isError && <EeForumAnnounce suspended={menuOpen || intro} />}
                 {contactOpen && <CompanyRequestModal onClose={() => setContactOpen(false)} />}
             </div>
         </MotionConfig>

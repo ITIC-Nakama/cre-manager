@@ -27,9 +27,8 @@ const CompanyHomePage = lazy(() => import('./pages/public/entreprise/CompanyHome
 const CompanyDirectoryPage = lazy(() => import('./pages/public/entreprise/CompanyDirectoryPage'))
 const CompanyProgramPage = lazy(() => import('./pages/public/entreprise/CompanyProgramPage'))
 const CompanyAccessPage = lazy(() => import('./pages/public/entreprise/CompanyAccessPage'))
-const CompanyHowPage = lazy(() => import('./pages/public/entreprise/CompanyHowPage'))
 const CompanyWhyPage = lazy(() => import('./pages/public/entreprise/CompanyWhyPage'))
-const CompanyFaqPage = lazy(() => import('./pages/public/entreprise/CompanyFaqPage'))
+const CompanyForumPage = lazy(() => import('./pages/public/entreprise/CompanyForumPage'))
 const CompanyThanksPage = lazy(() => import('./pages/public/entreprise/CompanyThanksPage'))
 const CompanyDepositPage = lazy(() => import('./pages/public/entreprise/CompanyDepositPage'))
 const CompanyOffersPage = lazy(() => import('./pages/public/entreprise/CompanyOffersPage'))
@@ -147,9 +146,12 @@ function App() {
           <Route path="/entreprise" element={<CompanyHomePage />} />
           <Route path="/entreprise/candidats" element={<CompanyDirectoryPage />} />
           <Route path="/entreprise/candidats/:slug" element={<CompanyProgramPage />} />
-          <Route path="/entreprise/comment-ca-marche" element={<CompanyHowPage />} />
           <Route path="/entreprise/pourquoi-itic" element={<CompanyWhyPage />} />
-          <Route path="/entreprise/questions-frequentes" element={<CompanyFaqPage />} />
+          {/* Lot 15.7 : page du Forum alternance (présentation + inscription). */}
+          <Route path="/entreprise/forum-alternance" element={<CompanyForumPage />} />
+          {/* Lot 15.7 : anciennes pages supprimées — les liens déjà envoyés retombent sur l'accueil, jamais en 404. */}
+          <Route path="/entreprise/comment-ca-marche" element={<Navigate to="/entreprise" replace />} />
+          <Route path="/entreprise/questions-frequentes" element={<Navigate to="/entreprise" replace />} />
           {/* Lot 15.5 : confirmation après l'envoi de la demande d'accès. */}
           <Route path="/entreprise/merci" element={<CompanyThanksPage />} />
           {/* Lot 15.6 : dépôt d'offre direct (avec un accès valable, sinon via la demande d'accès). */}
