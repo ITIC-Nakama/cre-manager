@@ -162,6 +162,21 @@ public class NotificationEmailService {
         sendHtml(to, subject, html);
     }
 
+    /** Lot 15.2 : lien d'accès aux profils complets, envoyé à l'entreprise (valable N jours, réglable). */
+    @Async
+    public void sendCompanySpaceAccessLink(String to, String contactName, String companyName, String accessUrl,
+                                           String expiresOn, String offerTitle, String reviewDelay) {
+        String html = emailTemplateService.renderCompanySpaceAccessEmail(contactName, companyName, accessUrl, expiresOn,
+                offerTitle, reviewDelay);
+        sendHtml(to, "Votre accès aux profils des candidats d'ITIC Paris", html);
+    }
+
+    /** Lot 15.3 : e-mail d'une offre d'entreprise (validée, refusée, à valider, proposée à un candidat). */
+    @Async
+    public void sendCompanySpaceOfferMail(String to, String subject, OfferMail mail) {
+        sendHtml(to, subject, emailTemplateService.renderCompanySpaceOfferEmail(mail));
+    }
+
     @Async
     public void sendAccountCredentials(String email, String firstName, String lang,
                                         String temporaryPassword, boolean isNewAccount) {

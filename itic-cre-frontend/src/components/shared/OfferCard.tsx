@@ -1,4 +1,4 @@
-import { Building2, FileSignature, Layers, MapPin, CheckCircle2, ExternalLink, UserMinus, ArrowUpRight, Globe } from 'lucide-react';
+import { Building2, FileSignature, Layers, MapPin, CheckCircle2, ExternalLink, UserMinus, ArrowUpRight, Globe, Store } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import type { JobOffer } from '../../types/models/JobOffer';
@@ -140,6 +140,16 @@ export default function OfferCard({
                 }`}>
                     <FileSignature className="h-3 w-3" />{offer.contractType.label}
                 </span>
+                {/* Lot 15.3 : offre déposée par une entreprise dans l'Espace entreprise (relue par l'équipe). */}
+                {offer.fromCompanySpace && (
+                    <span data-testid="company-space-badge" className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border ${
+                        isItic
+                            ? 'bg-white/20 text-white border-white/30'
+                            : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border-emerald-200/70 dark:border-emerald-900/50'
+                    }`}>
+                        <Store className="h-3 w-3" />{t('company_offers.badge', 'Espace entreprise')}
+                    </span>
+                )}
                 {channel !== 'none' && (
                     <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold border ${
                         isItic

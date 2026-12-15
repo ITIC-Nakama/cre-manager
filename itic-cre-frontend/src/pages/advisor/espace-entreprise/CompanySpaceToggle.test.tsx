@@ -26,7 +26,7 @@ function mockApi() {
         url === '/public/config' ? { companySpaceEnabled: enabled }
             : url.includes('conversations') ? { badge: 0, mine: 0, unassigned: 0, total: 0 }
                 : url.includes('new-count') ? { count: 0 }
-                    : url.includes('/company-space/programs') ? [] : 0 } }));
+                    : url.includes('/company-space/pro') ? [] : 0 } }));
 }
 
 function wrap(ui: React.ReactElement, path = '/') {

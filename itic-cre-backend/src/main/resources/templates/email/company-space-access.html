@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html th:lang="${lang}" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <meta name="color-scheme" content="light dark"/>
+    <meta name="supported-color-schemes" content="light dark"/>
+    <title th:text="${brandName}">ITIC Paris CRE</title>
+    <style>
+        @media (prefers-color-scheme: dark) {
+            .bg-page { background-color: #020203 !important; }
+            .bg-card { background-color: #15171f !important; }
+            .bg-notice { background-color: #1e2130 !important; }
+            .text-primary { color: #ffffff !important; }
+            .text-secondary { color: #9aa0a6 !important; }
+        }
+    </style>
+</head>
+<!-- Lot 15.5 : e-mail sobre, esprit page produit — une grande image, un bouton clair.
+     Tableaux et styles en ligne uniquement : compatible Outlook, Gmail, Apple Mail. -->
+<body class="bg-page" style="margin:0;padding:0;background-color:#f5f5f7;font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;" bgcolor="#f5f5f7">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="bg-page" style="background-color:#f5f5f7;padding:40px 0;" bgcolor="#f5f5f7">
+        <tr>
+            <td align="center" style="padding:0 16px;">
+                <table role="presentation" width="600" cellpadding="0" cellspacing="0" class="bg-card"
+                       style="max-width:600px;width:100%;background-color:#ffffff;border-radius:24px;overflow:hidden;box-shadow:0 18px 50px rgba(0,0,0,0.10);" bgcolor="#ffffff">
+
+                    <!-- Grande image : le campus (alt explicite si les images sont bloquées) -->
+                    <tr>
+                        <td>
+                            <img th:src="${heroUrl}" width="600" alt="Le campus d'ITIC Paris"
+                                 style="display:block;width:100%;height:auto;border:0;background-color:#1d1d1f;color:#ffffff;font-size:14px;padding:0;"/>
+                        </td>
+                    </tr>
+
+                    <!-- Corps -->
+                    <tr>
+                        <td style="padding:36px 40px 8px 40px;">
+                            <p class="text-secondary" style="margin:0 0 14px 0;font-size:11px;font-weight:700;letter-spacing:3px;text-transform:uppercase;color:#86868b;">Espace entreprise &middot; ITIC Paris</p>
+                            <h1 class="text-primary" style="margin:0 0 18px 0;font-size:26px;line-height:1.25;font-weight:700;letter-spacing:-0.3px;color:#1d1d1f;">Vos profils vous attendent.</h1>
+                            <p class="text-primary" style="margin:0 0 16px 0;font-size:16px;line-height:1.6;color:#1d1d1f;">Bonjour <span th:text="${contactName}">Nom</span>,</p>
+                            <p class="text-secondary" style="margin:0 0 16px 0;font-size:15px;line-height:1.6;color:#6e6e73;">
+                                Merci pour votre demande. Ce lien ouvre les profils complets et les CV des étudiants d'ITIC Paris pour
+                                <strong style="color:#1d1d1f;" th:text="${companyName}">Entreprise</strong>, sans compte ni mot de passe.
+                            </p>
+                            <p th:if="${offerTitle != null}" class="text-secondary" style="margin:0 0 16px 0;font-size:15px;line-height:1.6;color:#6e6e73;">
+                                Votre offre « <strong style="color:#1d1d1f;" th:text="${offerTitle}">Poste</strong> » est bien reçue : l'équipe du Pôle Entreprises la relit avant toute publication<th:block th:if="${reviewDelay != null}"> (délai annoncé : <th:block th:text="${reviewDelay}">2 jours ouvrés</th:block>)</th:block>.
+                            </p>
+                        </td>
+                    </tr>
+
+                    <!-- Bouton -->
+                    <tr>
+                        <td align="center" style="padding:8px 40px 28px 40px;">
+                            <table role="presentation" cellpadding="0" cellspacing="0">
+                                <tr>
+                                    <td style="background-color:#3f74ff;border-radius:999px;" bgcolor="#3f74ff">
+                                        <a th:href="${accessUrl}" target="_blank"
+                                           style="display:inline-block;padding:15px 44px;color:#ffffff;font-size:15px;font-weight:700;text-decoration:none;">Ouvrir mon accès</a>
+                                    </td>
+                                </tr>
+                            </table>
+                            <p class="text-secondary" style="margin:14px 0 0 0;font-size:12px;line-height:1.5;color:#86868b;">
+                                Lien personnel, valable jusqu'au <strong th:text="${expiresOn}">01/01/2027</strong>. Ne le transférez pas.
+                            </p>
+                        </td>
+                    </tr>
+
+                    <!-- Règles d'usage -->
+                    <tr>
+                        <td style="padding:0 40px 32px 40px;">
+                            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="bg-notice"
+                                   style="background-color:#f5f5f7;border-radius:16px;" bgcolor="#f5f5f7">
+                                <tr>
+                                    <td style="padding:18px 22px;">
+                                        <p class="text-secondary" style="margin:0;font-size:13px;line-height:1.6;color:#6e6e73;">
+                                            Les CV sont réservés au recrutement d'étudiants d'ITIC Paris. Les consultations de profils et de CV sont enregistrées.
+                                            Le contrat d'alternance se fait avec l'école pour les candidats qu'elle vous présente.
+                                        </p>
+                                    </td>
+                                </tr>
+                            </table>
+                            <p class="text-secondary" style="margin:16px 0 0 0;font-size:12px;line-height:1.6;color:#86868b;">
+                                Vous n'êtes pas à l'origine de cette demande ? Ignorez cet e-mail : sans clic sur le lien, aucun accès n'est ouvert.
+                                <a th:href="${privacyUrl}" style="color:#3f74ff;">Politique de confidentialité</a>
+                            </p>
+                        </td>
+                    </tr>
+                </table>
+
+                <!-- Pied de page -->
+                <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;">
+                    <tr>
+                        <td align="center" style="padding:22px 20px 0 20px;">
+                            <p class="text-secondary" style="margin:0 0 4px 0;font-size:13px;font-weight:700;color:#6e6e73;">
+                                <span th:text="${brandName}">ITIC Paris CRE</span>
+                            </p>
+                            <p class="text-secondary" style="margin:0;font-size:11px;color:#86868b;line-height:1.5;">
+                                <span th:if="${lang == 'en'}">This email was sent automatically by <span th:text="${brandName}">ITIC Paris CRE</span>. Do not reply to this message.</span>
+                                <span th:if="${lang != 'en'}">Cet email a été envoyé automatiquement par <span th:text="${brandName}">ITIC Paris CRE</span>. Ne pas répondre à ce message.</span>
+                            </p>
+                        </td>
+                    </tr>
+                </table>
+            </td>
+        </tr>
+    </table>
+</body>
+</html>

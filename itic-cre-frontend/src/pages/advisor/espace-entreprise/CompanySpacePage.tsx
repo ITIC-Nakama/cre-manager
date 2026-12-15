@@ -1,8 +1,11 @@
 import { useSearchParams } from 'react-router-dom';
-import { BarChart3, Building2, ExternalLink, GraduationCap, Inbox, Settings2 } from 'lucide-react';
+import { BarChart3, Briefcase, BriefcaseBusiness, Building2, ExternalLink, GraduationCap, Inbox, Settings2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useUserStore } from '../../../store/UserStore';
 import { Role } from '../../../types/models/Auth';
+import { useQuery } from '@tanstack/react-query';
+import { fetchCompanySpaceSettings } from '../../../api-s/requests/CompanySpaceRequest';
+import { SETTINGS_KEY } from './queryKeys';
 import { useNewCompanyRequestCount } from './useNewCompanyRequestCount';
 import { usePublicConfig } from '../../../hooks/usePublicConfig';
 import NotAvailablePage from '../../../components/shared/NotAvailablePage';
@@ -10,8 +13,10 @@ import ProgramsTab from './ProgramsTab';
 import RequestsTab from './RequestsTab';
 import StatsTab from './StatsTab';
 import SettingsTab from './SettingsTab';
+import CompaniesTab from './CompaniesTab';
+import OffersTab from './OffersTab';
 
-type Tab = 'formations' | 'demandes' | 'statistiques' | 'reglages';
+type Tab = 'formations' | 'demandes' | 'offres' | 'entreprises' | 'statistiques' | 'reglages';
 
 /** /supervisor/espace-entreprise : back-office de l'Espace entreprise (vouvoiement). */
 export default function CompanySpacePage() {
@@ -22,13 +27,26 @@ export default function CompanySpacePage() {
     const tab = (params.get('onglet') as Tab) || 'formations';
     // Lot 10 : espace masqué → page réservée aux admins (adresse directe), aucun menu n'y mène.
     const { companySpaceEnabled, isPending } = usePublicConfig();
-    const { data: newCount } = useNewCompanyRequestCount(!isPending && (companySpaceEnabled || isAdmin));
+    const { data: badges } = useNewCompanyRequestCount(!isPending && (companySpaceEnabled || isAdmin));
+    // Lot 15.6 : avec l'accès par lien privé, « Ouvrir l'Espace entreprise » doit emporter la clé —
+    // sans elle, la vitrine répond « Page non disponible » et l'équipe croit l'espace en panne.
+    const { data: spaceSettings, isLoading: settingsLoading } = useQuery({
+        queryKey: SETTINGS_KEY,
+        queryFn: fetchCompanySpaceSettings,
+        enabled: !isPending && companySpaceEnabled,
+        staleTime: 60_000,
+    });
+    const publicUrl = spaceSettings?.privateAccess ? `/entreprise?cle=${encodeURIComponent(spaceSettings.accessKey)}` : '/entreprise';
 
     const tabs: { key: Tab; label: string; icon: React.ReactNode; badge?: number }[] = [
         { key: 'formations', label: t('company_admin.tabs.programs', 'Formations de la CVthèque'), icon: <GraduationCap className="h-4 w-4" /> },
-        { key: 'demandes', label: t('company_admin.tabs.requests', 'Demandes'), icon: <Inbox className="h-4 w-4" />, badge: newCount },
+        { key: 'demandes', label: t('company_admin.tabs.requests', 'Demandes'), icon: <Inbox className="h-4 w-4" />, badge: badges?.count },
+        // Lot 15.3 : offres déposées par les entreprises (pastille : valideurs seulement).
+        { key: 'offres', label: t('company_admin.tabs.offers', 'Offres à valider'), icon: <BriefcaseBusiness className="h-4 w-4" />, badge: badges?.offersToValidate },
+        // Lot 15.2 : entreprises qui ont demandé un accès aux profils complets ; lot 15.4 : pastille = demandes à valider.
+        { key: 'entreprises', label: t('company_admin.tabs.companies', 'Entreprises'), icon: <Briefcase className="h-4 w-4" />, badge: badges?.accessToApprove },
         { key: 'statistiques', label: t('company_admin.tabs.stats', 'Statistiques'), icon: <BarChart3 className="h-4 w-4" /> },
-        { key: 'reglages', label: t('company_admin.tabs.settings', 'Textes et accès'), icon: <Settings2 className="h-4 w-4" /> },
+        { key: 'reglages', label: t('company_admin.tabs.settings', 'Réglages'), icon: <Settings2 className="h-4 w-4" /> },
     ];
 
     if (isPending) return null;
@@ -47,10 +65,10 @@ export default function CompanySpacePage() {
                         <Building2 className="h-6 w-6 text-[#3f74ff]" /> {t('company_admin.title', 'Espace entreprise')}
                     </h1>
                     <p className="text-sm text-slate-500 dark:text-[#9aa0a6] mt-1 max-w-3xl">
-                        {t('company_admin.subtitle', 'L’annuaire public des CV pour les entreprises. Un étudiant y apparaît automatiquement quand son CV est validé, tant qu’il n’a pas de contrat, que son compte est actif et qu’il ne s’y est pas opposé.')}
+                        {t('company_admin.subtitle', 'L’annuaire public des CV pour les entreprises. Un étudiant y apparaît automatiquement quand son CV est validé, tant qu’il n’est pas en alternance ou en contrat (critère réglable), que son compte est actif et qu’il ne s’y est pas opposé.')}
                     </p>
                 </div>
-                {companySpaceEnabled && <a href="/entreprise" target="_blank" rel="noreferrer"
+                {companySpaceEnabled && !settingsLoading && <a href={publicUrl} target="_blank" rel="noreferrer"
                     className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800">
                     <ExternalLink className="h-4 w-4" /> {t('company_admin.open_public', 'Ouvrir l’Espace entreprise')}
                 </a>}
@@ -71,6 +89,8 @@ export default function CompanySpacePage() {
 
             {tab === 'formations' && <ProgramsTab isAdmin={isAdmin} />}
             {tab === 'demandes' && <RequestsTab />}
+            {tab === 'offres' && <OffersTab />}
+            {tab === 'entreprises' && <CompaniesTab isAdmin={isAdmin} />}
             {tab === 'statistiques' && <StatsTab />}
             {tab === 'reglages' && <SettingsTab isAdmin={isAdmin} />}
         </div>

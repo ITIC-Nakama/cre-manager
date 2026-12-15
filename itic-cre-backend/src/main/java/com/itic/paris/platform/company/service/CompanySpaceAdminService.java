@@ -15,6 +15,9 @@ import com.itic.paris.platform.auth.repository.UserRepository;
 import com.itic.paris.platform.company.model.CompanySpaceProgram;
 import com.itic.paris.platform.company.model.CompanySpaceRequest;
 import com.itic.paris.platform.company.model.CompanySpaceSettings;
+import com.itic.paris.platform.company.repository.CompanySpaceAccessTokenRepository;
+import com.itic.paris.platform.company.repository.CompanySpaceCompanyRepository;
+import com.itic.paris.platform.company.repository.CompanySpaceProfileViewRepository;
 import com.itic.paris.platform.company.repository.CompanySpaceProgramRepository;
 import com.itic.paris.platform.company.repository.CompanySpaceRequestRepository;
 import com.itic.paris.platform.company.repository.CompanySpaceSettingsRepository;
@@ -59,6 +62,7 @@ public class CompanySpaceAdminService {
     private static final java.util.regex.Pattern SLUG = java.util.regex.Pattern.compile("^[a-z0-9]+(-[a-z0-9]+)*$");
     private static final java.util.regex.Pattern EMAIL = java.util.regex.Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
     private static final String AUDIT_TARGET = "COMPANY_SPACE";
+    private static final java.util.regex.Pattern COLOR = java.util.regex.Pattern.compile("^#[0-9a-fA-F]{6}$");
 
     public record PromotionRef(UUID id, String name) {
     }
@@ -114,22 +118,36 @@ public class CompanySpaceAdminService {
 
     public record AdminSettings(String homeTitle, String homeIntro, String contactTitle, String contactText,
                                 String address, String phone, String promotionIntro, String warningText,
-                                String notificationEmail, boolean privateAccess, String accessKey) {
+                                String notificationEmail, boolean privateAccess, String accessKey,
+                                boolean hideEmptyPrograms, String levelColorBts, String levelColorBachelor,
+                                String levelColorMastere, int accessLinkDays, boolean accessApprovalRequired,
+                                String candidateContractRule, int companyRetentionMonths, String offerReviewDelayText,
+                                String offerReviewDelay) {
     }
 
     public record SettingsForm(String homeTitle, String homeIntro, String contactTitle, String contactText,
                                String address, String phone, String promotionIntro, String warningText,
-                               String notificationEmail, Boolean privateAccess) {
+                               String notificationEmail, Boolean privateAccess,
+                               Boolean hideEmptyPrograms, String levelColorBts, String levelColorBachelor,
+                               String levelColorMastere, Integer accessLinkDays, Boolean accessApprovalRequired,
+                               String candidateContractRule, Integer companyRetentionMonths,
+                               String offerReviewDelayText) {
     }
 
-    public record StudentPreference(boolean visible) {
+    /** keySkills (lot 15.2) : 3 compétences clés au plus, montrées sur la carte anonymisée si le CV vient d'un dépôt. */
+    public record StudentPreference(boolean visible, List<String> keySkills) {
     }
 
     private final CompanySpaceService companySpaceService;
+    private final CompanyAccessService accessService;
+    private final CompanyOfferService offerService;
     private final CompanySpaceSettingsService settingsService;
     private final CompanySpaceSettingsRepository settingsRepository;
     private final CompanySpaceProgramRepository programRepository;
     private final CompanySpaceRequestRepository requestRepository;
+    private final CompanySpaceCompanyRepository companyRepository;
+    private final CompanySpaceProfileViewRepository viewRepository;
+    private final CompanySpaceAccessTokenRepository tokenRepository;
     private final CompanySpaceStatsRepository statsRepository;
     private final PromotionRepository promotionRepository;
     private final StudentRepository studentRepository;
@@ -409,13 +427,32 @@ public class CompanySpaceAdminService {
                 h != null ? h.getFirstName() + " " + h.getLastName() : null, r.getHandledAt());
     }
 
-    /** Coordonnées des entreprises : effacées un an après la demande (chaque nuit, 3 h 30). */
+    /**
+     * Coordonnées des entreprises (chaque nuit, 3 h 30) : demandes effacées un an après leur envoi ; lot 15.2, fiches
+     * entreprises (avec leurs liens, consultations et offres) effacées après un an sans visite ni nouveau formulaire,
+     * comme l'annonce le formulaire d'accès ; consultations et liens expirés de plus d'un an effacés.
+     */
     @Scheduled(cron = "${app.company-space.purge.cron:0 30 3 * * *}", zone = "Europe/Paris")
     @Transactional
     public void purgeOldRequests() {
-        int deleted = requestRepository.deleteOlderThan(Instant.now().minus(REQUEST_RETENTION));
+        Instant before = Instant.now().minus(REQUEST_RETENTION);
+        int deleted = requestRepository.deleteOlderThan(before);
         if (deleted > 0) {
             log.info("Espace entreprise : {} demande(s) de plus d'un an supprimée(s)", deleted);
+        }
+        // Lot 15.4 : durée réglable (12 mois par défaut) ; une entreprise bloquée garde sa fiche (le blocage doit durer).
+        int months = settingsService.getOrCreate().getCompanyRetentionMonths();
+        Instant companiesBefore = java.time.ZonedDateTime.now(java.time.ZoneId.of("Europe/Paris")).minusMonths(months).toInstant();
+        int companies = accessService.purgeInactiveSince(companiesBefore);
+        if (companies > 0) {
+            log.info("Espace entreprise : {} fiche(s) entreprise sans visite depuis {} mois supprimée(s)", companies, months);
+        }
+        // Entreprises encore actives : consultations et liens expirés de plus d'un an (durée fixe, celle annoncée aux
+        // étudiants pour leurs consultations, quel que soit le réglage des fiches).
+        int views = viewRepository.deleteOlderThan(before);
+        int tokens = tokenRepository.deleteExpiredBefore(before);
+        if (views + tokens > 0) {
+            log.info("Espace entreprise : {} consultation(s) et {} lien(s) de plus d'un an supprimé(s)", views, tokens);
         }
     }
 
@@ -461,6 +498,74 @@ public class CompanySpaceAdminService {
             s.setPrivateAccess(f.privateAccess());
             audit("Espace entreprise : accès par lien privé " + (f.privateAccess() ? "activé" : "désactivé"), null);
         }
+        // Lot 15.1 : annuaire (masquage automatique des formations sans CV, couleurs des niveaux).
+        if (f.hideEmptyPrograms() != null && f.hideEmptyPrograms() != s.isHideEmptyPrograms()) {
+            s.setHideEmptyPrograms(f.hideEmptyPrograms());
+            audit("Espace entreprise : masquage automatique des formations sans CV " + (f.hideEmptyPrograms() ? "activé" : "désactivé"), null);
+        }
+        java.util.List<String> colors = new java.util.ArrayList<>();
+        if (f.levelColorBts() != null && !color(f.levelColorBts()).equals(s.getLevelColorBts())) {
+            s.setLevelColorBts(color(f.levelColorBts()));
+            colors.add("BTS " + s.getLevelColorBts());
+        }
+        if (f.levelColorBachelor() != null && !color(f.levelColorBachelor()).equals(s.getLevelColorBachelor())) {
+            s.setLevelColorBachelor(color(f.levelColorBachelor()));
+            colors.add("Bachelor " + s.getLevelColorBachelor());
+        }
+        if (f.levelColorMastere() != null && !color(f.levelColorMastere()).equals(s.getLevelColorMastere())) {
+            s.setLevelColorMastere(color(f.levelColorMastere()));
+            colors.add("Mastère " + s.getLevelColorMastere());
+        }
+        // Lot 15.2 : durée du lien d'accès envoyé aux entreprises (les liens déjà envoyés gardent leur date).
+        if (f.accessLinkDays() != null && f.accessLinkDays() != s.getAccessLinkDays()) {
+            if (f.accessLinkDays() < 1 || f.accessLinkDays() > 365) {
+                throw new AppException(HttpStatus.BAD_REQUEST, MessageKey.COMPANY_SPACE_ACCESS_DAYS_INVALID);
+            }
+            audit("Espace entreprise : durée du lien d'accès des entreprises " + s.getAccessLinkDays() + " → "
+                    + f.accessLinkDays() + " jours", null);
+            s.setAccessLinkDays(f.accessLinkDays());
+        }
+        // Lot 15.4 : demandes d'accès, critère de contrat des candidats visibles, conservation des fiches entreprises.
+        if (f.accessApprovalRequired() != null && f.accessApprovalRequired() != s.isAccessApprovalRequired()) {
+            s.setAccessApprovalRequired(f.accessApprovalRequired());
+            audit("Espace entreprise : nouvelles demandes d'accès " + (f.accessApprovalRequired()
+                    ? "accordées après validation par ITIC" : "accordées automatiquement"), null);
+        }
+        if (f.candidateContractRule() != null) {
+            CompanySpaceSettings.ContractRule rule;
+            try {
+                rule = CompanySpaceSettings.ContractRule.valueOf(f.candidateContractRule().trim());
+            } catch (IllegalArgumentException e) {
+                throw new AppException(HttpStatus.BAD_REQUEST, MessageKey.COMPANY_SPACE_SETTINGS_INVALID);
+            }
+            if (rule != s.contractRule()) {
+                audit("Espace entreprise : critère de contrat des candidats visibles " + s.contractRule() + " → " + rule, null);
+                s.setCandidateContractRule(rule.name());
+            }
+        }
+        if (f.companyRetentionMonths() != null && f.companyRetentionMonths() != s.getCompanyRetentionMonths()) {
+            if (f.companyRetentionMonths() < 1 || f.companyRetentionMonths() > 36) {
+                throw new AppException(HttpStatus.BAD_REQUEST, MessageKey.COMPANY_SPACE_SETTINGS_INVALID);
+            }
+            audit("Espace entreprise : conservation des fiches entreprises " + s.getCompanyRetentionMonths() + " → "
+                    + f.companyRetentionMonths() + " mois", null);
+            s.setCompanyRetentionMonths(f.companyRetentionMonths());
+        }
+        // Lot 15.6 : délai de relecture annoncé aux entreprises (vide : retour au défaut).
+        if (f.offerReviewDelayText() != null) {
+            String v = f.offerReviewDelayText().trim();
+            if (v.length() > 150) {
+                throw new AppException(HttpStatus.BAD_REQUEST, MessageKey.COMPANY_SPACE_SETTINGS_INVALID);
+            }
+            String stored = v.isEmpty() ? null : v;
+            if (!java.util.Objects.equals(stored, s.getOfferReviewDelayText())) {
+                s.setOfferReviewDelayText(stored);
+                audit("Espace entreprise : délai de relecture annoncé → " + s.reviewDelay(), null);
+            }
+        }
+        if (!colors.isEmpty()) {
+            audit("Espace entreprise : couleurs des niveaux modifiées (" + String.join(", ", colors) + ")", null);
+        }
         s.setUpdatedAt(Instant.now());
         settingsRepository.save(s);
         audit("Réglages de l'Espace entreprise modifiés", null);
@@ -481,22 +586,50 @@ public class CompanySpaceAdminService {
     private static AdminSettings toDto(CompanySpaceSettings s) {
         return new AdminSettings(s.getHomeTitle(), s.getHomeIntro(), s.getContactTitle(), s.getContactText(), s.getAddress(),
                 s.getPhone(), s.getPromotionIntro(), s.getWarningText(), s.getNotificationEmail(), s.isPrivateAccess(),
-                s.getAccessKey());
+                s.getAccessKey(), s.isHideEmptyPrograms(), s.getLevelColorBts(), s.getLevelColorBachelor(),
+                s.getLevelColorMastere(), s.getAccessLinkDays(), s.isAccessApprovalRequired(), s.contractRule().name(),
+                s.getCompanyRetentionMonths(), s.getOfferReviewDelayText(), s.reviewDelay());
+    }
+
+    /** Couleur #rrggbb, en minuscules ; autre chose : 400 company-space-color-invalid. */
+    private static String color(String value) {
+        String v = value.trim();
+        if (!COLOR.matcher(v).matches()) {
+            throw new AppException(HttpStatus.BAD_REQUEST, MessageKey.COMPANY_SPACE_COLOR_INVALID);
+        }
+        return v.toLowerCase(java.util.Locale.ROOT);
     }
 
     // ─── Choix de l'étudiant et RGPD ──────────────────────────────────────────────────
 
     @Transactional(readOnly = true)
     public StudentPreference preference(UUID studentId) {
-        return new StudentPreference(student(studentId).isCompanySpaceVisible());
+        Student s = student(studentId);
+        return new StudentPreference(s.isCompanySpaceVisible(), CompanySpaceService.splitSkills(s.getKeySkills()));
     }
 
+    /** visible null : inchangé ; keySkills null : inchangées (liste vide : effacées). */
     @Transactional
-    public StudentPreference updatePreference(UUID studentId, boolean visible) {
+    public StudentPreference updatePreference(UUID studentId, Boolean visible, List<String> keySkills) {
         Student s = student(studentId);
-        s.setCompanySpaceVisible(visible);
+        if (visible != null) {
+            s.setCompanySpaceVisible(visible);
+        }
+        if (keySkills != null) {
+            s.setKeySkills(keySkills(keySkills));
+        }
         studentRepository.save(s);
-        return new StudentPreference(visible);
+        return new StudentPreference(s.isCompanySpaceVisible(), CompanySpaceService.splitSkills(s.getKeySkills()));
+    }
+
+    /** 3 au plus, 40 caractères chacune, sans retour à la ligne ; vides ignorées ; doublons retirés. */
+    static String keySkills(List<String> skills) {
+        List<String> clean = skills.stream().filter(java.util.Objects::nonNull)
+                .map(v -> v.replaceAll("\\s+", " ").trim()).filter(v -> !v.isEmpty()).distinct().toList();
+        if (clean.size() > 3 || clean.stream().anyMatch(v -> v.length() > CompanySpaceService.KEY_SKILL_MAX)) {
+            throw new AppException(HttpStatus.BAD_REQUEST, MessageKey.COMPANY_SPACE_KEY_SKILLS_INVALID);
+        }
+        return clean.isEmpty() ? null : String.join("\n", clean);
     }
 
     /** Export RGPD : choix d'apparition et demandes d'entreprises reçues pour cet étudiant (sans les coordonnées des entreprises). */
@@ -512,6 +645,8 @@ public class CompanySpaceAdminService {
         return GdprDataExportDto.CompanySpaceData.builder()
                 .visible(student.isCompanySpaceVisible())
                 .requests(requests)
+                .consultations(accessService.exportFor(student))
+                .offers(offerService.exportFor(student))
                 .build();
     }
 
@@ -519,7 +654,10 @@ public class CompanySpaceAdminService {
     @Transactional
     public void deleteAllFor(Student student) {
         student.setCompanySpaceVisible(false);
+        student.setKeySkills(null);
         requestRepository.deleteByStudentId(student.getId());
+        accessService.deleteViewsOf(student);
+        offerService.detachStudent(student);
     }
 
     private Student student(UUID id) {

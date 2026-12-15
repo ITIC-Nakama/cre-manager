@@ -1,5 +1,6 @@
 package com.itic.paris.platform.cv.service;
 
+import com.itic.paris.platform.company.service.CompanySpaceService;
 import com.itic.paris.platform.auth.core.exception.AppException;
 import com.itic.paris.platform.auth.model.Promotion;
 import com.itic.paris.platform.auth.model.Student;
@@ -164,6 +165,9 @@ public class CvBuilderService {
 
         draft.setLastSubmittedHash(fingerprint);
         draft.setLastSubmittedAt(Instant.now());
+        // Lot 15.2 : compétences de la carte de l'Espace entreprise, figées sur ce qui part à la validation.
+        draft.setSubmittedSkills(CompanySpaceService.joinSkills(draft.getData() != null && draft.getData().getCompetences() != null
+                ? draft.getData().getCompetences().getTechniques() : null));
         CvDraft saved = draftRepository.saveAndFlush(draft);
 
         Map<String, Object> result = new HashMap<>(response);
