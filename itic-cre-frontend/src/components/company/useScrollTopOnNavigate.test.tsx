@@ -27,12 +27,35 @@ describe('useScrollTopOnNavigate', () => {
         expect(spy).toHaveBeenCalledWith(expect.objectContaining({ top: 0 }));
     });
 
-    it('ne bouge pas pour une ancre ni pour le bouton Retour', () => {
+    it('remet aussi le body en haut quand c\'est lui qui défile (bug du 15/12)', () => {
+        vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+        render(<MemoryRouter initialEntries={['/entreprise']}><Probe /></MemoryRouter>);
+        document.body.scrollTop = 1800;
+        fireEvent.click(screen.getByText('page'));
+        expect(document.body.scrollTop).toBe(0);
+    });
+
+    it('le navigateur ne remet pas l\'ancienne position au « Retour » pendant la visite', () => {
+        window.history.scrollRestoration = 'auto';
+        const { unmount } = render(<MemoryRouter initialEntries={['/entreprise']}><Probe /></MemoryRouter>);
+        expect(window.history.scrollRestoration).toBe('manual');
+        unmount();
+        expect(window.history.scrollRestoration).toBe('auto');
+    });
+
+    it('ne bouge pas pour une ancre', () => {
+        const spy = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+        render(<MemoryRouter initialEntries={['/entreprise']}><Probe /></MemoryRouter>);
+        spy.mockClear();
+        fireEvent.click(screen.getByText('ancre'));
+        expect(spy).not.toHaveBeenCalled();
+    });
+
+    it('remonte aussi en haut avec le bouton Retour (demande du 15/12)', () => {
         const spy = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
         render(<MemoryRouter initialEntries={['/entreprise', '/entreprise/candidats']} initialIndex={1}><Probe /></MemoryRouter>);
         spy.mockClear();
-        fireEvent.click(screen.getByText('ancre'));
         fireEvent.click(screen.getByText('retour'));
-        expect(spy).not.toHaveBeenCalled();
+        expect(spy).toHaveBeenCalledWith(expect.objectContaining({ top: 0 }));
     });
 });
