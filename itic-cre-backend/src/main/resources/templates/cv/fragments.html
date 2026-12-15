@@ -51,23 +51,20 @@
   .itic-footer .text { font-size: 7.6pt; color: #6b7280; }
   /* Emplacement photo (fragment photoSlot) du Moderne et du Bandeau, toujours reserve : sans photo, une boite de la
      meme taille et de la meme bordure, mais transparente. Rien de visible dans le PDF, et la mise en page ne bouge pas. */
-  /* Classique et Lineaire : colonne de droite de l'en-tete (fragment brandColumn, demande de Jules du 10/12), ou le
-     logo etait a cote de la photo. Logo ITIC tout en haut a droite, a une taille lisible (44 mm, « ENSEIGNEMENT
-     SUPERIEUR PRIVE » compris), puis la photo juste en dessous, sur le meme bord droit. Sans photo, le logo reste seul : aucun emplacement reserve. line-height 0 : pas
+  /* Classique et Lineaire : photo seule en haut a droite de l'en-tete (fragment photoColumn). Le logo ITIC n'est
+     plus dans l'en-tete : il est en bas a droite de chaque page (fragment pageLogo, demande de Jules du 11/12). Sans photo, le logo reste seul : aucun emplacement reserve. line-height 0 : pas
      d'interligne sous les images. */
-  .brand { line-height: 0; text-align: right; }
   /* La colonne flotte a droite (images seulement, aucun texte : voir l'en-tete ATS ci-dessus). Le texte de gauche (nom, coordonnees, puis le profil) remonte a cote de la photo au lieu de
      laisser un vide sous les coordonnees : sans cela, logo + photo empiles allongeaient l'en-tete de 14 mm et un
      CV d'une page passait a deux. Fond blanc et 4 mm de marge interieure : les filets des titres s'arretent avant
      la photo au lieu de passer dessous. */
-  .brand-aside { float: right; width: 44mm; padding: 0 0 2mm 4mm; background: #ffffff; }
-  /* Nom, poste vise et coordonnees : largeur fixe (contenu moins la colonne), avec ou sans photo, pour qu'ils ne
-     bougent jamais. Seul le profil (section-profile) remonte a cote de la photo ; les autres sections passent sous
-     la colonne (clear) : les tableaux titre / date des entrees ne contournent pas un float dans openhtmltopdf. */
-  .header-identity { margin-right: 48mm; }
+  .brand-aside { float: right; padding: 0 0 2mm 4mm; background: #ffffff; }
+  /* Nom, poste vise et coordonnees : a gauche, toujours au meme endroit. Sans photo, ils prennent toute la largeur ;
+     avec photo, la largeur moins la colonne (marge fixee par chaque modele : .with-photo .header-identity). Seul le
+     profil (section-profile) remonte a cote de la photo ; les autres sections passent sous la colonne (clear) : les
+     tableaux titre / date des entrees ne contournent pas un float dans openhtmltopdf. */
   .section-profile { clear: none; }
-  .brand .logo { width: 44mm; height: auto; }
-  .photo-wrap { line-height: 0; text-align: right; margin-top: 2.5mm; }
+  .photo-wrap { line-height: 0; text-align: right; }
   /* Morceau de coordonnees insecable (« Mobilite : Ile-de-France ») : passe a la ligne en entier. Sinon la coupure
      au trait d'union donnait « Ile-de- France » a l'extraction du texte (ATS). Les liens font de meme (.link). */
   .keep { display: inline-block; white-space: nowrap; }
@@ -80,6 +77,22 @@
            box-shadow: 0 1px 4px rgba(15, 23, 42, 0.18); }
   }
 </style>
+
+<!-- Classique et Lineaire (demande de Jules du 11/12) : logo ITIC en bas a droite de CHAQUE page, 26,4 mm de large.
+     Dans le PDF, element courant (position: running) pose dans la marge basse de la page (@bottom-right) : il ne
+     prend aucune place au contenu, ne le chevauche jamais et n'ajoute pas de page. Bas du logo a 5 mm du bord de la
+     feuille, bord droit aligne sur le contenu (195 mm). Dans l'apercu (navigateur, pas de pages), meme logo au meme
+     endroit en bas de la feuille : sur un CV d'une page, l'apercu et le PDF sont identiques. -->
+<style th:fragment="pageLogoCss">
+  @page { @bottom-right { content: element(cvPageLogo); vertical-align: bottom; text-align: right; padding-bottom: 5mm; } }
+  .page-logo { position: running(cvPageLogo); line-height: 0; text-align: right; }
+  .page-logo img { width: 26.4mm; height: auto; }
+  @media screen {
+    body { position: relative; }
+    .page-logo { position: absolute; right: 15mm; bottom: 5mm; }
+  }
+</style>
+<div th:fragment="pageLogo(logo)" class="page-logo"><img class="logo" th:src="${logo}" alt=""/></div>
 
 <!-- Apercu de l'editeur seulement (jamais dans le PDF) : l'emplacement photo vide du Moderne et du Bandeau devient
      « Ajouter une photo ». Rendu par le navigateur, pas par openhtmltopdf : flexbox permis ici. -->
@@ -96,9 +109,9 @@
      l'editeur, qui pose un bouton par-dessus (ajouter ou changer la photo). Aucun texte dans le PDF. -->
 <th:block th:fragment="photoSlot"><img th:if="${photo != null}" class="photo" th:src="${photo}" alt="" data-cv-photo="photo"/><span th:if="${photo == null}" class="photo photo-empty" data-cv-photo="empty"><span th:if="${editor}" class="photo-add" th:text="#{cv.photo.add}">Ajouter une photo</span></span></th:block>
 
-<!-- Classique et Lineaire (demande de Jules du 10/12) : colonne de droite de l'en-tete, logo ITIC en haut, photo juste
-     en dessous s'il y en a une (sinon le logo seul, rien de reserve), alignes sur le bord droit. -->
-<th:block th:fragment="brandColumn(logo)"><div class="brand"><img class="logo" th:src="${logo}" alt=""/></div><div class="photo-wrap" th:if="${photo != null}"><th:block th:replace="~{cv/fragments :: photoSlot}"></th:block></div></th:block>
+<!-- Classique et Lineaire : colonne de droite de l'en-tete, la photo seule en haut a droite s'il y en a une (sinon
+     aucune colonne, rien de reserve). Le logo ITIC est en pied de page (fragment pageLogo). -->
+<div th:fragment="photoColumn" class="brand-aside" th:if="${photo != null}"><div class="photo-wrap"><th:block th:replace="~{cv/fragments :: photoSlot}"></th:block></div></div>
 
 <!-- Aiguillage : rend la section demandee (nom issu de CvBuilderOptions.SECTIONS). -->
 <th:block th:fragment="section(name)">

@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <!--
   Modele "Lineaire" (d'apres l'exemple de Jules) : nom en capitales marine, poste vise en orange, coordonnees en
-  texte (aucune icone). En haut a droite : le logo ITIC, lisible, puis la photo CARREE juste en dessous, sur le
-  meme bord droit ; sans photo, le logo seul (demande de Jules du 10/12). Experiences et formation
+  texte (aucune icone). En haut a droite : la photo CARREE seule ; sans photo, nom et
+  coordonnees sur toute la largeur. Logo ITIC en bas a droite de chaque page (demande de Jules du 11/12). Experiences et formation
   en frise : dates et ville a gauche, point sur une ligne de temps, puis poste, entreprise (orange, capitales),
   ligne « CA – effectif (secteur) » en italique et puces avec les chiffres en gras.
   Ordre par defaut : experiences d'abord (CvTemplate.LINEAIRE).
@@ -45,11 +45,15 @@
     .tl-title { font-size: 10pt; font-weight: 500; color: #111827; line-height: 1.28; }
     .tl-org { margin-top: 0.3mm; font-weight: 700; color: [(${orange})]; text-transform: uppercase; letter-spacing: 0.2pt; }
     .tl .entry-facts { margin-top: 0.4mm; }
+    /* Avec photo : nom et coordonnees a cote de la colonne photo (26 mm + 4 mm d'ecart). Sans photo : toute la largeur. */
+    .with-photo .header-identity { margin-right: 30mm; }
   </style>
+  <style th:replace="~{cv/fragments :: pageLogoCss}"></style>
 </head>
 <body>
-  <div class="header">
-    <div class="brand-aside"><th:block th:replace="~{cv/fragments :: brandColumn(${logoNavy})}"></th:block></div>
+  <div th:replace="~{cv/fragments :: pageLogo(${logoNavy})}"></div>
+  <div class="header" th:classappend="${photo != null} ? 'with-photo'">
+    <div th:replace="~{cv/fragments :: photoColumn}"></div>
     <div class="header-identity">
       <div class="name" th:text="${fullName}">Prénom Nom</div>
       <div class="title" th:if="${fmt.present(cv.identite.titre)}" th:text="${cv.identite.titre}">Poste visé</div>
