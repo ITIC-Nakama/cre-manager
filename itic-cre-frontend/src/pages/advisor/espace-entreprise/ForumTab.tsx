@@ -86,7 +86,7 @@ function ForumSettingsSection({ forum, isAdmin }: { forum: AdminForum; isAdmin: 
             </label>
             <label className="block text-sm">
                 <span className="font-medium text-slate-700 dark:text-slate-200">{t('company_admin.forum.intro', 'Texte de présentation')}</span>
-                <textarea className={`${fieldClass(false, false)} mt-1.5 min-h-24 resize-y`} value={intro} disabled={!isAdmin}
+                <textarea className={`${fieldClass(false, false)} mt-1.5 min-h-24 resize-y`} value={intro} maxLength={4000} disabled={!isAdmin}
                     placeholder={forum.defaultIntro} onChange={(e) => setIntro(e.target.value)} />
             </label>
             {isAdmin ? (

@@ -2678,7 +2678,6 @@
       "get_4_text": "A dedicated team supports you from first contact to signing the contract with the school.",
       "get_kicker": "What you get",
       "get_title": "Solid CVs, a single point of contact, zero paperwork.",
-      "how_more": "How it works in detail",
       "how_title_156": "From vacancy to work-study student, in four steps",
       "path_1": "Describe your position",
       "path_1_text": "Job title, duties, schedule, contract: five minutes, with no account or password. The target programmes are even suggested to you.",
@@ -2693,7 +2692,6 @@
       "stat_domains": "fields, from BTS to Mastère",
       "stat_programs": "programmes open to recruitment",
       "stat_since": "the year it all began",
-      "step": "Step {{n}}",
       "students_kicker": "Who our students are",
       "students_text": "Every profile published here has a CV reviewed and approved by the school, and has chosen to appear in the Company space. Three levels, one colour each:",
       "students_title": "Candidates trained for work-study, from BTS to Mastère.",
@@ -2981,7 +2979,9 @@
       "err_closed": "Registration for this edition of the forum is closed.",
       "error": "Your registration could not be sent. Please try again.",
       "sent_title": "Your registration is confirmed",
-      "sent_text": "A confirmation e-mail is on its way to the address provided, with the date, the venue and a summary. See you at the forum!"
+      "sent_text": "A confirmation e-mail is on its way to the address provided, with the date, the venue and a summary. See you at the forum!",
+      "media_1": "Conversations happen on site, stand by stand.",
+      "media_2": "Candidates from vocational diplomas to Master level, CV in hand."
     }
   },
   "company_admin": {

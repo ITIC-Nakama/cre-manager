@@ -49,12 +49,15 @@ export default function EeForumAnnounce({ suspended = false }: {
     const { t } = useTranslation();
     const { pathname } = useLocation();
     const onForumPage = pathname.startsWith(FORUM_PATH);
-    // La page du forum vaut annonce : qui l'a vue n'a pas besoin du rappel plus tard.
-    useEffect(() => {
-        if (onForumPage) markSeen();
-    }, [onForumPage]);
-
     const [dismissed, setDismissed] = useState(seen);
+    // La page du forum vaut annonce : qui l'a vue n'a pas besoin du rappel plus tard — y compris en
+    // continuant la visite (le layout, et donc ce composant, ne sont jamais re-montés à la navigation).
+    useEffect(() => {
+        if (onForumPage) {
+            markSeen();
+            setDismissed(true);
+        }
+    }, [onForumPage]);
     const { data } = useQuery({
         queryKey: FORUM_QUERY_KEY,
         queryFn: fetchCompanyForum,
@@ -83,7 +86,9 @@ export default function EeForumAnnounce({ suspended = false }: {
                 return;
             }
             if (e.key !== 'Tab' || !panelRef.current) return;
-            const focusables = panelRef.current.querySelectorAll<HTMLElement>('a[href], button:not([disabled])');
+            // Le bouton-fond (tabIndex -1) ne fait pas partie du cycle de Tab.
+            const focusables = panelRef.current.querySelectorAll<HTMLElement>(
+                'a[href], button:not([disabled]):not([tabindex="-1"])');
             if (focusables.length === 0) return;
             const first = focusables[0];
             const last = focusables[focusables.length - 1];

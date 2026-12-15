@@ -118,6 +118,9 @@ public class CompanyForumService {
             throw invalid();
         }
         // Doublon : jamais une deuxième inscription pour la même adresse et la même édition, message clair.
+        // Unicite e-mail+date verifiee ici (pas de contrainte UNIQUE sur lower(email) : inexprimable en JPA,
+        // et le schema H2 des tests vient des entites). Deux envois strictement simultanes pourraient creer un
+        // doublon : sans consequence (l'equipe voit deux lignes identiques, supprimables au back-office).
         if (forumRepository.existsByEmailIgnoreCaseAndForumDate(email, settings.getForumDate())) {
             throw new AppException(HttpStatus.CONFLICT, MessageKey.COMPANY_FORUM_ALREADY_REGISTERED);
         }
@@ -219,12 +222,23 @@ public class CompanyForumService {
                 audit("Espace entreprise : date du Forum alternance → " + (date == null ? "aucune" : date.format(FR_DATE)), null);
             }
         }
-        if (f.title() != null) s.setForumTitle(optional(f.title(), 150));
-        if (f.intro() != null) s.setForumIntro(optional(f.intro(), 4000));
-        if (f.place() != null) s.setForumPlace(optional(f.place(), 300));
+        boolean textsChanged = false;
+        if (f.title() != null && !java.util.Objects.equals(optional(f.title(), 150), s.getForumTitle())) {
+            s.setForumTitle(optional(f.title(), 150));
+            textsChanged = true;
+        }
+        if (f.intro() != null && !java.util.Objects.equals(optional(f.intro(), 4000), s.getForumIntro())) {
+            s.setForumIntro(optional(f.intro(), 4000));
+            textsChanged = true;
+        }
+        if (f.place() != null && !java.util.Objects.equals(optional(f.place(), 300), s.getForumPlace())) {
+            s.setForumPlace(optional(f.place(), 300));
+            textsChanged = true;
+        }
         s.setUpdatedAt(Instant.now());
         settingsRepository.save(s);
-        audit("Réglages du Forum alternance modifiés", null);
+        // L'activation et la date ont déjà leur entrée dédiée ; les textes reçoivent une entrée commune.
+        if (textsChanged) audit("Espace entreprise : textes du Forum alternance modifiés", null);
         return forum();
     }
 

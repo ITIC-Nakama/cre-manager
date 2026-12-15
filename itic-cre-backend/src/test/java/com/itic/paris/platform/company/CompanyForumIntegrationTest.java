@@ -97,20 +97,29 @@ class CompanyForumIntegrationTest {
     private Admin admin;
     private Advisor advisor;
 
+    /** Date du forum posée pour les tests : toujours à venir (la date seedée 2027-04-21 périmerait la classe). */
+    private static final LocalDate FUTURE_DATE = LocalDate.now().plusDays(120);
+    private static final String FUTURE_FR = FUTURE_DATE.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+    private LocalDate seededDate;
+
     @BeforeEach
     void setUp() {
         admin = save(new Admin(), "admin.forum@itic-fictif.test", "Alice", "Forum", RoleEnum.ADMIN);
         advisor = save(new Advisor(), "conseiller.forum@itic-fictif.test", "Nadia", "Forum", RoleEnum.ADVISOR);
         CompanySpaceSettings s = settingsService.getOrCreate();
+        seededDate = s.getForumDate();
         s.setNotificationEmail(TEAM_EMAIL);
+        s.setForumDate(FUTURE_DATE);
         settingsRepository.save(s);
     }
 
     @Test
-    @DisplayName("Page publique : date initiale du 21/04/2027, textes par défaut (titre, lieu, intro « entrée gratuite »), inscriptions ouvertes ; forum coupé : page et inscription en 404")
+    @DisplayName("Page publique : date (initialisée au 21/04/2027 à la création des réglages), textes par défaut (titre, lieu, intro « entrée gratuite »), inscriptions ouvertes ; forum coupé : page et inscription en 404")
     void publicInfoAndDisabledForum() throws Exception {
+        // La création des réglages (setUp) a bien posé la date initiale décidée avec Jules.
+        assertThat(seededDate).isEqualTo(LocalDate.of(2027, 4, 21));
         publicCall(get("/public/entreprise/forum")).andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.date").value("2027-04-21"))
+                .andExpect(jsonPath("$.data.date").value(FUTURE_DATE.toString()))
                 .andExpect(jsonPath("$.data.title").value("Forum alternance ITIC Paris"))
                 .andExpect(jsonPath("$.data.place").value("ITIC Paris, 190 bis boulevard de Charonne, 75020 Paris"))
                 .andExpect(jsonPath("$.data.intro").value(org.hamcrest.Matchers.containsString("gratuite")))
@@ -132,7 +141,7 @@ class CompanyForumIntegrationTest {
         register(form).andExpect(status().isAccepted());
 
         CompanySpaceForumRegistration r = forumRepository.findAll().get(0);
-        assertThat(r.getForumDate()).isEqualTo(LocalDate.of(2027, 4, 21));
+        assertThat(r.getForumDate()).isEqualTo(FUTURE_DATE);
         assertThat(r.getCompany()).isEqualTo("Banque Hémisphère");
         assertThat(r.getContactName()).isEqualTo("Iris Lebrun");
         assertThat(r.getJobTitle()).isEqualTo("Responsable RH");
@@ -148,8 +157,8 @@ class CompanyForumIntegrationTest {
                 argThat(m -> m.details().stream().anyMatch(d -> d.equals("E-mail : rh@banque-hemisphere.test"))
                         && m.details().stream().anyMatch(d -> d.equals("Personnes attendues : 2"))));
         verify(emailService).sendCompanySpaceOfferMail(eq("rh@banque-hemisphere.test"),
-                eq("Votre inscription au Forum alternance ITIC Paris (21/04/2027)"),
-                argThat(m -> m.details().stream().anyMatch(d -> d.equals("Date : 21/04/2027"))
+                eq("Votre inscription au Forum alternance ITIC Paris (" + FUTURE_FR + ")"),
+                argThat(m -> m.details().stream().anyMatch(d -> d.equals("Date : " + FUTURE_FR))
                         && m.details().stream().anyMatch(d -> d.startsWith("Lieu : ITIC Paris"))
                         && m.paragraphs().stream().anyMatch(p -> p.contains("gratuite"))));
     }

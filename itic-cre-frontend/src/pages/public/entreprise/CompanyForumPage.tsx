@@ -29,9 +29,9 @@ const FR_LONG_DATE = (iso: string) => {
  * Emplacements des visuels du forum : Jules fournira photos et vidéos de l'édition précédente. En attendant,
  * des photos d'ambiance du projet (jamais de banque d'images) ; la liste peut rester vide sans rien casser.
  */
-const FORUM_MEDIA: { photo: EePhoto; caption: string }[] = [
-    { photo: photo('evenement-campus'), caption: 'Les échanges se font sur place, stand par stand.' },
-    { photo: photo('rentree-mastere'), caption: 'Des candidats du BTS au Mastère, CV en main.' },
+const FORUM_MEDIA: { photo: EePhoto; captionKey: string; caption: string }[] = [
+    { photo: photo('evenement-campus'), captionKey: 'company.forum.media_1', caption: 'Les échanges se font sur place, stand par stand.' },
+    { photo: photo('rentree-mastere'), captionKey: 'company.forum.media_2', caption: 'Des candidats du BTS au Mastère, CV en main.' },
 ];
 
 type Key = 'company' | 'contactName' | 'email' | 'phone' | 'attendees';
@@ -134,7 +134,7 @@ export default function CompanyForumPage() {
                                         <Photo photo={m.photo} sizes="(min-width: 768px) 50vw, 100vw" />
                                     </DiagonalReveal>
                                     <Reveal index={i}>
-                                        <figcaption className="ee-body mt-3 text-[#6e6e73]">{m.caption}</figcaption>
+                                        <figcaption className="ee-body mt-3 text-[#6e6e73]">{t(m.captionKey, m.caption)}</figcaption>
                                     </Reveal>
                                 </figure>
                             ))}

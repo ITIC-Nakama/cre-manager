@@ -231,13 +231,21 @@ describe('Lot 15.7 : pop-up d’annonce du forum', () => {
         expect(screen.queryByTestId('forum-announce')).toBeNull();
     });
 
-    it('n’apparaît jamais sur la page du forum, qui vaut annonce vue', async () => {
+    it('n’apparaît jamais sur la page du forum, qui vaut annonce vue — y compris en continuant la visite', async () => {
         serve(forumInfo);
         sessionStorage.removeItem(FORUM_SEEN_KEY);
         mountLayout('/entreprise/forum-alternance');
         await settle();
         expect(screen.queryByTestId('forum-announce')).toBeNull();
         expect(sessionStorage.getItem(FORUM_SEEN_KEY)).toBe('1');
+        // Arrivée par un lien direct vers le forum puis navigation vers l'accueil : toujours pas d'annonce
+        // (le layout n'est pas re-monté, l'état du composant doit suivre le sessionStorage).
+        fireEvent.click(screen.getByTestId('menu-button'));
+        await settle();
+        fireEvent.click(screen.getByText('Accueil'));
+        await settle();
+        expect(screen.getByTestId('cta-bands')).toBeTruthy();
+        expect(screen.queryByTestId('forum-announce')).toBeNull();
     });
 
     it('n’apparaît pas quand le forum est coupé (404) ou sa date passée', async () => {

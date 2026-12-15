@@ -1,5 +1,6 @@
 -- Lot 15.7 : Forum alternance de l'Espace entreprise.
--- ASCII seul (base de production en SQL_ASCII). Ajouts seulement : aucune reecriture des lignes existantes.
+-- ASCII seul (base de production en SQL_ASCII). Ajouts de colonnes et d'une table ; seule ecriture sur
+-- une ligne existante : l'initialisation de forum_date (valeur ASCII, les autres colonnes ne sont pas relues).
 
 -- 1. Reglages du forum (ligne unique de company_space_settings).
 --    forum_enabled : le forum est annonce et ouvert aux inscriptions.
