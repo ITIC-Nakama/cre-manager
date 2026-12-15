@@ -53,7 +53,9 @@ public class SecurityConfig {
             // Lot 15.6 : dépôt d'offre direct (cookie d'accès vérifié par le service) et suggestions de formations.
             "/public/entreprise/offres/deposer",
             "/public/entreprise/offres/suggestions",
-            "/public/entreprise/acces/renvoyer"
+            "/public/entreprise/acces/renvoyer",
+            // Lot 15.7 : inscription au Forum alternance (formulaire public, champ piège et limites côté service).
+            "/public/entreprise/forum/inscriptions"
     );
 
     private static final Set<String> PUBLIC_DOC_PREFIXES = Set.of(

@@ -26,6 +26,14 @@ final class CompanySpaceDefaults {
     static final String DEFAULT_PROMOTION_INTRO = "Vous pouvez retrouver ici l'ensemble des CV de nos étudiants en {formation}.";
     static final String DEFAULT_WARNING = "⚠️ Les profils sont soumis à une mise en place de contrat avec notre école exclusivement.";
 
+    // ─── Lot 15.7 : Forum alternance (textes par défaut, modifiables dans le back-office) ──
+    static final String DEFAULT_FORUM_TITLE = "Forum alternance ITIC Paris";
+    static final String DEFAULT_FORUM_PLACE = "ITIC Paris, 190 bis boulevard de Charonne, 75020 Paris";
+    static final String DEFAULT_FORUM_INTRO = "Une journée pour rencontrer en personne nos candidats à l'alternance, "
+            + "du BTS au Mastère : vous présentez vos postes, les étudiants viennent avec leur CV, et l'équipe du "
+            + "Pôle Entreprises organise les échanges. L'entrée est gratuite pour les entreprises — il suffit de "
+            + "s'inscrire pour qu'un stand vous attende.";
+
     private static final String SHORT = "https://itic.short.gy/";
     private static final String SITES = "https://sites.google.com/iticparis.com/entreprise/";
 

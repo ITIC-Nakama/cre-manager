@@ -54,6 +54,7 @@ public class CompanySpaceController {
     private final CompanySpaceFeature feature;
     private final CompanyAccessService accessService;
     private final CompanyOfferService offerService;
+    private final com.itic.paris.platform.company.service.CompanyForumService forumService;
 
     public record HandledRequest(boolean handled) {
     }
@@ -325,6 +326,34 @@ public class CompanySpaceController {
             @RequestBody CompanyOfferService.OfferSettingsForm form) {
         feature.requireBackOfficeAccess();
         return ResponseEntity.ok(offerService.updateOfferSettings(form));
+    }
+
+    // ─── Lot 15.7 : Forum alternance ────────────────────────────────────────────────────
+
+    @GetMapping("/company-space/forum")
+    @PreAuthorize(STAFF)
+    @Operation(summary = "Forum alternance : réglages et liste des inscriptions (équipe)")
+    public ResponseEntity<com.itic.paris.platform.company.service.CompanyForumService.AdminForum> forum() {
+        feature.requireBackOfficeAccess();
+        return ResponseEntity.ok(forumService.forum());
+    }
+
+    @PutMapping("/company-space/forum/settings")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Modifier le Forum alternance : activer ou couper, date, titre, intro, lieu (admin ; journal d'audit)")
+    public ResponseEntity<com.itic.paris.platform.company.service.CompanyForumService.AdminForum> updateForum(
+            @RequestBody com.itic.paris.platform.company.service.CompanyForumService.ForumSettingsForm form) {
+        feature.requireBackOfficeAccess();
+        return ResponseEntity.ok(forumService.updateSettings(form));
+    }
+
+    @DeleteMapping("/company-space/forum/registrations/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Supprimer une inscription au Forum alternance (admin ; journal d'audit)")
+    public ResponseEntity<Void> deleteForumRegistration(@PathVariable UUID id) {
+        feature.requireBackOfficeAccess();
+        forumService.deleteRegistration(id);
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/me/company-space")

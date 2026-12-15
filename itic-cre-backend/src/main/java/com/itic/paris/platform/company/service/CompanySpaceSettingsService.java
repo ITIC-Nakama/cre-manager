@@ -122,6 +122,8 @@ public class CompanySpaceSettingsService implements ApplicationRunner {
             s.setPromotionIntro(CompanySpaceDefaults.DEFAULT_PROMOTION_INTRO);
             s.setWarningText(CompanySpaceDefaults.DEFAULT_WARNING);
             s.setAccessKey(newKey());
+            // Lot 15.7 : même date initiale que la migration V74 (première édition annoncée du Forum alternance).
+            s.setForumDate(java.time.LocalDate.of(2027, 4, 21));
             s.setUpdatedAt(Instant.now());
             return settingsRepository.save(s);
         });
