@@ -82,7 +82,7 @@ export default function CompanyHomePage() {
                                     <span className="sr-only">{t('company.search.label', 'Je cherche un profil')}</span>
                                     <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-white/60" aria-hidden="true" />
                                     <input type="search" value={heroQuery} onChange={(e) => setHeroQuery(e.target.value)} data-testid="hero-search"
-                                        placeholder={t('company.search.placeholder', 'Je cherche… (ex. : RH, alternance, 75, Excel)')}
+                                        placeholder={t('company.search.placeholder_v2', 'Je cherche… (ex. : commerce, RH, 93, Excel)')}
                                         className="min-h-[48px] w-full rounded-full border border-white/25 bg-white/10 py-3 pl-12 pr-4 text-[15px] font-medium text-white placeholder:text-white/55 backdrop-blur outline-none transition-colors focus:border-white/60 focus:ring-2 focus:ring-white/30" />
                                 </label>
                                 <button type="submit" className="ee-btn ee-btn-primary !px-5" aria-label={t('company.search.go', 'Chercher')}>

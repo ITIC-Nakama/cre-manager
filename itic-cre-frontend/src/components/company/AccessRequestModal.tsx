@@ -1,30 +1,27 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowLeft, ArrowRight, Briefcase, CalendarDays, Eye, Loader2, Mail, MapPin, Phone, User } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Briefcase, Eye, Loader2, Mail, Phone, User } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { fieldClass } from '../basics/fieldStyles';
 import CompanyNameField from './CompanyNameField';
 import EeModal, { EeConfirm, EeModalHeader } from './EeModal';
 import { ErrorSummary, FieldError, TrapField } from './formErrors';
 import {
-    checkCompany, checkContactName, checkEmail, checkPhone, checkSiret, checkStartDate, checkTerms,
-    errorId, focusField, serverError, todayIso, useFieldErrors, type FieldErrors,
+    checkCompany, checkContactName, checkEmail, checkPhone, checkSiret, checkTerms,
+    errorId, focusField, serverError, useFieldErrors, type FieldErrors,
 } from './fieldChecks';
 import { errorFeedback, successFeedback, tapFeedback } from './feedback';
 import { EASE } from './motion';
 import { submitCompanyAccess, type CompanyAccessForm, type CompanyMatch } from '../../api-s/requests/CompanySpaceRequest';
-import { useCompanyDirectory } from '../../pages/public/entreprise/useCompanyDirectory';
 
 type Choice = 'OFFER' | 'PROFILES';
-type Key = 'offerTitle' | 'offerProgramSlug' | 'offerStartDate' | 'offerLocation'
-    | 'company' | 'siret' | 'contactName' | 'email' | 'phone' | 'terms';
+type Key = 'company' | 'siret' | 'contactName' | 'email' | 'phone' | 'terms';
 
 /** Identifiants des champs (focus et `aria-describedby`). */
 const ID: Record<Key, string> = {
-    offerTitle: 'access-offer-title', offerProgramSlug: 'access-offer-program', offerStartDate: 'access-offer-start',
-    offerLocation: 'access-offer-location', company: 'access-company', siret: 'access-siret',
+    company: 'access-company', siret: 'access-siret',
     contactName: 'access-name', email: 'access-email', phone: 'access-phone', terms: 'access-terms',
 };
 
@@ -34,10 +31,14 @@ const ID: Record<Key, string> = {
  * compte ni mot de passe). Corrections du 12/12 : messages d'erreur par champ (A.1), piège à robots insensible au
  * remplissage automatique + durée de saisie (A.2), boutons de choix nommés (A.3).
  */
-export default function AccessRequestModal({ slug, retentionMonths, onClose }: { slug?: string | null; retentionMonths?: number; onClose: () => void }) {
+/** Profil d'où vient la demande (lot 15.8 : « J'ai un poste à pourvoir » le reprend dans « Déposer une offre »). */
+export interface AccessCandidate { id: string; name: string; formation: string }
+
+export default function AccessRequestModal({ slug, candidate, retentionMonths, onClose }: {
+    slug?: string | null; candidate?: AccessCandidate | null; retentionMonths?: number; onClose: () => void;
+}) {
     const { t } = useTranslation();
     const navigate = useNavigate();
-    const { data: directory } = useCompanyDirectory();
     const [step, setStep] = useState(1);
     const [choice, setChoice] = useState<Choice | null>(null);
     const [company, setCompany] = useState('');
@@ -46,11 +47,6 @@ export default function AccessRequestModal({ slug, retentionMonths, onClose }: {
     const [contactName, setContactName] = useState('');
     const [email, setEmail] = useState('');
     const [phone, setPhone] = useState('');
-    const [offerTitle, setOfferTitle] = useState('');
-    const [offerProgramSlug, setOfferProgramSlug] = useState(slug ?? '');
-    const [offerStartDate, setOfferStartDate] = useState('');
-    const [offerLocation, setOfferLocation] = useState('');
-    const [offerDescription, setOfferDescription] = useState('');
     const [terms, setTerms] = useState(false);
     const [trap, setTrap] = useState('');
     const [recapOpen, setRecapOpen] = useState(false);
@@ -63,15 +59,7 @@ export default function AccessRequestModal({ slug, retentionMonths, onClose }: {
     }, []);
     const { errors, summaryCount, touch, submitCheck, reset } = useFieldErrors<Key>();
 
-    const programs = useMemo(() => (directory?.levels ?? []).flatMap((l) => l.domains.flatMap((d) => d.programs)), [directory]);
-
     // ─── Vérifications de chaque étape (A.1 : le bouton reste cliquable, les messages guident) ───
-    const step1Errors = (): FieldErrors<Key> => choice !== 'OFFER' ? {} : {
-        offerTitle: offerTitle.trim() ? undefined : t('company.access.err_offer_title', 'Indiquez l’intitulé du poste (exemple : Assistant(e) comptable en alternance)'),
-        offerProgramSlug: offerProgramSlug ? undefined : t('company.access.err_offer_program', 'Choisissez la formation visée dans la liste'),
-        offerStartDate: checkStartDate(offerStartDate) ?? undefined,
-        offerLocation: offerLocation.trim() ? undefined : t('company.access.err_offer_location', 'Indiquez la ville ou le code postal du poste'),
-    };
     const step2Errors = (): FieldErrors<Key> => ({
         company: checkCompany(company) ?? undefined,
         siret: checkSiret(siret) ?? undefined,
@@ -89,10 +77,8 @@ export default function AccessRequestModal({ slug, retentionMonths, onClose }: {
     };
     const continueFrom = (current: number) => {
         tapFeedback();
-        const all = current === 1 ? step1Errors() : current === 2 ? step2Errors() : step3Errors();
-        const order: Key[] = current === 1
-            ? ['offerTitle', 'offerProgramSlug', 'offerStartDate', 'offerLocation']
-            : current === 2 ? ['company', 'siret'] : ['contactName', 'email', 'phone', 'terms'];
+        const all = current === 2 ? step2Errors() : step3Errors();
+        const order: Key[] = current === 2 ? ['company', 'siret'] : ['contactName', 'email', 'phone', 'terms'];
         if (!submitCheck(all, order, (f) => ID[f])) {
             errorFeedback();
             return;
@@ -110,9 +96,18 @@ export default function AccessRequestModal({ slug, retentionMonths, onClose }: {
 
     const choose = (c: Choice) => {
         tapFeedback();
+        if (c === 'OFFER') {
+            // Lot 15.8 (point 5) : même formulaire que « Déposer une offre » (une seule source à maintenir), formation
+            // du profil cochée d'avance ; les étapes entreprise et coordonnées y sont les mêmes qu'ici.
+            onClose();
+            navigate('/entreprise/deposer-une-offre', {
+                state: slug && candidate ? { fromProfile: { slug, studentId: candidate.id, name: candidate.name, formation: candidate.formation } } : undefined,
+            });
+            return;
+        }
         setChoice(c);
         reset();
-        if (c === 'PROFILES') goTo(2);
+        goTo(2);
     };
 
     const submit = async () => {
@@ -127,16 +122,12 @@ export default function AccessRequestModal({ slug, retentionMonths, onClose }: {
             ...(found && found.name === company.trim() ? {
                 headcount: found.headcount ?? undefined, nafCode: found.nafCode ?? undefined, idcc: found.idcc ?? undefined,
             } : {}),
-            ...(choice === 'OFFER' ? {
-                offerTitle: offerTitle.trim(), offerProgramSlug, offerStartDate, offerLocation: offerLocation.trim(),
-                offerDescription: offerDescription.trim() || undefined,
-            } : {}),
         };
         try {
             await submitCompanyAccess(form);
             successFeedback(t('company.access.sent_title', 'Vérifiez votre boîte mail'));
             onClose();
-            navigate('/entreprise/merci', { state: { email: email.trim(), offerSent: choice === 'OFFER' } });
+            navigate('/entreprise/merci', { state: { email: email.trim(), offerSent: false } });
         } catch (err) {
             setRecapOpen(false);
             // Erreur reliée au bon champ quand c'est possible (A.1) : retour à l'étape du champ fautif.
@@ -168,7 +159,6 @@ export default function AccessRequestModal({ slug, retentionMonths, onClose }: {
         t('company.access.step_company', 'Votre entreprise'),
         t('company.access.step_contact', 'Vos coordonnées'),
     ];
-    const programLabel = programs.find((p) => p.slug === offerProgramSlug)?.displayName ?? '';
 
     return (
         <EeModal onClose={onClose} label={title} size="lg">
@@ -204,56 +194,11 @@ export default function AccessRequestModal({ slug, retentionMonths, onClose }: {
                             <div className="grid gap-3 sm:grid-cols-2">
                                 <ChoiceTile icon={<Briefcase className="h-6 w-6" aria-hidden="true" />} selected={choice === 'OFFER'} onClick={() => choose('OFFER')}
                                     title={t('company.access.choice_offer', 'J’ai un poste à pourvoir')}
-                                    text={t('company.access.choice_offer_text', 'Décrivez le poste en quatre champs : l’équipe le relit et le propose aux étudiants de la formation.')} />
+                                    text={t('company.access.choice_offer_text_v2', 'Déposez votre offre : l’équipe la relit et la propose aux étudiants de la formation.')} />
                                 <ChoiceTile icon={<Eye className="h-6 w-6" aria-hidden="true" />} selected={choice === 'PROFILES'} onClick={() => choose('PROFILES')}
                                     title={t('company.access.choice_profiles', 'Je veux juste voir les profils')}
                                     text={t('company.access.choice_profiles_text', 'Votre entreprise et vos coordonnées suffisent.')} />
                             </div>
-                            {choice === 'OFFER' && (
-                                <fieldset className="space-y-4 rounded-2xl bg-[#f5f5f7] p-4">
-                                    <legend className="sr-only">{t('company.access.offer_legend', 'Le poste')}</legend>
-                                    <Field id={ID.offerTitle} label={t('company.access.offer_title', 'Intitulé du poste')} required error={errors.offerTitle}>
-                                        <IconField icon={<Briefcase className="h-4 w-4" />}>
-                                            <input id={ID.offerTitle} className={fieldClass(!!errors.offerTitle)} value={offerTitle} maxLength={150}
-                                                aria-invalid={!!errors.offerTitle} aria-describedby={errors.offerTitle ? errorId(ID.offerTitle) : undefined}
-                                                onChange={(e) => setOfferTitle(e.target.value)}
-                                                onBlur={() => touch('offerTitle', offerTitle.trim() ? null : t('company.access.err_offer_title', 'Indiquez l’intitulé du poste (exemple : Assistant(e) comptable en alternance)'))} />
-                                        </IconField>
-                                    </Field>
-                                    <Field id={ID.offerProgramSlug} label={t('company.access.offer_program', 'Formation visée')} required error={errors.offerProgramSlug}>
-                                        <select id={ID.offerProgramSlug} className={fieldClass(!!errors.offerProgramSlug, false)} value={offerProgramSlug}
-                                            aria-invalid={!!errors.offerProgramSlug} aria-describedby={errors.offerProgramSlug ? errorId(ID.offerProgramSlug) : undefined}
-                                            onChange={(e) => { setOfferProgramSlug(e.target.value); touch('offerProgramSlug', null); }}>
-                                            <option value="">{t('company.access.offer_program_choose', 'Choisir une formation')}</option>
-                                            {programs.map((p) => <option key={p.slug} value={p.slug}>{p.displayName}</option>)}
-                                        </select>
-                                    </Field>
-                                    <div className="grid gap-4 sm:grid-cols-2">
-                                        <Field id={ID.offerStartDate} label={t('company.access.offer_start', 'Date de démarrage')} required error={errors.offerStartDate}>
-                                            <IconField icon={<CalendarDays className="h-4 w-4" />}>
-                                                <input id={ID.offerStartDate} type="date" className={fieldClass(!!errors.offerStartDate)} min={todayIso()} value={offerStartDate}
-                                                    aria-invalid={!!errors.offerStartDate} aria-describedby={errors.offerStartDate ? errorId(ID.offerStartDate) : undefined}
-                                                    onChange={(e) => setOfferStartDate(e.target.value)}
-                                                    onBlur={() => touch('offerStartDate', checkStartDate(offerStartDate))} />
-                                            </IconField>
-                                        </Field>
-                                        <Field id={ID.offerLocation} label={t('company.access.offer_location', 'Lieu')} required error={errors.offerLocation}>
-                                            <IconField icon={<MapPin className="h-4 w-4" />}>
-                                                <input id={ID.offerLocation} className={fieldClass(!!errors.offerLocation)} value={offerLocation} maxLength={150}
-                                                    placeholder={t('company.access.offer_location_placeholder', 'Ville ou code postal')}
-                                                    aria-invalid={!!errors.offerLocation} aria-describedby={errors.offerLocation ? errorId(ID.offerLocation) : undefined}
-                                                    onChange={(e) => setOfferLocation(e.target.value)}
-                                                    onBlur={() => touch('offerLocation', offerLocation.trim() ? null : t('company.access.err_offer_location', 'Indiquez la ville ou le code postal du poste'))} />
-                                            </IconField>
-                                        </Field>
-                                    </div>
-                                    <Field id="access-offer-description" label={t('company.access.offer_description', 'Description (facultatif)')}>
-                                        <textarea id="access-offer-description" className={`${fieldClass(false, false)} min-h-[96px]`} value={offerDescription} maxLength={3000}
-                                            onChange={(e) => setOfferDescription(e.target.value)} data-testid="offer-description"
-                                            placeholder={t('company.access.offer_description_placeholder', 'Missions, profil recherché, rythme…')} />
-                                    </Field>
-                                </fieldset>
-                            )}
                             {choice && (
                                 <StepNav nextLabel={t('company.access.next', 'Continuer')} />
                             )}
@@ -354,9 +299,7 @@ export default function AccessRequestModal({ slug, retentionMonths, onClose }: {
                     onConfirm={submit} onCancel={() => setRecapOpen(false)}>
                     <dl className="mt-4 space-y-2.5 rounded-2xl bg-[#f5f5f7] p-4 text-sm">
                         <RecapRow label={t('company.access.step_need', 'Votre besoin')}
-                            value={choice === 'OFFER'
-                                ? `${t('company.access.choice_offer', 'J’ai un poste à pourvoir')} — ${offerTitle}${programLabel ? ` (${programLabel})` : ''}`
-                                : t('company.access.choice_profiles', 'Je veux juste voir les profils')} />
+                            value={t('company.access.choice_profiles', 'Je veux juste voir les profils')} />
                         <RecapRow label={t('company.request.company', 'Entreprise')}
                             value={siret.trim() ? `${company} · SIRET ${siret.replace(/\s/g, '')}` : company} />
                         <RecapRow label={t('company.access.step_contact', 'Vos coordonnées')}

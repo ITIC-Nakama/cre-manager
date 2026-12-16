@@ -975,7 +975,7 @@
         "channel_email": "Les étudiants postuleront par e-mail à {{email}}.",
         "is_draft": "Brouillon : cette offre n’est pas visible des étudiants tant qu’elle n’est pas publiée.",
         "target_label": "Promotions ciblées",
-        "target_hint": "Jamais affiché aux étudiants. Le soir de la publication (18 h), les étudiants de ces promotions sans contrat reçoivent l’offre par e-mail.",
+        "target_hint": "Jamais affiché aux étudiants. L’offre est rattachée aux formations de ces promotions ; le soir de la publication (18 h), leurs étudiants sans contrat la reçoivent par e-mail.",
         "save_draft": "Enregistrer comme brouillon",
         "publish": "Publier"
       },

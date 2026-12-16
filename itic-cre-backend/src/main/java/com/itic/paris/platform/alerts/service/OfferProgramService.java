@@ -42,6 +42,8 @@ public class OfferProgramService {
     private final OfferProgramLinkRepository links;
     private final CompanySpaceProgramRepository programRepository;
     private final OfferMatchingService keywords;
+    private final com.itic.paris.platform.auth.repository.PromotionRepository promotionRepository;
+    private final org.springframework.beans.factory.ObjectProvider<com.itic.paris.platform.company.service.CompanySpaceService> companySpaceService;
 
     /** Formations de chaque offre, dans l'ordre de l'annuaire (pour les listes). */
     @Transactional(readOnly = true)
@@ -54,7 +56,7 @@ public class OfferProgramService {
             CompanySpaceProgram p = programs.get(l.getId().getProgramId());
             if (p == null) continue;
             out.computeIfAbsent(l.getId().getOfferId(), k -> new ArrayList<>())
-                    .add(new ProgramRef(p.getId(), p.displayName(), l.isManual()));
+                    .add(new ProgramRef(p.getId(), p.shortName(), l.isManual()));
         }
         out.values().forEach(list -> list.sort(Comparator.comparing(r -> programs.get(r.id()).getSortOrder())));
         return out;
@@ -101,6 +103,23 @@ public class OfferProgramService {
     @Transactional
     public void detach(UUID offerId, UUID programId) {
         links.deleteById(new OfferProgramLink.Key(offerId, programId));
+    }
+
+    /**
+     * Correction du 16/12 (Jules) : le formulaire d'offre de l'équipe n'a plus de choix de formations (doublon des
+     * promotions ciblées). Les formations de l'offre sont celles qui affichent au moins une des promotions ciblées
+     * (rattachement manuel ou par mots-clés, comme dans l'Espace entreprise).
+     */
+    @Transactional(readOnly = true)
+    public List<UUID> programIdsForPromotions(Collection<UUID> promotionIds) {
+        if (promotionIds == null || promotionIds.isEmpty()) {
+            return List.of();
+        }
+        Set<UUID> targets = new java.util.HashSet<>(promotionIds);
+        List<com.itic.paris.platform.auth.model.Promotion> all = promotionRepository.findAll();
+        return programRepository.findAllByOrderBySortOrderAscLabelAsc().stream()
+                .filter(p -> companySpaceService.getObject().resolvePromotionIds(p, all).stream().anyMatch(targets::contains))
+                .map(CompanySpaceProgram::getId).toList();
     }
 
     @Transactional(readOnly = true)

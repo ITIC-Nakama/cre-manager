@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { Loader2, MessagesSquare, UserRound, UsersRound } from 'lucide-react';
@@ -9,6 +10,8 @@ import MessageComposer from '../../../components/conversation/MessageComposer';
 import { useThreadReading } from '../../../components/conversation/useThreadReading';
 import { useMarkMyThreadRead, useMyThread, useSendMyMessage } from '../../../hooks/useConversations';
 import { CONVERSATION_PAGE } from '../../../types/models/Conversation';
+import CompanyThreadView from './CompanyThreadView';
+import { MY_COMPANY_THREADS_KEY, fetchMyCompanyThreads } from '../../../api-s/requests/StudentCompanyMessagesRequest';
 
 /**
  * Page « Messages » de l'étudiant : son fil avec l'équipe CRE. Il lit, écrit à tout moment et répond ; son conseiller
@@ -22,6 +25,12 @@ export default function StudentMessagesPage() {
   const markRead = useMarkMyThreadRead();
   const firstUnreadId = useThreadReading('me', thread, true, markRead.mutate);
   const referent = thread?.referent;
+  // Lot 15.8 : conversations ouvertes par des entreprises de l'Espace entreprise (« Contacter l'étudiant »).
+  const { data: companyThreads } = useQuery({
+    queryKey: MY_COMPANY_THREADS_KEY, queryFn: fetchMyCompanyThreads, refetchInterval: 30_000, retry: false,
+  });
+  const [selected, setSelected] = useState<string>('cre');
+  const companyThread = (companyThreads ?? []).find((c) => c.id === selected) ?? null;
 
   return (
     <div className="flex flex-col gap-4 animate-fadeIn" data-conversations-page
@@ -36,6 +45,22 @@ export default function StudentMessagesPage() {
         </p>
       </div>
 
+      {(companyThreads ?? []).length > 0 && (
+        <div role="tablist" aria-label={t('company_messages.list_label', 'Tes conversations')} className="flex gap-2 overflow-x-auto pb-1" data-testid="message-threads">
+          {[{ id: 'cre', name: t('conversation.student.team', 'Équipe CRE'), unread: false }, ...(companyThreads ?? []).map((c) => ({ id: c.id, name: c.companyName, unread: c.unread }))]
+            .map((c) => (
+              <button key={c.id} type="button" role="tab" aria-selected={selected === c.id} onClick={() => setSelected(c.id)}
+                className={`relative shrink-0 rounded-full px-4 py-2 text-sm font-semibold border cursor-pointer ${selected === c.id
+                  ? 'bg-[#3f74ff] border-[#3f74ff] text-white'
+                  : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900'}`}>
+                {c.name}
+                {c.unread && <span className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-rose-500" aria-label={t('company_messages.unread', 'non lu')} />}
+              </button>
+            ))}
+        </div>
+      )}
+
+      {companyThread ? <CompanyThreadView thread={companyThread} /> : (
       <section className="flex-1 min-h-0 flex flex-col rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/40 overflow-hidden"
         aria-label={t('conversation.student.thread_label', 'Ta conversation avec l’équipe CRE')}>
         <header className="flex items-center gap-3 px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
@@ -94,6 +119,7 @@ export default function StudentMessagesPage() {
           })}
         />
       </section>
+      )}
     </div>
   );
 }

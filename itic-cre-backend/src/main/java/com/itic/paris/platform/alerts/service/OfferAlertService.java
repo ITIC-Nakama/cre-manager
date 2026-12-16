@@ -159,7 +159,7 @@ public class OfferAlertService {
         Set<UUID> already = new HashSet<>(alerts.findStudentIdsByOfferId(offerId));
         List<Recipient> list = eligible(programIds).entrySet().stream()
                 .map(e -> new Recipient(e.getKey().getId(), e.getKey().getFirstName(), e.getKey().getLastName(),
-                        e.getKey().getPromotion().getName(), e.getValue().displayName(),
+                        e.getKey().getPromotion().getName(), e.getValue().shortName(),
                         already.contains(e.getKey().getId())))
                 .sorted(Comparator.comparing(Recipient::lastName, Comparator.nullsLast(Comparator.naturalOrder())))
                 .toList();
@@ -325,7 +325,7 @@ public class OfferAlertService {
         return programRepository.findAllByOrderBySortOrderAscLabelAsc().stream()
                 .map(p -> {
                     long[] c = students.getOrDefault(p.getId(), new long[2]);
-                    return new FormationOverview(p.getId(), p.getLevel().name(), p.displayName(), p.getSlug(),
+                    return new FormationOverview(p.getId(), p.getLevel().name(), p.shortName(), p.getSlug(),
                             active.getOrDefault(p.getId(), 0L), recent.getOrDefault(p.getId(), 0L), c[0], c[1],
                             p.isAlertsEnabled(), last.get(p.getId()));
                 }).toList();

@@ -1,10 +1,12 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, BriefcaseBusiness, CalendarClock, FilterX, GraduationCap, MapPin, Repeat, UserRoundSearch, Users } from 'lucide-react';
+import { AlertTriangle, BriefcaseBusiness, CalendarClock, Eye, FilterX, GraduationCap, HeartHandshake, MapPin, Repeat, UserRoundSearch, Users } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { useInRouterContext, useNavigate } from 'react-router-dom';
 import AccessRequestModal from './AccessRequestModal';
-import FullProfileModal, { Info, Skills } from './FullProfileModal';
-import ProposeOfferModal, { type OfferCandidate } from './ProposeOfferModal';
+import FullProfileModal, { CvQuickView, Info, Skills } from './FullProfileModal';
+import InterestModal from './InterestModal';
+import { LEVEL_LABEL } from './levelColors';
 import { COMPANY_ACCESS_KEY, useCompanyAccess } from './useCompanyAccess';
 import { Reveal } from './motionKit';
 import { formationPhoto } from './photos';
@@ -13,7 +15,6 @@ import { tapFeedback } from './feedback';
 import type { CompanyCandidate, CompanyProgramPage } from '../../api-s/requests/CompanySpaceRequest';
 import { FILTER_KEYS, type FilterKey, type ProgramFilters } from './programFilters';
 
-const LEVEL_LABEL: Record<string, string> = { BTS: 'BTS', BACHELOR: 'Bachelor', MASTERE: 'Mastère' };
 
 
 /** Valeurs distinctes d'un champ des cartes, dans l'ordre d'apparition. */
@@ -37,9 +38,12 @@ export default function ProgramView({ page, preview = false, filters: controlled
     const { t } = useTranslation();
     const queryClient = useQueryClient();
     const { data: access } = useCompanyAccess(!preview);
+    const navigate = useSafeNavigate();
     const [profileOf, setProfileOf] = useState<CompanyCandidate | null>(null);
-    const [askAccess, setAskAccess] = useState(false);
-    const [offerFor, setOfferFor] = useState<OfferCandidate | null>(null);
+    const [askAccess, setAskAccess] = useState<CompanyCandidate | null>(null);
+    const [cvOf, setCvOf] = useState<CompanyCandidate | null>(null);
+    const [interestFor, setInterestFor] = useState<CompanyCandidate | null>(null);
+    const hasAccess = !preview && !!access?.active;
 
     // Lot 15.6 : filtres sans serveur. L'aperçu du back-office (et tout parent qui ne les contrôle pas) garde un
     // état local, sans rien écrire dans l'adresse.
@@ -70,20 +74,25 @@ export default function ProgramView({ page, preview = false, filters: controlled
 
     // Accès pas encore connu (réponse en route, erreur réseau) : on tente le profil, le serveur répond 403 sans accès.
     const openProfile = (c: CompanyCandidate) => {
-        if (access?.active === false) setAskAccess(true);
+        if (access?.active === false) setAskAccess(c);
         else setProfileOf(c);
     };
-    // Lot 15.3 : même règle ; un accès perdu entre-temps (403 à l'envoi) rouvre le formulaire.
-    const proposeOffer = (c: OfferCandidate) => {
-        if (access?.active === false) setAskAccess(true);
-        else setOfferFor(c);
+    // Lot 15.8 (point 5) : sans accès, « Proposer une offre » ouvre le même formulaire que « Déposer une offre »,
+    // formation du profil cochée d'avance.
+    const proposeOffer = (c: CompanyCandidate) => {
+        navigate?.('/entreprise/deposer-une-offre', {
+            state: { fromProfile: { slug: page.slug, studentId: c.id, name: c.name, formation: c.formation } },
+        });
     };
+    // Un accès perdu entre-temps (403) rouvre le formulaire d'accès.
     const accessLost = useCallback(() => {
+        const from = profileOf ?? cvOf ?? interestFor;
         setProfileOf(null);
-        setOfferFor(null);
+        setCvOf(null);
+        setInterestFor(null);
         queryClient.invalidateQueries({ queryKey: COMPANY_ACCESS_KEY });
-        setAskAccess(true);
-    }, [queryClient]);
+        setAskAccess(from ?? ({} as CompanyCandidate));
+    }, [queryClient, profileOf, cvOf, interestFor]);
 
     return (
         <div className="space-y-6">
@@ -132,7 +141,7 @@ export default function ProgramView({ page, preview = false, filters: controlled
                         {activeFilters.length > 0
                             ? t('company.program.filtered_count', '{{count}} profil(s) sur {{total}}', { count: filtered.length, total: page.candidates.length })
                             : t('company.program.count', '{{count}} CV disponible(s)', { count: page.candidates.length })}
-                        {!preview && !access?.active && ` · ${t('company.program.anonymous_hint', 'profils anonymes : le nom et le CV s’affichent après une courte demande d’accès.')}`}
+                        {!preview && !access?.active && ` · ${t('company.program.anonymous_hint_v2', 'le nom complet et le CV s’affichent après une courte demande d’accès.')}`}
                     </p>
                     {filtered.length === 0 && (
                         <div className="flex flex-col items-center text-center gap-2 py-12 px-4 bg-white dark:bg-[#15171f] rounded-2xl border border-slate-200 dark:border-slate-800"
@@ -155,13 +164,19 @@ export default function ProgramView({ page, preview = false, filters: controlled
                                         <Photo photo={formationPhoto(page.domain, c.formation)} sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw" className="h-full" />
                                         <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/15 to-transparent" />
                                         <span className="absolute bottom-3 left-5 text-4xl font-bold leading-none text-white drop-shadow-sm">
-                                            {c.initials.replace(/[.\s]/g, '')}
+                                            {c.initials}
                                         </span>
                                     </div>
                                     <div className="flex flex-1 flex-col p-5">
-                                        <p className="font-bold text-slate-900 dark:text-white leading-tight">
-                                            {t('company.card.anonymous_title', 'Profil {{initials}}', { initials: c.initials })}
-                                        </p>
+                                        {/* Lot 15.8 (point 4) : « Inès B. » ; avec un accès, un clic ouvre la fiche. */}
+                                        {hasAccess ? (
+                                            <button type="button" onClick={() => { tapFeedback(); setProfileOf(c); }} data-testid="card-name"
+                                                className="-mx-1 cursor-pointer rounded-md px-1 text-left font-bold leading-tight text-slate-900 hover:text-[#2f63ee] dark:text-white">
+                                                {c.name}
+                                            </button>
+                                        ) : (
+                                            <p className="font-bold text-slate-900 dark:text-white leading-tight" data-testid="card-name">{c.name}</p>
+                                        )}
                                         <dl className="mt-4 space-y-2 text-sm">
                                             <Info icon={<GraduationCap className="h-4 w-4" />} label={t('company.card.formation', 'Formation')} value={c.formation} />
                                             <Info icon={<Repeat className="h-4 w-4" />} label={t('company.card.rhythm', 'Rythme')} value={c.rhythm} />
@@ -169,17 +184,33 @@ export default function ProgramView({ page, preview = false, filters: controlled
                                             <Info icon={<MapPin className="h-4 w-4" />} label={t('company.card.zone', 'Zone')} value={c.zone} />
                                         </dl>
                                         <div className="mt-3 flex-1">{c.skills.length > 0 && <Skills skills={c.skills} declared={c.skillsDeclared} />}</div>
-                                        <button type="button" onClick={() => { tapFeedback(); openProfile(c); }} disabled={preview}
-                                            title={preview ? t('company.card.preview_disabled', 'Désactivé dans l’aperçu') : undefined}
-                                            className="mt-4 inline-flex items-center justify-center gap-1.5 rounded-full bg-[#3f74ff] px-3 py-2.5 text-sm font-semibold text-white transition-[transform,background-color] duration-200 hover:bg-[#2f63ee] active:scale-[0.97] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer">
-                                            <UserRoundSearch className="h-4 w-4" /> {t('company.card.full_profile', 'Voir le profil complet')}
-                                        </button>
-                                        <button type="button" disabled={preview} data-testid="propose-offer"
-                                            onClick={() => { tapFeedback(); proposeOffer({ id: c.id, label: t('company.card.anonymous_title', 'Profil {{initials}}', { initials: c.initials }), formation: c.formation }); }}
-                                            title={preview ? t('company.card.preview_disabled', 'Désactivé dans l’aperçu') : undefined}
-                                            className="mt-2 inline-flex items-center justify-center gap-1.5 rounded-full border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 transition-[transform,background-color] duration-200 hover:bg-slate-50 active:scale-[0.97] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
-                                            <BriefcaseBusiness className="h-4 w-4" /> {t('company.card.propose_offer', 'Proposer une offre')}
-                                        </button>
+                                        {hasAccess ? (
+                                            <>
+                                                {/* Lot 15.8 (point 6) : avec un accès, le CV directement et le formulaire à deux onglets. */}
+                                                <button type="button" onClick={() => { tapFeedback(); setCvOf(c); }} data-testid="card-view-cv"
+                                                    className="mt-4 inline-flex items-center justify-center gap-1.5 rounded-full bg-[#3f74ff] px-3 py-2.5 text-sm font-semibold text-white transition-[transform,background-color] duration-200 hover:bg-[#2f63ee] active:scale-[0.97] cursor-pointer">
+                                                    <Eye className="h-4 w-4" /> {t('company.card.view_cv', 'Voir le CV')}
+                                                </button>
+                                                <button type="button" onClick={() => { tapFeedback(); setInterestFor(c); }} data-testid="card-interested"
+                                                    className="mt-2 inline-flex items-center justify-center gap-1.5 rounded-full border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 transition-[transform,background-color] duration-200 hover:bg-slate-50 active:scale-[0.97] cursor-pointer dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
+                                                    <HeartHandshake className="h-4 w-4" /> {t('company.card.interested', 'Ce profil m’intéresse')}
+                                                </button>
+                                            </>
+                                        ) : (
+                                            <>
+                                                <button type="button" onClick={() => { tapFeedback(); openProfile(c); }} disabled={preview}
+                                                    title={preview ? t('company.card.preview_disabled', 'Désactivé dans l’aperçu') : undefined}
+                                                    className="mt-4 inline-flex items-center justify-center gap-1.5 rounded-full bg-[#3f74ff] px-3 py-2.5 text-sm font-semibold text-white transition-[transform,background-color] duration-200 hover:bg-[#2f63ee] active:scale-[0.97] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer">
+                                                    <UserRoundSearch className="h-4 w-4" /> {t('company.card.full_profile', 'Voir le profil complet')}
+                                                </button>
+                                                <button type="button" disabled={preview} data-testid="propose-offer"
+                                                    onClick={() => { tapFeedback(); proposeOffer(c); }}
+                                                    title={preview ? t('company.card.preview_disabled', 'Désactivé dans l’aperçu') : undefined}
+                                                    className="mt-2 inline-flex items-center justify-center gap-1.5 rounded-full border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 transition-[transform,background-color] duration-200 hover:bg-slate-50 active:scale-[0.97] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
+                                                    <BriefcaseBusiness className="h-4 w-4" /> {t('company.card.propose_offer', 'Proposer une offre')}
+                                                </button>
+                                            </>
+                                        )}
                                     </div>
                                 </div>
                             </Reveal>
@@ -189,13 +220,18 @@ export default function ProgramView({ page, preview = false, filters: controlled
             )}
 
             {profileOf && (
-                <FullProfileModal slug={page.slug} studentId={profileOf.id} onClose={() => setProfileOf(null)} onAccessLost={accessLost}
-                    onProposeOffer={(c) => { setProfileOf(null); setOfferFor(c); }} />
+                <FullProfileModal slug={page.slug} studentId={profileOf.id} cardName={profileOf.name}
+                    onClose={() => setProfileOf(null)} onAccessLost={accessLost} />
             )}
-            {offerFor && (
-                <ProposeOfferModal slug={page.slug} candidate={offerFor} onClose={() => setOfferFor(null)} onAccessLost={accessLost} />
+            {cvOf && <CvQuickView slug={page.slug} studentId={cvOf.id} onClose={() => setCvOf(null)} onAccessLost={accessLost} />}
+            {interestFor && (
+                <InterestModal slug={page.slug} candidate={{ id: interestFor.id, name: interestFor.name, formation: interestFor.formation }}
+                    onClose={() => setInterestFor(null)} onAccessLost={accessLost} />
             )}
-            {askAccess && <AccessRequestModal slug={page.slug} retentionMonths={page.texts.companyRetentionMonths} onClose={() => setAskAccess(false)} />}
+            {askAccess && (
+                <AccessRequestModal slug={page.slug} retentionMonths={page.texts.companyRetentionMonths} onClose={() => setAskAccess(null)}
+                    candidate={askAccess.id ? { id: askAccess.id, name: askAccess.name, formation: askAccess.formation } : null} />
+            )}
         </div>
     );
 }
@@ -215,4 +251,12 @@ function FilterSelect({ id, label, value, options, all, onChange }: {
             </select>
         </label>
     );
+}
+
+/** Navigation, sauf dans l'aperçu du back-office monté hors d'un routeur (boutons désactivés). */
+function useSafeNavigate() {
+    const inRouter = useInRouterContext();
+    // Le contexte du routeur ne change jamais pendant la vie du composant : l'appel reste stable d'un rendu à l'autre.
+    // eslint-disable-next-line react-hooks/rules-of-hooks
+    return inRouter ? useNavigate() : null;
 }

@@ -272,16 +272,17 @@ class CompanySpaceIntegrationTest {
         studentRepository.saveAndFlush(lina);
 
         String page = publicJson(get("/public/entreprise/formations/bach-rh"));
-        assertThat(page).doesNotContain("Secrète").doesNotContain("Villefictive").doesNotContain("75011").doesNotContain("Lina");
+        assertThat(page).doesNotContain("Secrète").doesNotContain("Villefictive").doesNotContain("75011");
         assertThat(JsonPath.<String>read(page, "$.data.intro"))
-                .isEqualTo("Vous pouvez retrouver ici l'ensemble des CV de nos étudiants en Bachelor RH.");
+                .isEqualTo("Vous pouvez retrouver ici l'ensemble des CV de nos étudiants en Bachelor Ressources humaines.");
         assertThat(JsonPath.<String>read(page, "$.data.texts.warningText")).contains("mise en place de contrat avec notre école exclusivement");
         List<Map<String, Object>> cards = JsonPath.read(page, "$.data.candidates[?(@.id == '" + lina.getId() + "')]");
         assertThat(cards).hasSize(1);
-        assertThat(cards.get(0)).containsOnlyKeys("id", "initials", "formation", "rhythm", "availability", "zone", "skills",
+        // Lot 15.8 (point 4) : « Prénom N. » ; point 2 : nom complet de la formation.
+        assertThat(cards.get(0)).containsOnlyKeys("id", "name", "initials", "formation", "rhythm", "availability", "zone", "skills",
                 "skillsDeclared")
-                .containsEntry("initials", "L. E.").containsEntry("zone", "Paris (75)")
-                .containsEntry("formation", "Bachelor RH")
+                .containsEntry("name", "Lina E.").containsEntry("initials", "LE").containsEntry("zone", "Paris (75)")
+                .containsEntry("formation", "Ressources humaines")
                 .containsEntry("rhythm", "2 jours école / 3 jours entreprise").containsEntry("availability", "Septembre 2026");
         assertThat(page).doesNotContain("lina.entreprise@itic.fr");
 
@@ -360,7 +361,7 @@ class CompanySpaceIntegrationTest {
         submit(ip, "{\"slug\":\"bach-rh\",\"candidateId\":\"" + lina.getId() + "\",\"company\":\"Acme RH\",\"contactName\":\"Paul Martin\","
                 + "\"email\":\"Paul@Acme.fr\",\"message\":\"Nous cherchons une alternante RH.\"}").andExpect(status().isAccepted());
         verify(emailService).sendCompanySpaceRequest(eq("pole.entreprises@itic.fr"), eq("Acme RH"), eq("Paul Martin"),
-                eq("paul@acme.fr"), isNull(), eq("Nous cherchons une alternante RH."), eq("Lina Entreprise"), eq("Bachelor RH"));
+                eq("paul@acme.fr"), isNull(), eq("Nous cherchons une alternante RH."), eq("Lina Entreprise"), eq("Bachelor · Bac+3 · Ressources humaines"));
 
         submit(ip, "{\"company\":\"Robot\",\"contactName\":\"x\",\"email\":\"x@y.fr\",\"message\":\"spam\",\"website\":\"http://spam\"}")
                 .andExpect(status().isAccepted());

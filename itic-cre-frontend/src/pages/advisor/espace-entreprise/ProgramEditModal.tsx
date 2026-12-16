@@ -50,6 +50,8 @@ export default function ProgramEditModal({ program, isAdmin, presetPromotionId, 
         domain: program?.domain ?? '',
         base: initialBase,
         label: program?.label ?? '',
+        // Lot 15.8 (point 2) : nom complet affiché aux entreprises (prérempli avec le nom actuel).
+        publicName: program && program.displayName !== displayName(program.level as Level, program.label) ? program.displayName : '',
         studyYear: initialYear,
         slug: program?.slug ?? '',
         rhythm: program?.rhythm ?? '',
@@ -129,6 +131,7 @@ export default function ProgramEditModal({ program, isAdmin, presetPromotionId, 
         mutationFn: () => {
             const body: ProgramForm = {
                 level: form.level, domain: form.domain.trim(), label: form.label.trim(), studyYear: form.studyYear,
+                publicName: form.publicName.trim(),
                 rhythm: form.rhythm.trim(), availability: formatAvailability(form.availability), visible: form.visible,
             };
             if (promotionsDirty) body.promotionIds = form.promotionIds;
@@ -213,13 +216,13 @@ export default function ProgramEditModal({ program, isAdmin, presetPromotionId, 
                                     {[1, 2, 3, 4, 5].map((y) => <option key={y} value={y}>{yearLabel(form.level, y)}</option>)}
                                 </select>
                             </Field>
-                            <Field wide label={t('company_admin.form.label', 'Nom de la formation affiché aux entreprises')} required error={shown('label')}
-                                help={t('company_admin.form.label_help', 'Ce que l’entreprise lit en titre de la page.')}>
+                            <Field wide label={t('company_admin.form.label_short', 'Nom court (abréviation)')} required error={shown('label')}
+                                help={t('company_admin.form.label_short_help', 'Nom interne de l’équipe (ex. CI - 1A). Les entreprises peuvent aussi le chercher.')}>
                                 <div className="flex flex-col sm:flex-row gap-2">
                                     <div className="relative flex-1">
                                         <span className="absolute left-4 top-1/2 -translate-y-1/2 text-sm font-semibold text-slate-400">{LEVEL_LABEL[form.level]}</span>
                                         <input className={`${fieldClass(!!shown('label'), false)} !pl-[4.75rem]`} value={form.label} maxLength={80}
-                                            aria-label={t('company_admin.form.label', 'Nom de la formation affiché aux entreprises')}
+                                            aria-label={t('company_admin.form.label_short', 'Nom court (abréviation)')}
                                             onChange={(e) => { setLabelTouched(true); touch('label'); change({ label: e.target.value }); }} />
                                     </div>
                                     {proposed && form.label.trim() !== proposed && (
@@ -234,6 +237,13 @@ export default function ProgramEditModal({ program, isAdmin, presetPromotionId, 
                                         {t('company_admin.form.proposed', { name: displayName(form.level, proposed), defaultValue: 'Nom proposé : {{name}}' })}
                                     </p>
                                 )}
+                            </Field>
+                            <Field wide label={t('company_admin.form.public_name', 'Nom affiché aux entreprises')}
+                                help={t('company_admin.form.public_name_help', 'Nom complet, sans abréviation interne : répertoire, cartes, fiches, formulaires et e-mails. Vide : nom par défaut.')}>
+                                <input className={fieldClass(false, false)} value={form.publicName} maxLength={150} data-testid="public-name-input"
+                                    aria-label={t('company_admin.form.public_name', 'Nom affiché aux entreprises')}
+                                    placeholder={t('company_admin.form.public_name_placeholder', 'Ex. : Commerce international · 1re année')}
+                                    onChange={(e) => setForm((f) => ({ ...f, publicName: e.target.value }))} />
                             </Field>
                         </Section>
 
@@ -357,7 +367,7 @@ export default function ProgramEditModal({ program, isAdmin, presetPromotionId, 
 
                     {/* Aperçu en direct : à côté sur grand écran, en dessous sur téléphone */}
                     <aside className="border-t lg:border-t-0 lg:border-l border-slate-100 dark:border-slate-800 p-5 bg-slate-50/60 dark:bg-[#0d0f16] lg:sticky lg:top-0 lg:self-start lg:max-h-[calc(94vh-9rem)] lg:overflow-y-auto">
-                        <ProgramLivePreview level={form.level} domain={form.domain} label={form.label}
+                        <ProgramLivePreview level={form.level} domain={form.domain} label={form.label} publicName={form.publicName}
                             rhythm={form.rhythm} availability={formatAvailability(form.availability)} />
                     </aside>
                 </div>

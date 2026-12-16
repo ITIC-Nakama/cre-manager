@@ -1,23 +1,25 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { BriefcaseBusiness, CalendarClock, ExternalLink, Eye, GraduationCap, HeartHandshake, Loader2, MapPin, Repeat, Users, X } from 'lucide-react';
+import { CalendarClock, ExternalLink, Eye, GraduationCap, HeartHandshake, Loader2, MapPin, Repeat, Users, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import PdfViewerModal from '../shared/PdfViewerModal';
-import CompanyRequestModal from './CompanyRequestModal';
+import InterestModal from './InterestModal';
 import EeModal from './EeModal';
 import { tapFeedback } from './feedback';
-import type { OfferCandidate } from './ProposeOfferModal';
 import { companyCvPath, fetchCompanyProfile } from '../../api-s/requests/CompanySpaceRequest';
 import { safePortfolioHref } from '../../api-s/requests/StudentPortfolioRequest';
 
 /**
  * Lot 15.2 : profil complet d'un candidat, pour une entreprise qui a un accès valable. Le serveur enregistre la
  * consultation (et celle du CV). Accès expiré ou retiré entre-temps (403) : onAccessLost rouvre le formulaire.
+ * Lot 15.8 (point 6) : deux boutons, comme sur la carte — « Voir le CV » et « Ce profil m'intéresse » (formulaire à
+ * deux onglets) ; « Proposer une offre à ce candidat » est retiré (« Déposer une offre » reste dans l'espace).
  */
-export default function FullProfileModal({ slug, studentId, onClose, onAccessLost, onProposeOffer }: {
-    slug: string; studentId: string; onClose: () => void; onAccessLost: () => void;
-    /** Lot 15.3 : « Proposer une offre à ce candidat ». */
-    onProposeOffer?: (candidate: OfferCandidate) => void;
+export default function FullProfileModal({ slug, studentId, cardName, onClose, onAccessLost }: {
+    slug: string; studentId: string;
+    /** « Inès B. » : nom de la carte, repris dans « Ce profil m'intéresse ». */
+    cardName?: string;
+    onClose: () => void; onAccessLost: () => void;
 }) {
     const { t } = useTranslation();
     const [viewingCv, setViewingCv] = useState(false);
@@ -89,13 +91,6 @@ export default function FullProfileModal({ slug, studentId, onClose, onAccessLos
                             className="ee-btn justify-center !text-sm !ring-1 !ring-[#d2d2d7] text-[#1d1d1f] hover:bg-[#f5f5f7]">
                             <HeartHandshake className="h-4 w-4" aria-hidden="true" /> {t('company.card.interested', 'Ce profil m’intéresse')}
                         </button>
-                        {onProposeOffer && (
-                            <button type="button" onClick={() => onProposeOffer({ id: data.id, label: name, formation: data.formation })}
-                                data-testid="profile-propose-offer"
-                                className="ee-btn justify-center !text-sm !ring-1 !ring-[#d2d2d7] text-[#1d1d1f] hover:bg-[#f5f5f7] sm:col-span-2">
-                                <BriefcaseBusiness className="h-4 w-4" aria-hidden="true" /> {t('company.offer.title', 'Proposer une offre à ce candidat')}
-                            </button>
-                        )}
                         {/* Lot 14 : portfolio dans un nouvel onglet, sans transmettre la page d'origine. */}
                         {portfolio && (
                             <a href={portfolio} target="_blank" rel="noopener noreferrer nofollow" data-testid="portfolio-link"
@@ -112,7 +107,8 @@ export default function FullProfileModal({ slug, studentId, onClose, onAccessLos
                     onClose={() => setViewingCv(false)} />
             )}
             {data && interested && (
-                <CompanyRequestModal candidate={{ id: data.id, name, formation: data.formation }} slug={slug} onClose={() => setInterested(false)} />
+                <InterestModal slug={slug} onClose={() => setInterested(false)} onAccessLost={onAccessLost}
+                    candidate={{ id: data.id, name: cardName ?? `${data.firstName} ${(data.lastName[0] ?? '').toUpperCase()}.`, formation: data.formation }} />
             )}
         </EeModal>
     );
@@ -147,5 +143,46 @@ export function Info({ icon, label, value }: { icon: React.ReactNode; label: str
                 <dd className="text-slate-700 dark:text-slate-200 font-medium">{value}</dd>
             </div>
         </div>
+    );
+}
+
+/**
+ * Lot 15.8 (point 6) : « Voir le CV » directement depuis la carte. Le profil est chargé (consultation enregistrée
+ * comme aujourd'hui) pour obtenir le lien signé du CV, puis le PDF s'ouvre.
+ */
+export function CvQuickView({ slug, studentId, onClose, onAccessLost }: {
+    slug: string; studentId: string; onClose: () => void; onAccessLost: () => void;
+}) {
+    const { t } = useTranslation();
+    const { data, error } = useQuery({
+        queryKey: ['company-space', 'profile', slug, studentId, 'cv'],
+        queryFn: () => fetchCompanyProfile(slug, studentId),
+        retry: false, gcTime: 0, staleTime: 0, refetchOnWindowFocus: false,
+    });
+    const status = (error as { response?: { status?: number } } | null)?.response?.status;
+    useEffect(() => {
+        if (status === 403) onAccessLost();
+    }, [status, onAccessLost]);
+    if (error && status !== 403) {
+        return (
+            <EeModal onClose={onClose} label={t('company.card.view_cv', 'Voir le CV')} size="sm">
+                <p className="p-8 text-center text-sm text-[#6e6e73]">
+                    {status === 429
+                        ? t('company.profile.too_many', 'Trop de demandes en peu de temps : réessayez dans quelques minutes.')
+                        : t('company.profile.unavailable', 'Ce profil n’est plus disponible.')}
+                </p>
+            </EeModal>
+        );
+    }
+    if (!data) {
+        return (
+            <EeModal onClose={onClose} label={t('company.card.view_cv', 'Voir le CV')} size="sm">
+                <div className="flex justify-center py-12" aria-busy="true"><Loader2 className="h-6 w-6 animate-spin text-slate-400" /></div>
+            </EeModal>
+        );
+    }
+    return (
+        <PdfViewerModal isOpen url={companyCvPath(data.cvToken)} fileName={`CV-${data.firstName}-${data.lastName}.pdf`}
+            title={`${data.firstName} ${data.lastName} · ${data.formation}`} onClose={onClose} />
     );
 }

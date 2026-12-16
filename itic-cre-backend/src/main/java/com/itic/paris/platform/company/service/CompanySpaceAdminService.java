@@ -67,7 +67,9 @@ public class CompanySpaceAdminService {
     public record PromotionRef(UUID id, String name) {
     }
 
-    public record AdminProgram(UUID id, String level, String domain, String label, String displayName, String slug,
+    /** publicName (lot 15.8) : nom réglé à la main (null = nom par défaut, visible dans displayName). */
+    public record AdminProgram(UUID id, String level, String domain, String label, String displayName, String publicName,
+                               String slug,
                                boolean slugConfirmed, String legacyUrl, String matchKeywords, Integer studyYear,
                                String romeCodes, String offerKeywords, String pedagogyUrl,
                                String rhythm, String availability, boolean visible, int sortOrder,
@@ -84,6 +86,7 @@ public class CompanySpaceAdminService {
             String level,
             @Size(max = 80, message = "Domaine : 80 caractères au maximum.") String domain,
             @Size(max = 80, message = "Nom de la formation : 80 caractères au maximum.") String label,
+            @Size(max = 150, message = "Nom affiché aux entreprises : 150 caractères au maximum.") String publicName,
             @Size(max = 60, message = "Adresse de la page : 60 caractères au maximum.")
             @Pattern(regexp = "^[A-Za-z0-9]+(-[A-Za-z0-9]+)*$|^$",
                     message = "Adresse de la page : seulement des minuscules sans accent, des chiffres et des tirets (ex. bts-sio-1a).")
@@ -104,9 +107,15 @@ public class CompanySpaceAdminService {
     public record PromotionOverview(UUID id, String name, long activeStudents, List<UUID> programIds) {
     }
 
+    /** kind, meetingFormat, meetingSlots, confirmedSlot : lot 15.8 (demandes de rendez-vous). */
     public record AdminRequest(UUID id, String status, Instant createdAt, String company, String contactName,
                                String email, String phone, String message, UUID studentId, String studentName,
-                               String programName, String programSlug, String handledBy, Instant handledAt) {
+                               String programName, String programSlug, String handledBy, Instant handledAt,
+                               String kind, String meetingFormat, List<MeetingSlot> meetingSlots, String confirmedSlot) {
+    }
+
+    /** Un créneau proposé : sa valeur (« 2027-01-06 10:00-12:00 ») et son libellé (« mer. 06/01/2027, 10:00 – 12:00 »). */
+    public record MeetingSlot(String value, String label) {
     }
 
     public record RequestPage(List<AdminRequest> content, long totalElements, int totalPages, long newCount) {
@@ -122,7 +131,7 @@ public class CompanySpaceAdminService {
                                 boolean hideEmptyPrograms, String levelColorBts, String levelColorBachelor,
                                 String levelColorMastere, int accessLinkDays, boolean accessApprovalRequired,
                                 String candidateContractRule, int companyRetentionMonths, String offerReviewDelayText,
-                                String offerReviewDelay) {
+                                String offerReviewDelay, String searchSynonyms) {
     }
 
     public record SettingsForm(String homeTitle, String homeIntro, String contactTitle, String contactText,
@@ -131,7 +140,7 @@ public class CompanySpaceAdminService {
                                Boolean hideEmptyPrograms, String levelColorBts, String levelColorBachelor,
                                String levelColorMastere, Integer accessLinkDays, Boolean accessApprovalRequired,
                                String candidateContractRule, Integer companyRetentionMonths,
-                               String offerReviewDelayText) {
+                               String offerReviewDelayText, String searchSynonyms) {
     }
 
     /** keySkills (lot 15.2) : 3 compétences clés au plus, montrées sur la carte anonymisée si le CV vient d'un dépôt. */
@@ -154,6 +163,8 @@ public class CompanySpaceAdminService {
     private final StudentRepository studentRepository;
     private final UserRepository userRepository;
     private final AuditLogService auditLogService;
+    private final CompanyContactService contactService;
+    private final com.itic.paris.platform.shared.notification.NotificationEmailService notificationEmailService;
 
     // ─── Formations ───────────────────────────────────────────────────────────────────
 
@@ -180,7 +191,8 @@ public class CompanySpaceAdminService {
                     .map(id -> new PromotionRef(id, promotionNames.get(id)))
                     .sorted(Comparator.comparing(PromotionRef::name)).toList();
             long[] v = views.getOrDefault(p.getId(), new long[]{0, 0});
-            return new AdminProgram(p.getId(), p.getLevel().name(), p.getDomain(), p.getLabel(), p.displayName(), p.getSlug(),
+            return new AdminProgram(p.getId(), p.getLevel().name(), p.getDomain(), p.getLabel(), p.displayName(),
+                    p.getPublicName(), p.getSlug(),
                     p.isSlugConfirmed(), p.getLegacyUrl(), p.getMatchKeywords(), p.getStudyYear(), p.getRomeCodes(),
                     p.getOfferKeywords(), p.getPedagogyUrl(), p.getRhythm(),
                     p.getAvailability(), p.isVisible(), p.getSortOrder(), manual, linked, counts.getOrDefault(p.getId(), 0L),
@@ -218,7 +230,7 @@ public class CompanySpaceAdminService {
         p.setSortOrder((int) programRepository.count());
         apply(p, form, true, currentUserIsAdmin());
         programRepository.save(p);
-        audit("Formation ajoutée à l'Espace entreprise : " + p.displayName() + " (" + p.getSlug() + ")", p.getId());
+        audit("Formation ajoutée à l'Espace entreprise : " + p.shortName() + " (" + p.getSlug() + ")", p.getId());
     }
 
     @Transactional
@@ -226,14 +238,14 @@ public class CompanySpaceAdminService {
         CompanySpaceProgram p = programRepository.findById(id).orElseThrow(CompanySpaceSettingsService::notFound);
         apply(p, form, false, currentUserIsAdmin());
         programRepository.save(p);
-        audit("Formation de l'Espace entreprise modifiée : " + p.displayName() + " (" + p.getSlug() + ")", p.getId());
+        audit("Formation de l'Espace entreprise modifiée : " + p.shortName() + " (" + p.getSlug() + ")", p.getId());
     }
 
     @Transactional
     public void deleteProgram(UUID id) {
         CompanySpaceProgram p = programRepository.findById(id).orElseThrow(CompanySpaceSettingsService::notFound);
         programRepository.delete(p);
-        audit("Formation retirée de l'Espace entreprise : " + p.displayName() + " (" + p.getSlug() + ")", id);
+        audit("Formation retirée de l'Espace entreprise : " + p.shortName() + " (" + p.getSlug() + ")", id);
     }
 
     private void apply(CompanySpaceProgram p, ProgramForm f, boolean creating, boolean admin) {
@@ -259,6 +271,16 @@ public class CompanySpaceAdminService {
         if (creating || f.label() != null) {
             p.setLabel(required(f.label(), 80, "nom de la formation", "label"));
         }
+        if (f.publicName() != null) {
+            // Lot 15.8 (point 2) : vide, ou identique au nom par défaut = nom par défaut (suit ses corrections).
+            String v = f.publicName().trim();
+            if (v.length() > 150) {
+                throw invalidProgram();
+            }
+            boolean isDefault = v.isEmpty() || com.itic.paris.platform.company.model.ProgramPublicNames
+                    .defaultFor(p.getLevel(), p.getLabel()).map(v::equals).orElse(false);
+            p.setPublicName(isDefault ? null : v);
+        }
         if (creating || f.slug() != null) {
             String slug = required(f.slug(), 60, "adresse de la page", "slug").toLowerCase();
             boolean changed = creating || !slug.equals(p.getSlug());
@@ -275,7 +297,7 @@ public class CompanySpaceAdminService {
                 }
                 programRepository.findBySlug(slug).filter(other -> !other.getId().equals(p.getId())).ifPresent(other -> {
                     throw new AppException(HttpStatus.BAD_REQUEST, MessageKey.COMPANY_SPACE_SLUG_TAKEN,
-                            Map.of("field", "slug", "program", other.displayName()), other.displayName());
+                            Map.of("field", "slug", "program", other.shortName()), other.shortName());
                 });
                 p.setSlug(slug);
             }
@@ -423,9 +445,75 @@ public class CompanySpaceAdminService {
         return new AdminRequest(r.getId(), r.getStatus().name(), r.getCreatedAt(), r.getCompany(), r.getContactName(),
                 r.getEmail(), r.getPhone(), r.getMessage(), s != null ? s.getId() : null,
                 s != null ? s.getFirstName() + " " + s.getLastName() : null,
-                r.getProgram() != null ? r.getProgram().displayName() : null,
+                r.getProgram() != null ? r.getProgram().shortName() : null,
                 r.getProgram() != null ? r.getProgram().getSlug() : null,
-                h != null ? h.getFirstName() + " " + h.getLastName() : null, r.getHandledAt());
+                h != null ? h.getFirstName() + " " + h.getLastName() : null, r.getHandledAt(),
+                r.getKind() == null ? CompanySpaceRequest.Kind.INTEREST.name() : r.getKind().name(),
+                r.getMeetingFormat() != null ? r.getMeetingFormat().name() : null,
+                r.getMeetingSlots() == null ? List.of() : java.util.Arrays.stream(r.getMeetingSlots().split("\n"))
+                        .filter(v -> !v.isBlank()).map(v -> new MeetingSlot(v, CompanyContactService.slotLabel(v))).toList(),
+                r.getConfirmedSlot());
+    }
+
+    /**
+     * Lot 15.8 : le Pôle Entreprises confirme un des créneaux proposés (l'entreprise et le talent reçoivent le créneau
+     * par e-mail), annule la demande, ou la rouvre.
+     */
+    @Transactional
+    public AdminRequest meetingAction(UUID id, String action, String slot) {
+        CompanySpaceRequest r = requestRepository.findById(id).orElseThrow(CompanySpaceSettingsService::notFound);
+        if (r.getKind() != CompanySpaceRequest.Kind.MEETING) {
+            throw new AppException(HttpStatus.BAD_REQUEST, MessageKey.COMPANY_SPACE_REQUEST_INVALID);
+        }
+        User actor = userRepository.findById(SecurityContextHelper.currentUserId()).orElse(null);
+        String a = action == null ? "" : action.trim().toUpperCase(java.util.Locale.ROOT);
+        switch (a) {
+            case "CONFIRM" -> {
+                List<String> proposed = r.getMeetingSlots() == null ? List.of() : List.of(r.getMeetingSlots().split("\n"));
+                if (slot == null || !proposed.contains(slot.trim())) {
+                    throw new AppException(HttpStatus.BAD_REQUEST, MessageKey.COMPANY_SPACE_REQUEST_INVALID);
+                }
+                r.setStatus(CompanySpaceRequest.Status.CONFIRMED);
+                r.setConfirmedSlot(slot.trim());
+                r.setHandledAt(Instant.now());
+                r.setHandledBy(actor);
+                notifyConfirmed(r);
+            }
+            case "CANCEL" -> {
+                r.setStatus(CompanySpaceRequest.Status.CANCELLED);
+                r.setHandledAt(Instant.now());
+                r.setHandledBy(actor);
+            }
+            case "REOPEN" -> {
+                r.setStatus(CompanySpaceRequest.Status.NEW);
+                r.setConfirmedSlot(null);
+                r.setHandledAt(null);
+                r.setHandledBy(null);
+            }
+            default -> throw new AppException(HttpStatus.BAD_REQUEST, MessageKey.COMPANY_SPACE_REQUEST_INVALID);
+        }
+        return toDto(requestRepository.save(r));
+    }
+
+    private void notifyConfirmed(CompanySpaceRequest r) {
+        String when = CompanyContactService.slotLabel(r.getConfirmedSlot());
+        String format = r.getMeetingFormat() == CompanySpaceRequest.MeetingFormat.VISIO ? "visio" : "en présentiel";
+        Student s = r.getStudent();
+        String talent = s != null ? CompanySpaceService.cardName(s) : "le talent";
+        notificationEmailService.sendCompanySpaceOfferMail(r.getEmail(), "Votre rendez-vous est confirmé",
+                new com.itic.paris.platform.shared.notification.OfferMail(CompanyOfferValidators.KICKER,
+                        "Rendez-vous confirmé", r.getContactName(),
+                        List.of("Le Pôle Entreprises d'ITIC Paris confirme votre rendez-vous avec " + talent + "."),
+                        List.of("Créneau : " + when, "Format : " + format), null, null, null));
+        if (s != null && s.getEmail() != null) {
+            notificationEmailService.sendCompanySpaceOfferMail(s.getEmail(), "Rendez-vous avec " + r.getCompany(),
+                    new com.itic.paris.platform.shared.notification.OfferMail(CompanyOfferValidators.KICKER,
+                            "Un rendez-vous avec une entreprise", s.getFirstName(),
+                            List.of(r.getCompany() + " souhaite vous rencontrer. Le Pôle Entreprises a fixé le rendez-vous.",
+                                    "Préparez votre CV et quelques questions sur le poste. Pour toute question, écrivez à "
+                                            + "l'équipe depuis vos Messages."),
+                            List.of("Créneau : " + when, "Format : " + format), null, null, null));
+        }
     }
 
     /**
@@ -569,6 +657,18 @@ public class CompanySpaceAdminService {
                 audit("Espace entreprise : délai de relecture annoncé → " + s.reviewDelay(), null);
             }
         }
+        // Lot 15.8 (point 1) : synonymes de la recherche (vide, ou liste par défaut : retour au défaut).
+        if (f.searchSynonyms() != null) {
+            String v = f.searchSynonyms().replace("\r\n", "\n").trim();
+            if (v.length() > 10_000) {
+                throw new AppException(HttpStatus.BAD_REQUEST, MessageKey.COMPANY_SPACE_SETTINGS_INVALID);
+            }
+            String stored = v.isEmpty() || v.equals(CandidateSearch.DEFAULT_SYNONYMS.trim()) ? null : v;
+            if (!java.util.Objects.equals(stored, s.getSearchSynonyms())) {
+                s.setSearchSynonyms(stored);
+                audit("Espace entreprise : synonymes de la recherche modifiés", null);
+            }
+        }
         if (!colors.isEmpty()) {
             audit("Espace entreprise : couleurs des niveaux modifiées (" + String.join(", ", colors) + ")", null);
         }
@@ -594,7 +694,8 @@ public class CompanySpaceAdminService {
                 s.getPhone(), s.getPromotionIntro(), s.getWarningText(), s.getNotificationEmail(), s.isPrivateAccess(),
                 s.getAccessKey(), s.isHideEmptyPrograms(), s.getLevelColorBts(), s.getLevelColorBachelor(),
                 s.getLevelColorMastere(), s.getAccessLinkDays(), s.isAccessApprovalRequired(), s.contractRule().name(),
-                s.getCompanyRetentionMonths(), s.getOfferReviewDelayText(), s.reviewDelay());
+                s.getCompanyRetentionMonths(), s.getOfferReviewDelayText(), s.reviewDelay(),
+                CandidateSearch.synonymsText(s.getSearchSynonyms()));
     }
 
     /** Couleur #rrggbb, en minuscules ; autre chose : 400 company-space-color-invalid. */
@@ -645,7 +746,7 @@ public class CompanySpaceAdminService {
                 .stream().map(r -> GdprDataExportDto.CompanySpaceRequestData.builder()
                         .date(r.getCreatedAt())
                         .company(r.getCompany())
-                        .formation(r.getProgram() != null ? r.getProgram().displayName() : null)
+                        .formation(r.getProgram() != null ? r.getProgram().shortName() : null)
                         .status(r.getStatus().name())
                         .build()).toList();
         return GdprDataExportDto.CompanySpaceData.builder()
@@ -662,6 +763,7 @@ public class CompanySpaceAdminService {
         student.setCompanySpaceVisible(false);
         student.setKeySkills(null);
         requestRepository.deleteByStudentId(student.getId());
+        contactService.deleteFor(student);
         accessService.deleteViewsOf(student);
         offerService.detachStudent(student);
     }

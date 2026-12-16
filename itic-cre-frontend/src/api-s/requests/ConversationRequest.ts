@@ -36,8 +36,13 @@ export function fetchMyThread(limit: number): Promise<ConversationThread> {
   return apiClient.get('/conversation/me', { params: { limit } }).then((r) => unwrap<ConversationThread>(r));
 }
 
+/** Badge du menu « Messages » : fil de l'équipe CRE, plus (lot 15.8) les conversations des entreprises non lues. */
 export function fetchMyUnreadCount(): Promise<number> {
-  return apiClient.get('/conversation/me/unread-count').then((r) => unwrap<number>(r));
+  const asCount = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+  const companies = apiClient.get('/me/messages-entreprises/unread-count')
+    .then((r) => asCount(unwrap<number>(r))).catch(() => 0);
+  return Promise.all([apiClient.get('/conversation/me/unread-count').then((r) => asCount(unwrap<number>(r))), companies])
+    .then(([team, fromCompanies]) => team + fromCompanies);
 }
 
 export function sendMyMessage(body: string): Promise<ConversationMessage> {

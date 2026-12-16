@@ -96,7 +96,9 @@ public class CompanyAccessService {
                              // Lot 15.6 : formulaire d'offre complet (facultatif, envoyé par le nouveau panneau).
                              List<String> offerProgramSlugs, Boolean offerProgramsUnknown, UUID offerContractTypeId,
                              String offerRhythm, String offerRemote, String offerMissions, String offerProfile,
-                             String offerSalary, String offerApplyEmail) {
+                             String offerSalary, String offerApplyEmail,
+                             // Lot 15.8 (point 5) : offre déposée depuis un profil (« J'ai un poste à pourvoir »).
+                             UUID offerStudentId) {
     }
 
     /** Ce que le navigateur sait de son accès (préremplissage de « Ce profil m'intéresse »). */
@@ -156,6 +158,8 @@ public class CompanyAccessService {
     private final CompanySpaceRequestRepository requestRepository;
     private final com.itic.paris.platform.company.repository.CompanySpaceForumRegistrationRepository forumRegistrationRepository;
     private final com.itic.paris.platform.company.repository.CompanySpaceBlockedIdentityRepository blockedIdentityRepository;
+    /** Lot 15.8 : rattachement d'une offre au profil d'origine (fourni à la demande : les deux services se servent l'un l'autre). */
+    private final org.springframework.beans.factory.ObjectProvider<CompanySpaceService> companySpaceService;
 
     @Value("${app.frontend.url}")
     private String frontendUrl;
@@ -296,6 +300,17 @@ public class CompanyAccessService {
             o.setCandidateProfile(offer.profile());
             o.setSalary(offer.salary());
             o.setApplyEmail(offer.applyEmail());
+            // Lot 15.8 (point 5) : l'offre garde le lien vers le profil d'origine, s'il est encore affichable dans
+            // l'une des formations visées (sinon l'offre part sans lien, comme un dépôt ordinaire).
+            if (form.offerStudentId() != null) {
+                for (CompanySpaceProgram p : offer.programs()) {
+                    Optional<Student> candidate = companySpaceService.getObject().visibleCandidate(p, form.offerStudentId());
+                    if (candidate.isPresent()) {
+                        o.setStudent(candidate.get());
+                        break;
+                    }
+                }
+            }
             o.setAccessToken(token);
             o.setCreatedAt(now);
             offerRepository.save(o);

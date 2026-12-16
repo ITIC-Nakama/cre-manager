@@ -143,6 +143,18 @@ public class CompanySpaceController {
         return ResponseEntity.ok(adminService.setHandled(id, body.handled()));
     }
 
+    /** Lot 15.8 : action sur une demande de rendez-vous. action : CONFIRM (avec slot), CANCEL ou REOPEN. */
+    public record MeetingAction(String action, String slot) {
+    }
+
+    @PatchMapping("/company-space/requests/{id}/rendez-vous")
+    @PreAuthorize(STAFF)
+    @Operation(summary = "Lot 15.8 : confirmer un créneau (e-mails à l'entreprise et au talent), annuler, ou rouvrir une demande de rendez-vous")
+    public ResponseEntity<AdminRequest> meeting(@PathVariable UUID id, @RequestBody MeetingAction body) {
+        feature.requireBackOfficeAccess();
+        return ResponseEntity.ok(adminService.meetingAction(id, body.action(), body.slot()));
+    }
+
     @GetMapping("/company-space/stats")
     @PreAuthorize(STAFF)
     @Operation(summary = "Statistiques simples, sans aucune donnée sur les visiteurs")

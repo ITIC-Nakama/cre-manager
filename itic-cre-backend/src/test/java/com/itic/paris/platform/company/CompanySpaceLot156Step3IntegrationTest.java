@@ -147,16 +147,20 @@ class CompanySpaceLot156Step3IntegrationTest {
         assertThat(JsonPath.<List<String>>read(body, "$.data.groups[*].slug")).containsExactly("bach-rh");
         List<Map<String, Object>> cards = JsonPath.read(body, "$.data.groups[0].candidates[*]");
         assertThat(cards).hasSize(1);
-        assertThat(cards.get(0)).containsOnlyKeys("id", "initials", "formation", "rhythm", "availability", "zone",
-                "skills", "skillsDeclared").containsEntry("initials", "V. Z.");
-        // §27 : jamais un nom, un e-mail ou un téléphone — ni ceux des exclus.
-        assertThat(body).doesNotContain("Vera", "Zorgvisible", "vera.step3@itic.fr",
+        assertThat(cards.get(0)).containsOnlyKeys("id", "name", "initials", "formation", "rhythm", "availability", "zone",
+                "skills", "skillsDeclared").containsEntry("name", "Vera Z.").containsEntry("initials", "VZ");
+        // §27 : jamais un nom de famille, un e-mail ou un téléphone — ni rien des exclus (lot 15.8 : prénom sur la carte).
+        assertThat(body).doesNotContain("Zorgvisible", "vera.step3@itic.fr",
                 "Karim", "Zorgcontrat", "Omar", "Zorgmasque", "Nina", "Zorgbrouillon");
         assertThat(visible.getId()).isNotNull();
         assertThat(notValidated.getId()).isNotNull();
 
-        // Tous les mots doivent se retrouver sur la carte : un mot étranger vide la réponse.
-        String none = publicCall(get("/public/entreprise/recherche-candidats").param("q", "zorglubien plomberie"))
+        // Lot 15.8 : un mot suffit (« plomberie » ne correspond à rien, « zorglubien » trouve Vera) ; un mot seul
+        // étranger ne trouve rien.
+        String some = publicCall(get("/public/entreprise/recherche-candidats").param("q", "zorglubien plomberie"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(JsonPath.<Integer>read(some, "$.data.total")).isEqualTo(1);
+        String none = publicCall(get("/public/entreprise/recherche-candidats").param("q", "plomberie"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         assertThat(JsonPath.<Integer>read(none, "$.data.total")).isZero();
 

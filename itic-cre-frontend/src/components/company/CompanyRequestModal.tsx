@@ -18,6 +18,8 @@ interface Props {
     /** Profil choisi (« Ce profil m'intéresse ») ; absent : « Contactez-nous ». */
     candidate?: InterestedCandidate | null;
     slug?: string | null;
+    /** Lot 15.8 : message de départ (« Le Pôle Entreprises cherche pour vous » depuis une recherche sans résultat). */
+    initialMessage?: string;
     onClose: () => void;
 }
 
@@ -31,7 +33,7 @@ const ID: Record<Key, string> = {
  * remplissent tout seuls (modifiables). Corrections du 12/12 : messages d'erreur par champ (A.1), piège à robots
  * insensible au remplissage automatique + durée de saisie (A.2).
  */
-export default function CompanyRequestModal({ candidate, slug, onClose }: Props) {
+export default function CompanyRequestModal({ candidate, slug, initialMessage, onClose }: Props) {
     const { t } = useTranslation();
     const { data: access } = useCompanyAccess();
     const known = access?.active ? access : null;
@@ -51,7 +53,7 @@ export default function CompanyRequestModal({ candidate, slug, onClose }: Props)
     const [message, setMessage] = useState(candidate
         ? t('company.request.default_message', 'Bonjour, le profil de {{name}} ({{formation}}) nous intéresse. Pouvez-vous nous mettre en relation ?',
             { name: candidate.name, formation: candidate.formation })
-        : '');
+        : initialMessage ?? '');
     const [trap, setTrap] = useState('');
     const [sending, setSending] = useState(false);
     const [sent, setSent] = useState(false);

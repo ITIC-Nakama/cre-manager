@@ -41,7 +41,7 @@ public class MyFormationController {
                 : StudentFormationResolver.programsFor(formations.snapshot(), s.getPromotion().getId(), s.getStudyYear());
         CompanySpaceProgram withPage = programs.stream().filter(p -> p.getPedagogyUrl() != null).findFirst().orElse(null);
         CompanySpaceProgram first = withPage != null ? withPage : programs.stream().findFirst().orElse(null);
-        return ResponseEntity.ok(new MyFormation(first != null ? first.displayName() : null,
+        return ResponseEntity.ok(new MyFormation(first != null ? first.shortName() : null,
                 withPage != null ? withPage.getPedagogyUrl() : null));
     }
 }

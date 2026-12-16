@@ -9,6 +9,7 @@ import com.itic.paris.platform.company.model.CompanySpaceProfileView;
 import com.itic.paris.platform.company.model.CompanySpaceProgram;
 import com.itic.paris.platform.company.model.CompanySpaceRequest;
 import com.itic.paris.platform.company.model.CompanySpaceSettings;
+import com.itic.paris.platform.company.model.ProgramPublicNames;
 import com.itic.paris.platform.company.repository.CompanySpaceCandidateRepository;
 import com.itic.paris.platform.company.repository.CompanySpaceProgramRepository;
 import com.itic.paris.platform.company.repository.CompanySpaceRequestRepository;
@@ -95,8 +96,9 @@ public class CompanySpaceService {
      * initiales, formation, rythme, date de début possible, zone (département, jamais la ville), 3 compétences clés.
      */
     /** skillsDeclared (lot 15.4) : compétences saisies par l'étudiant (carte : « déclarées par l'étudiant »). */
-    public record Candidate(UUID id, String initials, String formation, String rhythm, String availability, String zone,
-                            List<String> skills, boolean skillsDeclared) {
+    /** name (lot 15.8, point 4) : « Inès B. » — prénom et initiale du nom ; initials : « IB » (pastille). */
+    public record Candidate(UUID id, String name, String initials, String formation, String rhythm, String availability,
+                            String zone, List<String> skills, boolean skillsDeclared) {
     }
 
     /**
@@ -131,6 +133,10 @@ public class CompanySpaceService {
     private final NotificationEmailService notificationEmailService;
     private final CompanyAccessService accessService;
     private final CvDraftRepository cvDraftRepository;
+    private final com.itic.paris.platform.matching.CvTextService cvTextService;
+
+    @Value("${app.company-space.search-warmup.enabled:true}")
+    private boolean searchWarmup;
 
     @Value("${security.jwt.token.secret-key}")
     private String secret;
@@ -207,35 +213,47 @@ public class CompanySpaceService {
         List<Candidate> candidates = cvs.stream().map(cv -> {
             Student s = cv.getStudent();
             KeySkills skills = keySkills(cv, drafts.get(s.getId()));
-            return new Candidate(s.getId(), initials(s), program.displayName(), program.getRhythm(), program.getAvailability(),
-                    zone(s), skills.skills(), skills.declared());
+            return new Candidate(s.getId(), cardName(s), initials(s), program.displayName(), program.getRhythm(),
+                    program.getAvailability(), zone(s), skills.skills(), skills.declared());
         }).toList();
-        String intro = settings.getPromotionIntro().replace("{formation}", program.displayName());
+        String intro = settings.getPromotionIntro().replace("{formation}", program.levelAndName());
         return new ProgramPage(texts(settings), program.getSlug(), program.getLevel().name(), program.getDomain(),
                 program.getLabel(), program.displayName(), intro, candidates);
     }
 
-    // ─── Lot 15.6 : « Je cherche… » sur tout l'annuaire ────────────────────────────────
+    // ─── Lot 15.6 → 15.8 : « Je cherche… » sur tout l'annuaire ───────────────────────────
 
-    /** Un groupe de résultats : la formation et ses cartes anonymisées (mêmes règles que la page de la formation). */
+    /** Un groupe de résultats : la formation et ses cartes (mêmes règles que la page de la formation). */
     public record SearchGroup(String slug, String displayName, String level, List<Candidate> candidates) {
     }
 
-    public record SearchResults(String query, long total, List<SearchGroup> groups) {
+    /** Lot 15.8 : formation proposée quand rien ne correspond (domaine le plus proche de la saisie). */
+    public record SearchSuggestion(String slug, String displayName, String level, String domain, long cvCount) {
     }
 
-    /** Cartes renvoyées au plus (toutes formations confondues) : la recherche invite à préciser, pas à tout parcourir. */
-    private static final int SEARCH_MAX_CARDS = 60;
+    public record SearchResults(String query, long total, List<SearchGroup> groups, List<SearchSuggestion> suggestions) {
+    }
+
+    /** Cartes renvoyées au plus (toutes formations confondues) : « alternance » doit pouvoir tout renvoyer. */
+    private static final int SEARCH_MAX_CARDS = 400;
+
+    /** Une carte trouvée et son score (plus de mots de la saisie = plus haut). */
+    private record Hit(Candidate card, int score) {
+    }
 
     /**
-     * Lot 15.6 : recherche sur tout l'annuaire, sans identification. Les cartes sont les mêmes cartes anonymisées que
-     * les pages des formations (§27 : jamais de nom, d'e-mail, de téléphone ni de CV) et seules les formations visibles
-     * avec leurs candidats affichables (§29) répondent. Tous les mots doivent se retrouver dans la formation, le
-     * domaine, le rythme, la zone ou les compétences de la carte.
+     * Recherche sur tout l'annuaire, sans identification. Lot 15.8 (corrections du 16/12, point 1) : la saisie est
+     * découpée en mots (mots vides ignorés) ; un profil remonte dès qu'un mot correspond, ceux qui en contiennent le plus
+     * passent en premier. On cherche dans le nom complet et l'abréviation de la formation, le niveau (BTS, Bac+2…), le
+     * domaine, les compétences, le texte du CV validé, le département et la ville, avec variantes et synonymes
+     * ({@link CandidateSearch}). Les cartes restent celles des pages des formations : la recherche dans le CV ne dévoile
+     * rien de plus (ni extrait, ni nom de famille). Seules les formations visibles et leurs candidats affichables (§29)
+     * répondent. Le texte des CV vient de la mémoire ({@link CvTextService}) : un CV pas encore lu est lu en arrière-plan,
+     * la recherche n'attend jamais un téléchargement.
      */
     @Transactional(readOnly = true)
     public SearchResults search(String query, String key, String clientIp) {
-        settingsService.requireAccess(key);
+        CompanySpaceSettings settings = settingsService.requireAccess(key);
         limitReads(clientIp);
         if (!rateLimiter.tryAcquire("company-space-search:ip:" + clientIp, 60, Duration.ofMinutes(15))) {
             throw new AppException(HttpStatus.TOO_MANY_REQUESTS, MessageKey.TOO_MANY_REQUESTS);
@@ -244,38 +262,131 @@ public class CompanySpaceService {
         if (cleaned.length() > 120) {
             cleaned = cleaned.substring(0, 120);
         }
-        List<String> words = Arrays.stream(NON_WORD.split(normalize(cleaned))).filter(w -> !w.isEmpty()).toList();
-        if (words.isEmpty()) {
-            return new SearchResults(cleaned, 0, List.of());
+        CandidateSearch.Query parsed = CandidateSearch.parse(cleaned, settings.getSearchSynonyms());
+        if (parsed.isEmpty()) {
+            return new SearchResults(cleaned, 0, List.of(), List.of());
         }
-        List<SearchGroup> groups = new ArrayList<>();
-        long total = 0;
-        for (CompanySpaceProgram program : programRepository.findAllByOrderBySortOrderAscLabelAsc()) {
-            if (!program.isVisible() || total >= SEARCH_MAX_CARDS) {
-                continue;
+        record Group(CompanySpaceProgram program, List<Hit> hits) {
+            int best() {
+                return hits.stream().mapToInt(Hit::score).max().orElse(0);
             }
+        }
+        List<Group> found = new ArrayList<>();
+        List<CompanySpaceProgram> visible = programRepository.findAllByOrderBySortOrderAscLabelAsc().stream()
+                .filter(CompanySpaceProgram::isVisible).sorted(order()).toList();
+        List<CV> notYetRead = new ArrayList<>();
+        Map<UUID, Integer> cvCounts = new HashMap<>();
+        for (CompanySpaceProgram program : visible) {
             List<CV> cvs = eligibleCvs(program);
+            cvCounts.put(program.getId(), cvs.size());
             Map<UUID, CvDraft> drafts = drafts(cvs);
-            List<Candidate> matches = new ArrayList<>();
+            List<String> programTexts = programTexts(program);
+            List<Hit> hits = new ArrayList<>();
             for (CV cv : cvs) {
                 Student s = cv.getStudent();
                 KeySkills skills = keySkills(cv, drafts.get(s.getId()));
-                Candidate card = new Candidate(s.getId(), initials(s), program.displayName(), program.getRhythm(),
+                Candidate card = new Candidate(s.getId(), cardName(s), initials(s), program.displayName(), program.getRhythm(),
                         program.getAvailability(), zone(s), skills.skills(), skills.declared());
-                String haystack = normalize(String.join(" ", card.formation(), program.getDomain(),
-                        program.getLevel().name(), card.rhythm() == null ? "" : card.rhythm(),
-                        card.availability() == null ? "" : card.availability(), card.zone() == null ? "" : card.zone(),
-                        String.join(" ", card.skills())));
-                if (words.stream().allMatch(haystack::contains) && total + matches.size() < SEARCH_MAX_CARDS) {
-                    matches.add(card);
+                List<String> cardTexts = new ArrayList<>(programTexts);
+                cardTexts.add(card.rhythm() == null ? "" : card.rhythm());
+                cardTexts.add(card.availability() == null ? "" : card.availability());
+                cardTexts.add(card.zone() == null ? "" : card.zone());
+                cardTexts.addAll(card.skills());
+                List<String> other = new ArrayList<>();
+                other.add(s.getCity() == null ? "" : s.getCity());
+                other.add(s.getDepartment() == null ? "" : s.getDepartment());
+                other.add(s.getPostalCode() == null ? "" : s.getPostalCode());
+                other.addAll(splitSkills(s.getKeySkills()));
+                Optional<Set<String>> cvWords = cvTextService.cachedWords(cv);
+                if (cvWords.isPresent()) {
+                    other.addAll(cvWords.get());
+                } else {
+                    notYetRead.add(cv);
+                }
+                int score = CandidateSearch.score(parsed, new CandidateSearch.Document(cardTexts, other));
+                if (score > 0) {
+                    hits.add(new Hit(card, score));
                 }
             }
-            if (!matches.isEmpty()) {
-                total += matches.size();
-                groups.add(new SearchGroup(program.getSlug(), program.displayName(), program.getLevel().name(), matches));
+            if (!hits.isEmpty()) {
+                hits.sort(Comparator.comparingInt(Hit::score).reversed());
+                found.add(new Group(program, hits));
             }
         }
-        return new SearchResults(cleaned, total, groups);
+        if (!notYetRead.isEmpty()) {
+            cvTextService.warm(notYetRead);
+        }
+        // Les formations qui ont les meilleures cartes d'abord ; à égalité, l'ordre de l'annuaire.
+        List<Group> ordered = new ArrayList<>(found);
+        ordered.sort(Comparator.comparingInt(Group::best).reversed());
+        List<SearchGroup> groups = new ArrayList<>();
+        long total = 0;
+        for (Group g : ordered) {
+            if (total >= SEARCH_MAX_CARDS) {
+                break;
+            }
+            List<Candidate> cards = g.hits().stream().limit(SEARCH_MAX_CARDS - total).map(Hit::card).toList();
+            total += cards.size();
+            groups.add(new SearchGroup(g.program().getSlug(), g.program().displayName(), g.program().getLevel().name(), cards));
+        }
+        List<SearchSuggestion> suggestions = total > 0 ? List.of() : suggestions(parsed, visible, cvCounts);
+        return new SearchResults(cleaned, total, groups, suggestions);
+    }
+
+    /** Ce qui décrit la formation sur la carte : nom complet, abréviation, niveau, domaine (et le mot « alternance »). */
+    private static List<String> programTexts(CompanySpaceProgram program) {
+        return List.of(program.displayName(), program.shortName(), program.getLabel(),
+                ProgramPublicNames.levelName(program.getLevel()), program.getLevel().name(), program.getDomain(),
+                "alternance alternant");
+    }
+
+    /**
+     * Aucun profil : les formations (avec des CV) du domaine le plus proche de la saisie, pour ne jamais finir sur une
+     * page vide. Domaine le plus proche = celui de la formation dont le nom ou le domaine contient le plus de mots.
+     */
+    private static List<SearchSuggestion> suggestions(CandidateSearch.Query query, List<CompanySpaceProgram> programs,
+                                                      Map<UUID, Integer> cvCounts) {
+        String bestDomain = null;
+        int best = 0;
+        for (CompanySpaceProgram p : programs) {
+            if (cvCounts.getOrDefault(p.getId(), 0) == 0) {
+                continue;
+            }
+            int score = CandidateSearch.score(query, new CandidateSearch.Document(programTexts(p).subList(0, 6), List.of()));
+            if (score > best) {
+                best = score;
+                bestDomain = p.getDomain();
+            }
+        }
+        if (bestDomain == null) {
+            return List.of();
+        }
+        String domain = bestDomain;
+        return programs.stream().filter(p -> domain.equals(p.getDomain()) && cvCounts.getOrDefault(p.getId(), 0) > 0)
+                .map(p -> new SearchSuggestion(p.getSlug(), p.displayName(), p.getLevel().name(), p.getDomain(),
+                        cvCounts.getOrDefault(p.getId(), 0)))
+                .toList();
+    }
+
+    /**
+     * Préchargement du texte des CV affichables (au démarrage puis toutes les 30 minutes) : la recherche dans les CV
+     * est prête avant la première recherche d'une entreprise.
+     */
+    @org.springframework.scheduling.annotation.Scheduled(
+            initialDelayString = "${app.company-space.search-warmup.initial-delay-ms:60000}",
+            fixedDelayString = "${app.company-space.search-warmup.delay-ms:1800000}")
+    @Transactional(readOnly = true)
+    public void warmSearch() {
+        if (!searchWarmup) {
+            return;
+        }
+        List<CV> all = new ArrayList<>();
+        for (CompanySpaceProgram program : programRepository.findAllByOrderBySortOrderAscLabelAsc()) {
+            if (program.isVisible()) {
+                all.addAll(eligibleCvs(program));
+            }
+        }
+        cvTextService.warm(all);
     }
 
     /**
@@ -376,7 +487,7 @@ public class CompanySpaceService {
         if (settings.getNotificationEmail() != null && !settings.getNotificationEmail().isBlank()) {
             notificationEmailService.sendCompanySpaceRequest(settings.getNotificationEmail(), company, contactName, email,
                     phone, message, student != null ? student.getFirstName() + " " + student.getLastName() : null,
-                    program != null ? program.displayName() : null);
+                    program != null ? program.fullName() : null);
         }
     }
 
@@ -564,9 +675,17 @@ public class CompanySpaceService {
 
     // ─── Cartes anonymisées (lot 15.2) ────────────────────────────────────────────────
 
-    /** « L. M. » : initiales seulement, jamais le nom. */
+    /** « IB » : initiales, pour la pastille de la carte. */
     static String initials(Student s) {
-        String first = initial(s.getFirstName());
+        return (initial(s.getFirstName()) + initial(s.getLastName())).replace(".", "");
+    }
+
+    /**
+     * Lot 15.8 (corrections du 16/12, point 4) : « Inès B. » — prénom entier et initiale du nom. Le nom complet et le CV
+     * restent réservés aux entreprises qui ont un accès.
+     */
+    static String cardName(Student s) {
+        String first = s.getFirstName() == null ? "" : s.getFirstName().trim();
         String last = initial(s.getLastName());
         return (first + " " + last).trim();
     }

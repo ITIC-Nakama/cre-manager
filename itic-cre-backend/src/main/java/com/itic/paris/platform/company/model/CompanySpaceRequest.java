@@ -28,7 +28,14 @@ import java.util.UUID;
 @Table(name = "company_space_requests")
 public class CompanySpaceRequest {
 
-    public enum Status { NEW, HANDLED }
+    /** CONFIRMED / CANCELLED (lot 15.8) : demande de rendez-vous dont le créneau est confirmé, ou annulée. */
+    public enum Status { NEW, HANDLED, CONFIRMED, CANCELLED }
+
+    /** INTEREST : « Ce profil m'intéresse » ou « Contactez-nous » ; MEETING (lot 15.8) : demande de rendez-vous. */
+    public enum Kind { INTEREST, MEETING }
+
+    /** Lot 15.8 : format du rendez-vous demandé. */
+    public enum MeetingFormat { VISIO, ONSITE }
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
@@ -65,6 +72,24 @@ public class CompanySpaceRequest {
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
+
+    // ─── Lot 15.8 (corrections du 16/12, point 6) : demande de rendez-vous ────────────
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private Kind kind = Kind.INTEREST;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "meeting_format", length = 20)
+    private MeetingFormat meetingFormat;
+
+    /** Créneaux proposés par l'entreprise, un par ligne : « 2027-01-06 10:00-12:00 » (1 à 3). */
+    @Column(name = "meeting_slots", length = 500)
+    private String meetingSlots;
+
+    /** Créneau retenu par le Pôle Entreprises (une ligne de meetingSlots). */
+    @Column(name = "confirmed_slot", length = 100)
+    private String confirmedSlot;
 
     @Column(name = "handled_at")
     private Instant handledAt;

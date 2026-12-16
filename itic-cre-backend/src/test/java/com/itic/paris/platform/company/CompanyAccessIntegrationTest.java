@@ -169,7 +169,8 @@ class CompanyAccessIntegrationTest {
         for (String body : List.of(publicJson(get("/public/entreprise/formations/bach-rh")),
                 json(get("/company-space/programs/" + programId("bach-rh") + "/preview"), advisor))) {
             // Aucune valeur de l'étudiante nulle part dans la réponse (textes de l'école compris)…
-            assertThat(body).doesNotContain("Zéphyrine", "Zephyrine", "Quasimodo", "zephyrine.quasimodo@itic.fr", "0611223344",
+            // Lot 15.8 (point 4) : le prénom est sur la carte, jamais le nom de famille.
+            assertThat(body).doesNotContain("Quasimodo", "zephyrine.quasimodo@itic.fr", "0611223344",
                     "zephyrine-portfolio", "Imaginaire", "Villefictive", "93200", "cvToken", "portfolioUrl",
                     cvRepository.findByStudentId(zephyrine.getId()).orElseThrow().getId().toString());
             // … et aucun champ d'identité ou de contact dans les cartes.
@@ -177,9 +178,9 @@ class CompanyAccessIntegrationTest {
             assertThat(candidates).doesNotContain("firstName", "lastName", "email", "phone", "promotion", "address", "city");
             List<Map<String, Object>> cards = JsonPath.read(body, "$.data.candidates[?(@.id == '" + zephyrine.getId() + "')]");
             assertThat(cards).hasSize(1);
-            assertThat(cards.get(0)).containsOnlyKeys("id", "initials", "formation", "rhythm", "availability", "zone", "skills",
+            assertThat(cards.get(0)).containsOnlyKeys("id", "name", "initials", "formation", "rhythm", "availability", "zone", "skills",
                     "skillsDeclared")
-                    .containsEntry("initials", "Z. Q.").containsEntry("zone", "Seine-Saint-Denis (93)");
+                    .containsEntry("name", "Zéphyrine Q.").containsEntry("initials", "ZQ").containsEntry("zone", "Seine-Saint-Denis (93)");
         }
         // Sans accès : profil complet et CV refusés (le formulaire s'ouvre côté site).
         publicCall(get("/public/entreprise/profils/" + zephyrine.getId() + "?formation=bach-rh")).andExpect(status().isForbidden())

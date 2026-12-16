@@ -5,7 +5,7 @@
  */
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes as RouterRoutes, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import ProgramView from './ProgramView';
 import { rememberCompanySpaceKey } from '../../api-s/requests/CompanySpaceRequest';
@@ -19,7 +19,7 @@ const texts = { homeTitle: 'Espace Entreprise', homeIntro: null, contactTitle: '
 const page: CompanyProgramPage = {
     texts, slug: 'bach-rh', level: 'BACHELOR', domain: 'Ressources humaines', label: 'RH', displayName: 'Bachelor RH',
     intro: 'Vous pouvez retrouver ici l’ensemble des CV de nos étudiants en Bachelor RH.',
-    candidates: [{ id: 's1', initials: 'L. M.', formation: 'Bachelor RH', rhythm: '2 jours école / 3 jours entreprise',
+    candidates: [{ id: 's1', name: 'Lina M.', initials: 'LM', formation: 'Bachelor RH', rhythm: '2 jours école / 3 jours entreprise',
         availability: 'Septembre 2026', zone: 'Paris (75)', skills: ['Paie', 'SIRH', 'Recrutement'] }],
 };
 const directory = { texts, levelColors: {}, levels: [{ level: 'BACHELOR', domains: [{ domain: 'Ressources humaines', programs: [
@@ -47,9 +47,20 @@ function serve(routes: Routes) {
     });
 }
 
+/** Page « Déposer une offre » de test : montre l'état reçu (lot 15.8, point 5). */
+function DepositProbe() {
+    const location = useLocation();
+    return <pre data-testid="deposit-state">{JSON.stringify(location.state)}</pre>;
+}
+
 function renderView(p: CompanyProgramPage = page, preview = false) {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    return render(<MemoryRouter><QueryClientProvider client={client}><ProgramView page={p} preview={preview} /></QueryClientProvider></MemoryRouter>);
+    return render(<MemoryRouter initialEntries={['/entreprise/candidats/bach-rh']}><QueryClientProvider client={client}>
+        <RouterRoutes>
+            <Route path="/entreprise/candidats/:slug" element={<ProgramView page={p} preview={preview} />} />
+            <Route path="/entreprise/deposer-une-offre" element={<DepositProbe />} />
+        </RouterRoutes>
+    </QueryClientProvider></MemoryRouter>);
 }
 
 /** Laisse la requête « accès » se résoudre avant d'agir. */
@@ -63,11 +74,12 @@ beforeEach(() => {
 });
 
 describe('Lot 15.2 : cartes anonymisées', () => {
-    it('carte : initiales, formation, rythme, début, zone et 3 compétences ; ni nom, ni CV, ni portfolio', async () => {
+    it('carte (lot 15.8, point 4) : « Prénom N. », formation, rythme, début, zone et 3 compétences ; ni nom de famille, ni CV, ni portfolio', async () => {
         serve({ '/public/entreprise/acces/moi': noAccess });
         const { container } = renderView();
         const card = screen.getByTestId('candidate-card');
-        expect(within(card).getByText('Profil L. M.')).toBeTruthy();
+        expect(within(card).getByText('Lina M.')).toBeTruthy();
+        expect(within(card).getByText('LM')).toBeTruthy();
         for (const text of ['Bachelor RH', '2 jours école / 3 jours entreprise', 'Septembre 2026', 'Paris (75)', 'Paie', 'SIRH', 'Recrutement']) {
             expect(within(card).getByText(text)).toBeTruthy();
         }
@@ -75,7 +87,8 @@ describe('Lot 15.2 : cartes anonymisées', () => {
         expect(screen.queryByTestId('portfolio-link')).toBeNull();
         expect(screen.getByRole('button', { name: /Voir le profil complet/ })).toBeTruthy();
         expect(screen.getByText(/mise en place de contrat avec notre école exclusivement/)).toBeTruthy();
-        expect(container.textContent).not.toMatch(/Lina|Martin|@/);
+        expect(container.textContent).not.toMatch(/Martin|@/);
+        expect(container.textContent).toContain('le nom complet et le CV s’affichent après une courte demande d’accès');
     });
 
     it('aperçu du back-office : bouton désactivé, aucun appel à l’accès', () => {
@@ -127,37 +140,24 @@ describe('Lot 15.2 : sans accès, formulaire à deux choix', () => {
         expect(api.post.mock.calls[0][1]).not.toHaveProperty('offerTitle');
     });
 
-    it('« J’ai un poste à pourvoir » : intitulé, formation visée (celle de la page), date à venir et lieu obligatoires', async () => {
-        serve({ '/public/entreprise/acces/moi': noAccess, '/public/entreprise/annuaire': directory, '/public/entreprise/recherche-entreprises': [] });
-        api.post.mockResolvedValue({ data: {} });
+    it('lot 15.8 (point 5) : « J’ai un poste à pourvoir » ouvre « Déposer une offre », formation du profil cochée d’avance', async () => {
+        serve({ '/public/entreprise/acces/moi': noAccess, '/public/entreprise/annuaire': directory });
         renderView();
         await settle();
         fireEvent.click(screen.getByRole('button', { name: /Voir le profil complet/ }));
         fireEvent.click(screen.getByRole('button', { name: /J’ai un poste à pourvoir/ }));
-        await screen.findByRole('option', { name: 'Bachelor Communication' });
-        expect((screen.getByLabelText(/Formation visée/) as HTMLSelectElement).value).toBe('bach-rh');
-        fill(/Intitulé du poste/, 'Alternant(e) RH');
-        fill(/^Lieu/, 'Paris 11e');
-        fill(/Date de démarrage/, '2020-01-01');
-        // Corrections du 12/12 (A.1) : une date passée est signalée sous le champ, le bouton reste cliquable.
-        fireEvent.click(screen.getByRole('button', { name: /Continuer/ }));
-        expect(screen.getByText('La date de démarrage ne peut pas être passée')).toBeTruthy();
-        expect(api.post).not.toHaveBeenCalled();
-        fill(/Date de démarrage/, '2099-09-01');
-        fireEvent.click(screen.getByRole('button', { name: /Continuer/ }));
-        await screen.findByLabelText(/^Entreprise/);
-        fill(/^Entreprise/, 'Acme Fictive');
-        fireEvent.click(screen.getByRole('button', { name: /Continuer/ }));
-        await screen.findByLabelText(/^Nom/);
-        fill(/^Nom/, 'Paul Durand');
-        fill(/E-mail professionnel/, 'paul@acme-fictive.test');
-        fireEvent.click(screen.getByTestId('terms'));
-        fireEvent.click(screen.getByRole('button', { name: /Vérifier ma demande/ }));
-        await screen.findByTestId('access-recap');
-        await act(async () => { fireEvent.click(screen.getByTestId('access-recap-ok')); });
-        expect(api.post).toHaveBeenCalledWith('/public/entreprise/acces', expect.objectContaining({
-            choice: 'OFFER', offerTitle: 'Alternant(e) RH', offerProgramSlug: 'bach-rh', offerStartDate: '2099-09-01', offerLocation: 'Paris 11e',
-        }), { params: {} });
+        const state = JSON.parse((await screen.findByTestId('deposit-state')).textContent ?? '{}');
+        expect(state.fromProfile).toEqual({ slug: 'bach-rh', studentId: 's1', name: 'Lina M.', formation: 'Bachelor RH' });
+        expect(screen.queryByLabelText(/Intitulé du poste/)).toBeNull();
+    });
+
+    it('lot 15.8 (point 5) : « Proposer une offre » d’une carte sans accès ouvre le même formulaire', async () => {
+        serve({ '/public/entreprise/acces/moi': noAccess });
+        renderView();
+        await settle();
+        fireEvent.click(screen.getByTestId('propose-offer'));
+        const state = JSON.parse((await screen.findByTestId('deposit-state')).textContent ?? '{}');
+        expect(state.fromProfile.studentId).toBe('s1');
     });
 
     it('autocomplétion : la suggestion remplit SIRET, effectif, NAF et IDCC ; API absente : saisie libre, jamais bloquée', async () => {
@@ -231,37 +231,107 @@ describe('Lot 15.2 : accès inconnu', () => {
     });
 });
 
-describe('Lot 15.2 : avec un accès, profil complet', () => {
-    it('profil complet : nom, promotion, « Voir le CV » (avec la clé du lien privé) ; « Ce profil m’intéresse » prérempli', async () => {
-        rememberCompanySpaceKey('cle-privee');
-        serve({ '/public/entreprise/acces/moi': access, '/public/entreprise/profils/s1': profile });
-        renderView();
-        await waitFor(() => expect(api.get).toHaveBeenCalledWith('/public/entreprise/acces/moi', { params: { cle: 'cle-privee' } }));
-        await settle();
-        fireEvent.click(screen.getByRole('button', { name: /Voir le profil complet/ }));
-        const dialog = await screen.findByRole('dialog', { name: 'Lina Martin' });
-        expect(api.get).toHaveBeenCalledWith('/public/entreprise/profils/s1', { params: { formation: 'bach-rh', cle: 'cle-privee' } });
-        expect(within(dialog).getByText('Bachelor RH 2026-2027')).toBeTruthy();
-        expect(within(dialog).queryByTestId('portfolio-link')).toBeNull();
-
-        api.get.mockResolvedValueOnce({ data: new Blob(['%PDF']), headers: { 'content-type': 'application/pdf' } });
+describe('Lot 15.8 (point 6) : avec un accès, « Voir le CV » et « Ce profil m’intéresse »', () => {
+    const pdf = () => {
         globalThis.URL.createObjectURL = vi.fn(() => 'blob:cv');
         globalThis.URL.revokeObjectURL = vi.fn();
-        await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: /Voir le CV/ })); });
-        expect(api.get).toHaveBeenCalledWith('/public/entreprise/cv/jeton.signe?cle=cle-privee', { responseType: 'blob' });
+    };
 
+    it('carte avec accès : deux boutons ; « Voir le CV » ouvre directement le CV (consultation enregistrée)', async () => {
+        rememberCompanySpaceKey('cle-privee');
+        serve({ '/public/entreprise/acces/moi': access, '/public/entreprise/profils/s1': profile, '/public/entreprise/cv/': new Blob(['%PDF']) });
+        renderView();
+        await settle();
+        const card = screen.getByTestId('candidate-card');
+        expect(within(card).queryByRole('button', { name: /Voir le profil complet/ })).toBeNull();
+        expect(within(card).queryByRole('button', { name: /Proposer une offre/ })).toBeNull();
+        expect(within(card).getByText('Lina M.')).toBeTruthy();
+        pdf();
+        api.get.mockImplementation((url: string) => {
+            if (url.startsWith('/public/entreprise/acces/moi')) return Promise.resolve({ data: { data: access } });
+            if (url.startsWith('/public/entreprise/profils/s1')) return Promise.resolve({ data: { data: profile } });
+            return Promise.resolve({ data: new Blob(['%PDF']), headers: { 'content-type': 'application/pdf' } });
+        });
+        await act(async () => { fireEvent.click(within(card).getByRole('button', { name: /Voir le CV/ })); });
+        await waitFor(() => expect(api.get).toHaveBeenCalledWith('/public/entreprise/cv/jeton.signe?cle=cle-privee', { responseType: 'blob' }));
+        expect(api.get).toHaveBeenCalledWith('/public/entreprise/profils/s1', { params: { formation: 'bach-rh', cle: 'cle-privee' } });
+    });
+
+    it('« Ce profil m’intéresse » : onglet Pôle Entreprises — format et créneau obligatoires, coordonnées reprises de l’accès', async () => {
+        serve({ '/public/entreprise/acces/moi': access });
+        api.post.mockResolvedValue({ data: {} });
+        renderView();
+        await settle();
+        fireEvent.click(screen.getByTestId('card-interested'));
+        const dialog = screen.getByRole('dialog', { name: 'Ce profil m’intéresse' });
+        expect(within(dialog).getByText('Lina M. · Bachelor RH')).toBeTruthy();
+        expect(within(dialog).getByRole('tab', { name: 'Contacter le Pôle Entreprises' }).getAttribute('aria-selected')).toBe('true');
+        expect((within(dialog).getByLabelText(/^Entreprise/) as HTMLInputElement).value).toBe('Acme Fictive');
+        expect((within(dialog).getByLabelText(/^E-mail/) as HTMLInputElement).value).toBe('paul@acme-fictive.test');
+        await act(async () => { fireEvent.click(within(dialog).getByTestId('interest-send-pole')); });
+        expect(api.post).not.toHaveBeenCalled();
+        expect(within(dialog).getByText('Choisissez le format du rendez-vous')).toBeTruthy();
+        expect(within(dialog).getByText(/Indiquez le jour, l’heure de début et l’heure de fin/)).toBeTruthy();
+
+        fireEvent.click(within(dialog).getByLabelText(/Visio/));
+        fireEvent.change(within(dialog).getByLabelText('Jour du créneau 1'), { target: { value: '2099-01-06' } });
+        fireEvent.change(within(dialog).getByLabelText('Début du créneau 1'), { target: { value: '10:00' } });
+        fireEvent.change(within(dialog).getByLabelText('Fin du créneau 1'), { target: { value: '09:00' } });
+        await act(async () => { fireEvent.click(within(dialog).getByTestId('interest-send-pole')); });
+        expect(within(dialog).getByText('L’heure de fin doit être après l’heure de début')).toBeTruthy();
+        fireEvent.change(within(dialog).getByLabelText('Fin du créneau 1'), { target: { value: '12:00' } });
+        fireEvent.click(within(dialog).getByTestId('interest-add-slot'));
+        fireEvent.click(within(dialog).getByTestId('interest-add-slot'));
+        expect(within(dialog).queryByTestId('interest-add-slot')).toBeNull();
+        fireEvent.click(within(dialog).getByLabelText('Retirer le créneau 3'));
+        fireEvent.click(within(dialog).getByLabelText('Retirer le créneau 2'));
+        await act(async () => { fireEvent.click(within(dialog).getByTestId('interest-send-pole')); });
+        expect(api.post).toHaveBeenCalledWith('/public/entreprise/rendez-vous', expect.objectContaining({
+            slug: 'bach-rh', studentId: 's1', format: 'VISIO', slots: [{ date: '2099-01-06', from: '10:00', to: '12:00' }],
+            company: 'Acme Fictive', contactName: 'Paul Durand', email: 'paul@acme-fictive.test',
+        }), { params: {} });
+        expect(within(dialog).getByTestId('interest-sent').textContent).toContain('Demande envoyée au Pôle Entreprises');
+    });
+
+    it('onglet « Contacter l’étudiant » : objet et message préremplis, « Répondre à » = e-mail de l’accès, mention de la copie ; onglets au clavier', async () => {
+        serve({ '/public/entreprise/acces/moi': access });
+        api.post.mockResolvedValue({ data: {} });
+        renderView();
+        await settle();
+        fireEvent.click(screen.getByTestId('card-interested'));
+        const dialog = screen.getByRole('dialog', { name: 'Ce profil m’intéresse' });
+        fireEvent.keyDown(within(dialog).getByRole('tab', { name: 'Contacter le Pôle Entreprises' }), { key: 'ArrowRight' });
+        expect(within(dialog).getByRole('tab', { name: 'Contacter l’étudiant' }).getAttribute('aria-selected')).toBe('true');
+        expect((within(dialog).getByLabelText(/^Objet/) as HTMLInputElement).value).toBe('Votre profil nous intéresse : Acme Fictive');
+        expect((within(dialog).getByLabelText(/^Message/) as HTMLTextAreaElement).value).toContain('Bonjour Lina');
+        expect((within(dialog).getByLabelText(/^Répondre à/) as HTMLInputElement).value).toBe('paul@acme-fictive.test');
+        expect(within(dialog).getByTestId('interest-copy-note').textContent).toContain('copie est envoyée au Pôle Entreprises');
+        await act(async () => { fireEvent.click(within(dialog).getByTestId('interest-send-student')); });
+        expect(api.post).toHaveBeenCalledWith('/public/entreprise/messages-etudiant', {
+            slug: 'bach-rh', studentId: 's1', subject: 'Votre profil nous intéresse : Acme Fictive',
+            message: expect.stringContaining('Bonjour Lina'), replyTo: 'paul@acme-fictive.test',
+        }, { params: {} });
+        expect(within(dialog).getByTestId('interest-sent').textContent).toContain('Message envoyé');
+    });
+
+    it('fiche (clic sur le nom) : nom complet, « Voir le CV » et « Ce profil m’intéresse » ; plus de « Proposer une offre à ce candidat »', async () => {
+        serve({ '/public/entreprise/acces/moi': access, '/public/entreprise/profils/s1': profile });
+        renderView();
+        await settle();
+        fireEvent.click(screen.getByTestId('card-name'));
+        const dialog = await screen.findByRole('dialog', { name: 'Lina Martin' });
+        expect(within(dialog).getByText('Bachelor RH 2026-2027')).toBeTruthy();
+        expect(within(dialog).getByRole('button', { name: /Voir le CV/ })).toBeTruthy();
+        expect(within(dialog).queryByTestId('profile-propose-offer')).toBeNull();
         fireEvent.click(within(dialog).getByRole('button', { name: /Ce profil m’intéresse/ }));
-        const request = screen.getByRole('dialog', { name: 'Ce profil m’intéresse' });
-        const inputs = request.querySelectorAll('input:not([tabindex="-1"])');
-        expect(Array.from(inputs).map((i) => (i as HTMLInputElement).value)).toEqual(['Acme Fictive', 'Paul Durand', 'paul@acme-fictive.test', '0102030405']);
-        expect((request.querySelector('textarea') as HTMLTextAreaElement).value).toContain('Lina Martin');
+        expect(screen.getByRole('dialog', { name: 'Ce profil m’intéresse' })).toBeTruthy();
     });
 
     it('lot 14 : « Voir le portfolio » seulement si l’étudiant en a donné un, nouvel onglet sans transmettre la page ; jamais javascript:', async () => {
         serve({ '/public/entreprise/acces/moi': access, '/public/entreprise/profils/s1': { ...profile, portfolioUrl: 'https://www.behance.net/lina' } });
         const { unmount } = renderView();
         await settle();
-        fireEvent.click(screen.getByRole('button', { name: /Voir le profil complet/ }));
+        fireEvent.click(screen.getByTestId('card-name'));
         const link = await screen.findByRole('link', { name: /Voir le portfolio/ }) as HTMLAnchorElement;
         expect(link.href).toBe('https://www.behance.net/lina');
         expect(link.target).toBe('_blank');
@@ -271,7 +341,7 @@ describe('Lot 15.2 : avec un accès, profil complet', () => {
         serve({ '/public/entreprise/acces/moi': access, '/public/entreprise/profils/s1': { ...profile, portfolioUrl: 'javascript:alert(1)' } });
         renderView();
         await settle();
-        fireEvent.click(screen.getByRole('button', { name: /Voir le profil complet/ }));
+        fireEvent.click(screen.getByTestId('card-name'));
         await screen.findByRole('dialog', { name: 'Lina Martin' });
         expect(screen.queryByTestId('portfolio-link')).toBeNull();
     });
@@ -281,7 +351,7 @@ describe('Lot 15.2 : avec un accès, profil complet', () => {
             '/public/entreprise/profils/s1': Object.assign(new Error('403'), { response: { status: 403 } }) });
         renderView();
         await settle();
-        fireEvent.click(screen.getByRole('button', { name: /Voir le profil complet/ }));
+        fireEvent.click(screen.getByTestId('card-view-cv'));
         expect(await screen.findByRole('dialog', { name: 'Voir les profils complets' })).toBeTruthy();
     });
 });

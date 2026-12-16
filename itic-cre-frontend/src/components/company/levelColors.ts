@@ -2,7 +2,8 @@
  * Lot 15.1 : une couleur par niveau dans l'annuaire de la CVthèque (BTS cyan, Bachelor bleu, Mastère violet).
  * Les couleurs viennent du serveur (réglage du back-office) ; une valeur absente ou mal formée reprend la couleur par défaut.
  */
-export const LEVEL_LABEL: Record<string, string> = { BTS: 'BTS', BACHELOR: 'Bachelor', MASTERE: 'Mastère' };
+/** Lot 15.8 (corrections du 16/12, point 3) : le niveau Bac+ à côté de BTS, Bachelor et Mastère, partout côté entreprise. */
+export const LEVEL_LABEL: Record<string, string> = { BTS: 'BTS · Bac+2', BACHELOR: 'Bachelor · Bac+3', MASTERE: 'Mastère · Bac+5' };
 
 export const DEFAULT_LEVEL_COLORS: Record<string, string> = { BTS: '#06b6d4', BACHELOR: '#3b82f6', MASTERE: '#8b5cf6' };
 

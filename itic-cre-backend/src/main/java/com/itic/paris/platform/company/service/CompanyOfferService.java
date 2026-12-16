@@ -365,7 +365,7 @@ public class CompanyOfferService {
                 .toList();
         List<MyRequest> requests = requestRepository.findByCompanyAccountIdOrderByCreatedAtDesc(company.getId()).stream()
                 .map(r -> new MyRequest(r.getId(), r.getProgram() != null ? r.getProgram().displayName() : null,
-                        r.getStudent() != null ? CompanySpaceService.initials(r.getStudent()) : null,
+                        r.getStudent() != null ? CompanySpaceService.cardName(r.getStudent()) : null,
                         r.getCreatedAt(), r.getStatus() == CompanySpaceRequest.Status.HANDLED))
                 .toList();
         return new MySpace(offers, requests);
@@ -821,7 +821,7 @@ public class CompanyOfferService {
             sb.append("\nFormation(s) visée(s) : ").append(offer.getPrograms().stream()
                     .map(CompanySpaceProgram::displayName).collect(Collectors.joining(", ")));
         } else if (offer.getProgram() != null) {
-            sb.append("\nFormation visée : ").append(offer.getProgram().displayName());
+            sb.append("\nFormation visée : ").append(offer.getProgram().fullName());
         }
         return sb.toString();
     }
@@ -872,7 +872,7 @@ public class CompanyOfferService {
                 ? List.of(o.getProgram()) : List.copyOf(o.getPrograms());
         return new AdminOffer(o.getId(), o.getStatus().name(), o.getTitle(), o.getDescription(), o.getLocation(),
                 o.getStartDate(), o.getProgram() != null ? o.getProgram().getId() : null,
-                o.getProgram() != null ? o.getProgram().displayName() : null, c.getId(), c.getCompanyName(),
+                o.getProgram() != null ? o.getProgram().shortName() : null, c.getId(), c.getCompanyName(),
                 c.getContactName(), c.getEmail(), c.getPhone(), s != null ? s.getId() : null,
                 s != null ? s.getFirstName() + " " + s.getLastName() : null,
                 s != null && s.getPromotion() != null ? s.getPromotion().getName() : null, o.getCreatedAt(), o.getDecidedAt(),
