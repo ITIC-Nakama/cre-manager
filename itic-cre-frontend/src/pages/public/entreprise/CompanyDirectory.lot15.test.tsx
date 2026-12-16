@@ -44,7 +44,7 @@ describe('Annuaire : couleurs des niveaux', () => {
         api.get.mockResolvedValue({ data: { data: directory } });
         wrap(<CompanyDirectoryPage />);
         const legend = await screen.findByTestId('level-legend');
-        expect(within(legend).getAllByRole('link').map((a) => a.textContent)).toEqual(['BTS', 'Mastère']);
+        expect(within(legend).getAllByRole('link').map((a) => a.textContent)).toEqual(['BTS · Bac+2', 'Mastère · Bac+5']);
         const cards = screen.getAllByTestId('domain-card');
         // Barre de couleur à part, jamais une couleur de bordure (le mode sombre l'écrasait : défaut trouvé en recette).
         expect(within(cards[0]).getByTestId('level-accent').style.backgroundColor).toBe(rgb('#ff8800'));

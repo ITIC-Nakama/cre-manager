@@ -55,7 +55,10 @@ public class SecurityConfig {
             "/public/entreprise/offres/suggestions",
             "/public/entreprise/acces/renvoyer",
             // Lot 15.7 : inscription au Forum alternance (formulaire public, champ piège et limites côté service).
-            "/public/entreprise/forum/inscriptions"
+            "/public/entreprise/forum/inscriptions",
+            // Lot 15.8 : « Ce profil m'intéresse » à deux onglets (cookie d'accès vérifié par le service).
+            "/public/entreprise/rendez-vous",
+            "/public/entreprise/messages-etudiant"
     );
 
     private static final Set<String> PUBLIC_DOC_PREFIXES = Set.of(

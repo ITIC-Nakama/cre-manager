@@ -29,6 +29,9 @@ export interface CompanyDirectory { texts: CompanySpaceTexts; levels: DirectoryL
  */
 export interface CompanyCandidate {
     id: string;
+    /** Lot 15.8 (point 4) : « Inès B. » — prénom et initiale du nom. */
+    name: string;
+    /** « IB » : pastille de la carte. */
     initials: string;
     formation: string;
     rhythm: string | null;
@@ -100,6 +103,8 @@ export interface CompanyAccessForm {
     offerProfile?: string;
     offerSalary?: string;
     offerApplyEmail?: string;
+    /** Lot 15.8 (point 5) : offre déposée depuis ce profil (« J'ai un poste à pourvoir »). */
+    offerStudentId?: string;
 }
 
 // ─── Lot 15.6 : dépôt d'offre direct ────────────────────────────────────────────────
@@ -270,7 +275,12 @@ export function submitCompanyRequest(form: CompanyRequestForm): Promise<void> {
 /** Un groupe de résultats de recherche : la formation et ses cartes anonymisées (mêmes cartes que sa page). */
 export interface CandidateSearchGroup { slug: string; displayName: string; level: string; candidates: CompanyCandidate[] }
 
-export interface CandidateSearchResults { query: string; total: number; groups: CandidateSearchGroup[] }
+/** Lot 15.8 : formation du domaine le plus proche, proposée quand rien ne correspond. */
+export interface CandidateSearchSuggestion { slug: string; displayName: string; level: string; domain: string; cvCount: number }
+
+export interface CandidateSearchResults {
+    query: string; total: number; groups: CandidateSearchGroup[]; suggestions?: CandidateSearchSuggestion[];
+}
 
 /** « Je cherche… » sur tout l'annuaire : cartes anonymisées (§27), formations visibles seulement (§29). */
 export function searchCandidates(q: string): Promise<CandidateSearchResults> {
@@ -413,6 +423,8 @@ export interface AdminProgram {
     domain: string;
     label: string;
     displayName: string;
+    /** Lot 15.8 : nom réglé à la main (null = nom par défaut, visible dans displayName). */
+    publicName?: string | null;
     slug: string;
     slugConfirmed: boolean;
     legacyUrl: string | null;
@@ -437,6 +449,8 @@ export interface ProgramForm {
     level?: string;
     domain?: string;
     label?: string;
+    /** Lot 15.8 : nom affiché aux entreprises (vide = nom par défaut). */
+    publicName?: string;
     slug?: string;
     slugConfirmed?: boolean;
     matchKeywords?: string;
@@ -463,7 +477,8 @@ export interface PromotionOverview {
 
 export interface AdminCompanyRequest {
     id: string;
-    status: 'NEW' | 'HANDLED';
+    /** CONFIRMED / CANCELLED (lot 15.8) : rendez-vous dont le créneau est confirmé, ou annulé. */
+    status: 'NEW' | 'HANDLED' | 'CONFIRMED' | 'CANCELLED';
     createdAt: string;
     company: string;
     contactName: string;
@@ -476,6 +491,17 @@ export interface AdminCompanyRequest {
     programSlug: string | null;
     handledBy: string | null;
     handledAt: string | null;
+    /** Lot 15.8 : INTEREST (« Ce profil m'intéresse », contact) ou MEETING (demande de rendez-vous). */
+    kind?: 'INTEREST' | 'MEETING';
+    meetingFormat?: MeetingFormat | null;
+    meetingSlots?: { value: string; label: string }[];
+    confirmedSlot?: string | null;
+}
+
+/** Lot 15.8 : confirmer un créneau (e-mails à l'entreprise et au talent), annuler, ou rouvrir un rendez-vous. */
+export function setMeetingAction(id: string, action: 'CONFIRM' | 'CANCEL' | 'REOPEN', slot?: string): Promise<AdminCompanyRequest> {
+    return apiClient.patch(`/company-space/requests/${id}/rendez-vous`, { action, slot })
+        .then((r) => unwrap<AdminCompanyRequest>(r));
 }
 
 export interface CompanyRequestPage { content: AdminCompanyRequest[]; totalElements: number; totalPages: number; newCount: number }
@@ -518,6 +544,8 @@ export interface CompanySpaceSettings {
     offerReviewDelayText?: string | null;
     /** Délai effectivement affiché (jamais vide). */
     offerReviewDelay?: string;
+    /** Lot 15.8 : synonymes de la recherche « Je cherche… » (un groupe par ligne, « = » entre les expressions). */
+    searchSynonyms?: string;
 }
 
 export type CandidateContractRule = 'EXCEPT_STAGE' | 'ALL' | 'NONE';
@@ -717,3 +745,26 @@ export const updateMyCompanySpace = (visible: boolean) =>
     apiClient.put('/me/company-space', { visible }).then((r) => unwrap<MyCompanySpace>(r));
 export const updateMyKeySkills = (keySkills: string[]) =>
     apiClient.put('/me/company-space', { keySkills }).then((r) => unwrap<MyCompanySpace>(r));
+
+// ─── Lot 15.8 : « Ce profil m'intéresse » à deux onglets ──────────────────────────────
+
+export type MeetingFormat = 'VISIO' | 'ONSITE';
+
+export interface MeetingSlot { date: string; from: string; to: string }
+
+export interface MeetingForm {
+    slug: string; studentId: string; format: MeetingFormat; slots: MeetingSlot[]; message?: string;
+    company: string; contactName: string; email: string; phone?: string;
+}
+
+/** Onglet « Contacter le Pôle Entreprises » : demande de rendez-vous (accès entreprise requis). */
+export function requestMeeting(form: MeetingForm): Promise<void> {
+    return apiClient.post('/public/entreprise/rendez-vous', form, { params: keyParams() }).then(() => undefined);
+}
+
+export interface DirectMessageForm { slug: string; studentId: string; subject: string; message: string; replyTo: string }
+
+/** Onglet « Contacter l'étudiant » : message direct (Messages du talent, copie au Pôle Entreprises). */
+export function messageStudent(form: DirectMessageForm): Promise<void> {
+    return apiClient.post('/public/entreprise/messages-etudiant', form, { params: keyParams() }).then(() => undefined);
+}

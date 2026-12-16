@@ -12,8 +12,6 @@ import { usePromotions } from '../../hooks/usePromotions';
 import { useFormDraft } from '../../hooks/useFormDraft';
 import { useCloseGuard } from '../../hooks/useCloseGuard';
 import DraftRestoreBanner from './DraftRestoreBanner';
-import FormationPicker from '../offers/FormationPicker';
-import { usePrograms } from '../../hooks/usePrograms';
 
 interface Props {
     offer?: JobOffer | null;
@@ -54,23 +52,19 @@ export default function JobOfferFormModal({ offer, onClose, onSave, isReadOnly =
     const [externalLink, setExternalLink] = useState(offer?.externalLink ?? '');
     const [targetPromotionIds, setTargetPromotionIds] = useState<string[]>(offer?.targetPromotions?.map((p) => p.id) ?? []);
     const { data: promotions } = usePromotions();
-    // Formations ciblées (lot 8) : toutes les formations rattachées à l'offre sont présélectionnées.
-    const { data: allPrograms } = usePrograms();
-    const [programIds, setProgramIds] = useState<string[]>(offer?.programs?.map((p) => p.id) ?? []);
-    const [allProgramsOn, setAllProgramsOn] = useState(false);
-    const allLinked = !!allPrograms && allPrograms.length > 0 && allPrograms.every((p) => programIds.includes(p.id));
+    // Correction du 16/12 (Jules) : plus de choix « Formations ciblées » (doublon des promotions ciblées) ; le serveur
+    // rattache l'offre aux formations des promotions ciblées.
     // Offre de l'équipe, nouvelle ou brouillon : « Enregistrer comme brouillon » et « Publier ». Offre publiée : « Enregistrer ».
     const canDraft = !offer || !!offer.draft;
     const isStaffOffer = !offer || offer.source === 'MANUAL';
     const [saving, setSaving] = useState<'draft' | 'publish' | null>(null);
 
     // Brouillon dans le navigateur (formulaire long) : repris à la réouverture, effacé à l'enregistrement.
-    const values = { title, company, description, location, contractTypeId, sectorId, externalLink, targetPromotionIds, programIds, allProgramsOn };
+    const values = { title, company, description, location, contractTypeId, sectorId, externalLink, targetPromotionIds };
     const initial = useMemo(() => ({
         title: offer?.title ?? '', company: offer?.company ?? '', description: offer?.description ?? '',
         location: offer?.location ?? '', contractTypeId: offer?.contractType.id ?? '', sectorId: offer?.sector?.id ?? '',
         externalLink: offer?.externalLink ?? '', targetPromotionIds: offer?.targetPromotions?.map((p) => p.id) ?? [],
-        programIds: offer?.programs?.map((p) => p.id) ?? [], allProgramsOn: false,
     }), [offer]);
     const draft = useFormDraft(`offre:${offer?.id ?? 'nouvelle'}`, values, initial, !isReadOnly);
     const restoreDraft = () => {
@@ -79,8 +73,6 @@ export default function JobOfferFormModal({ offer, onClose, onSave, isReadOnly =
         setTitle(v.title); setCompany(v.company); setDescription(v.description); setLocation(v.location);
         setContractTypeId(v.contractTypeId); setSectorId(v.sectorId); setExternalLink(v.externalLink);
         setTargetPromotionIds(v.targetPromotionIds);
-        setProgramIds(v.programIds ?? []);
-        setAllProgramsOn(!!v.allProgramsOn);
     };
     const { requestClose, dialog: closeDialog } = useCloseGuard(draft.dirty, onClose, 'staff');
     const togglePromotion = (id: string) =>
@@ -140,11 +132,6 @@ export default function JobOfferFormModal({ offer, onClose, onSave, isReadOnly =
         if (!asDraft && !trimmedLink && !findApplicationEmail(description)) {
             errors.externalLink = t('dashboard.offres.form.no_channel_error', 'Aucun moyen de postuler : ajoutez un lien vers l’offre, ou une adresse e-mail dans la description.');
         }
-        // Formations ciblées : obligatoires à la PUBLICATION d'une offre de l'équipe (nouvelle offre ou brouillon). Une offre
-        // déjà publiée avant le lot 8 se réenregistre sans formation (lot 9 : pas de surprise pour l'équipe).
-        if (!asDraft && isStaffOffer && canDraft && !allProgramsOn && programIds.length === 0) {
-            errors.programIds = t('formations.picker_required', 'Choisissez au moins une formation, ou « Toutes les formations ».');
-        }
         return errors;
     };
 
@@ -169,8 +156,6 @@ export default function JobOfferFormModal({ offer, onClose, onSave, isReadOnly =
                 externalLink: externalLink.trim() || undefined,
                 draft: canDraft ? asDraft : undefined,
                 targetPromotionIds: isStaffOffer ? targetPromotionIds : undefined,
-                programIds: isStaffOffer && !(allProgramsOn || allLinked) ? programIds : undefined,
-                allPrograms: isStaffOffer && (allProgramsOn || allLinked) ? true : undefined,
             });
             draft.clear();
             onClose();
@@ -415,32 +400,13 @@ export default function JobOfferFormModal({ offer, onClose, onSave, isReadOnly =
                     </div>
 
                     {isStaffOffer && (
-                        <FormationPicker
-                            value={programIds}
-                            all={allProgramsOn || allLinked}
-                            disabled={isReadOnly}
-                            error={fieldErrors.programIds}
-                            onChange={(ids, all) => {
-                                setProgramIds(all ? ids : (allLinked && !all ? [] : ids));
-                                setAllProgramsOn(all);
-                                setFieldErrors((prev) => {
-                                    if (!prev.programIds) return prev;
-                                    const next = { ...prev };
-                                    delete next.programIds;
-                                    return next;
-                                });
-                            }}
-                        />
-                    )}
-
-                    {isStaffOffer && (
                         <fieldset className="space-y-2">
                             <legend className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-400">
                                 <Users className="h-3.5 w-3.5" />
                                 {t('dashboard.offres.form.target_label', 'Promotions ciblées')}
                             </legend>
                             <p className="text-xs text-slate-400">
-                                {t('dashboard.offres.form.target_hint', 'Jamais affiché aux étudiants. Le soir de la publication (18 h), les étudiants de ces promotions sans contrat reçoivent l’offre par e-mail.')}
+                                {t('dashboard.offres.form.target_hint', 'Jamais affiché aux étudiants. L’offre est rattachée aux formations de ces promotions ; le soir de la publication (18 h), leurs étudiants sans contrat la reçoivent par e-mail.')}
                             </p>
                             <div className="flex flex-wrap gap-1.5">
                                 {(promotions ?? []).map((p) => {

@@ -8,20 +8,21 @@ import { displayName, type Level } from './programFormHelpers';
 
 /** Deux étudiants fictifs, anonymisés comme sur la vraie page (lot 15.2) : jamais de vraies données. */
 const FAKE_STUDENTS = [
-    { id: 'apercu-1', initials: 'C. E.', zone: 'Paris (75)', skills: ['Compétence 1', 'Compétence 2', 'Compétence 3'] },
-    { id: 'apercu-2', initials: 'Y. M.', zone: 'Seine-Saint-Denis (93)', skills: ['Compétence 1', 'Compétence 2'] },
+    { id: 'apercu-1', name: 'Prénom A.', initials: 'PA', zone: 'Paris (75)', skills: ['Compétence 1', 'Compétence 2', 'Compétence 3'] },
+    { id: 'apercu-2', name: 'Prénom B.', initials: 'PB', zone: 'Seine-Saint-Denis (93)', skills: ['Compétence 1', 'Compétence 2'] },
 ];
 
 /**
  * Lot 12 : aperçu en direct de l'en-tête de la page publique et des cartes, tels que l'entreprise les verra, mis à jour
  * pendant la saisie. Mêmes textes que la vraie page (réglages de l'espace), boutons désactivés.
  */
-export default function ProgramLivePreview({ level, domain, label, rhythm, availability }: {
-    level: Level; domain: string; label: string; rhythm: string; availability: string;
+export default function ProgramLivePreview({ level, domain, label, publicName, rhythm, availability }: {
+    level: Level; domain: string; label: string; publicName?: string; rhythm: string; availability: string;
 }) {
     const { t } = useTranslation();
     const { data: settings } = useQuery({ queryKey: SETTINGS_KEY, queryFn: fetchCompanySpaceSettings, staleTime: 5 * 60_000 });
-    const name = displayName(level, label || t('company_admin.preview.no_name', 'Nom de la formation'));
+    // Lot 15.8 : le nom affiché aux entreprises s'il est rempli, sinon l'ancien nom court.
+    const name = publicName?.trim() || displayName(level, label || t('company_admin.preview.no_name', 'Nom de la formation'));
     const page: CompanyProgramPage = {
         texts: {
             homeTitle: settings?.homeTitle ?? '', homeIntro: null, contactTitle: settings?.contactTitle ?? '', contactText: null,

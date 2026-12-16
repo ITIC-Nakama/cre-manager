@@ -114,7 +114,7 @@ export default function CompanyOffersPage() {
                                             <Send className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
                                             <span className="min-w-0 flex-1 font-medium text-[#1d1d1f]">
                                                 {r.studentInitials
-                                                    ? t('company.offers.request_profile', 'Profil {{initials}} — {{program}}',
+                                                    ? t('company.offers.request_profile_v2', '{{initials}} — {{program}}',
                                                         { initials: r.studentInitials, program: r.programName ?? t('company.offers.request_general', 'demande générale') })
                                                     : (r.programName ?? t('company.offers.request_general', 'demande générale'))}
                                             </span>

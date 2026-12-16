@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Copy, KeyRound, LayoutGrid, Link2, Loader2, Users } from 'lucide-react';
+import { Copy, KeyRound, LayoutGrid, Link2, Loader2, Search, Users } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { fieldClass } from '../../../components/basics/fieldStyles';
@@ -11,7 +11,10 @@ import {
 import type { CandidateContractRule, CompanySpaceSettings } from '../../../api-s/requests/CompanySpaceRequest';
 import { getApiErrorMessage } from '../../../utils/errorHelper';
 import { SETTINGS_KEY } from './queryKeys';
-import { LEVEL_LABEL, isHexColor } from '../../../components/company/levelColors';
+import { isHexColor } from '../../../components/company/levelColors';
+import { LEVEL_LABEL as ADMIN_LEVEL_LABEL } from './programFormHelpers';
+
+const LEVEL_LABEL: Record<string, string> = ADMIN_LEVEL_LABEL;
 import OfferValidationSection from './OfferValidationSection';
 
 type ColorKey = 'levelColorBts' | 'levelColorBachelor' | 'levelColorMastere';
@@ -94,6 +97,25 @@ function SettingsForm({ initial, isAdmin, t }: { initial: CompanySpaceSettings; 
                         {save.isPending && <Loader2 className="h-4 w-4 animate-spin" />}{t('company_admin.form.save', 'Enregistrer')}
                     </button>
                 ) : <p className="text-xs text-slate-400">{t('company_admin.settings.admin_only', 'Modification réservée aux administrateurs.')}</p>}
+            </section>
+
+            {/* Lot 15.8 (point 1) : synonymes de la recherche « Je cherche… ». */}
+            <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm p-5 space-y-3" data-testid="search-settings">
+                <h2 className="flex items-center gap-2 font-bold text-slate-900 dark:text-white">
+                    <Search className="h-4 w-4" />{t('company_admin.settings.search_title', 'Recherche « Je cherche… »')}
+                </h2>
+                <p className="text-sm text-slate-500 dark:text-slate-400">
+                    {t('company_admin.settings.search_hint', 'Synonymes : un groupe par ligne, expressions séparées par « = ». Chercher l’une trouve aussi les autres (exemple : community manager = réseaux sociaux = social media). Vide : la liste par défaut.')}
+                </p>
+                <textarea className={`${fieldClass(false, false)} min-h-40 font-mono text-[13px]`} value={form.searchSynonyms ?? ''} disabled={!isAdmin}
+                    aria-label={t('company_admin.settings.search_synonyms', 'Synonymes de la recherche')} data-testid="search-synonyms"
+                    onChange={(e) => setForm({ ...form, searchSynonyms: e.target.value })} />
+                {isAdmin && (
+                    <button type="button" disabled={save.isPending} onClick={() => save.mutate({ searchSynonyms: form.searchSynonyms ?? '' })}
+                        className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#3f74ff] text-white text-sm font-semibold hover:bg-[#2f63ee] disabled:opacity-50 cursor-pointer">
+                        {save.isPending && <Loader2 className="h-4 w-4 animate-spin" />}{t('company_admin.form.save', 'Enregistrer')}
+                    </button>
+                )}
             </section>
 
             <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm p-5 space-y-4" data-testid="directory-settings">

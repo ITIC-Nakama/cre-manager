@@ -975,7 +975,7 @@
         "channel_email": "Students will apply by email to {{email}}.",
         "is_draft": "Draft: this offer is hidden from students until it is published.",
         "target_label": "Targeted classes",
-        "target_hint": "Never shown to students. On the evening of publication (6 pm), students of these classes without a contract receive the offer by email.",
+        "target_hint": "Never shown to students. The offer is linked to the programmes of these classes; on the evening of publication (6 pm), their students without a contract receive it by email.",
         "save_draft": "Save as draft",
         "publish": "Publish"
       },

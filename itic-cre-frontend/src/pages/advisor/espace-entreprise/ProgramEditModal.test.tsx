@@ -58,8 +58,9 @@ describe('formulaire « Formations de la CVthèque »', () => {
     it('conseiller : libellés explicites, aide sous les champs, pas de réglages avancés, adresse verrouillée', async () => {
         await open(SIO1, false);
         expect(screen.getByRole('heading', { name: 'Modifier la formation : BTS SIO - 1A' })).toBeTruthy();
-        expect(screen.getByText('Nom de la formation affiché aux entreprises')).toBeTruthy();
-        expect(screen.getByText('Ce que l’entreprise lit en titre de la page.')).toBeTruthy();
+        expect(screen.getByText('Nom court (abréviation)')).toBeTruthy();
+        expect(screen.getByText('Nom interne de l’équipe (ex. CI - 1A). Les entreprises peuvent aussi le chercher.')).toBeTruthy();
+        expect(screen.getByLabelText('Nom affiché aux entreprises')).toBeTruthy();
         expect(screen.getByText('Adresse de la page publique')).toBeTruthy();
         expect(screen.getByText('Lien de la page dans la CVthèque. Ne pas modifier : les liens déjà envoyés ne marcheraient plus.')).toBeTruthy();
         expect(screen.queryByTestId('advanced-settings')).toBeNull();
@@ -112,7 +113,7 @@ describe('formulaire « Formations de la CVthèque »', () => {
         expect(screen.getByText('Cette adresse est déjà utilisée par la formation « BTS CI - 1A ».')).toBeTruthy();
         fireEvent.change(input('Adresse de la page publique'), { target: { value: 'bts_sio!' } });
         expect(screen.getByText(/Seulement des minuscules sans accent/)).toBeTruthy();
-        fireEvent.change(input('Nom de la formation affiché aux entreprises'), { target: { value: '' } });
+        fireEvent.change(input('Nom court (abréviation)'), { target: { value: '' } });
         expect(screen.getByText('Indiquez le nom de la formation.')).toBeTruthy();
         expect(screen.getByTestId('form-has-errors').textContent).toBe('Corrigez les champs signalés pour enregistrer.');
         // Aucune sauvegarde possible tant qu'une erreur reste à l'écran.
@@ -127,13 +128,13 @@ describe('formulaire « Formations de la CVthèque »', () => {
         expect(screen.getByRole('heading', { name: 'Ajouter une formation' })).toBeTruthy();
         fireEvent.change(input('Intitulé court de la formation'), { target: { value: 'NDRC' } });
         fireEvent.change(input('Année d’étude'), { target: { value: '2' } });
-        expect(input('Nom de la formation affiché aux entreprises').value).toBe('NDRC — 2e année');
+        expect(input('Nom court (abréviation)').value).toBe('NDRC — 2e année');
         expect(input('Adresse de la page publique').value).toBe('bts-ndrc-2a');
         expect(input('Adresse de la page publique').readOnly).toBe(false);
-        fireEvent.change(input('Nom de la formation affiché aux entreprises'), { target: { value: 'NDRC alternance' } });
+        fireEvent.change(input('Nom court (abréviation)'), { target: { value: 'NDRC alternance' } });
         expect(screen.getByTestId('proposed-name').textContent).toBe('Nom proposé : BTS NDRC — 2e année');
         fireEvent.click(screen.getByRole('button', { name: /Revenir au nom proposé/ }));
-        expect(input('Nom de la formation affiché aux entreprises').value).toBe('NDRC — 2e année');
+        expect(input('Nom court (abréviation)').value).toBe('NDRC — 2e année');
     });
 
     it('rythme et disponibilité : listes guidées, « Autre… » ouvre un champ libre, texte affiché « Dès … »', async () => {
@@ -167,9 +168,9 @@ describe('formulaire « Formations de la CVthèque »', () => {
         await open(SIO1, false);
         const preview = screen.getByTestId('live-preview');
         expect(within(preview).getByRole('heading', { level: 1, hidden: true }).textContent).toBe('BTS SIO - 1A');
-        expect(within(preview).getAllByText('Profil C. E.').length).toBe(1);
+        expect(within(preview).getAllByText('Prénom A.').length).toBe(1);
         expect(within(preview).queryByText(/Camille|EXEMPLE/)).toBeNull();
-        fireEvent.change(input('Nom de la formation affiché aux entreprises'), { target: { value: 'SIO — Option cyber' } });
+        fireEvent.change(input('Nom court (abréviation)'), { target: { value: 'SIO — Option cyber' } });
         expect(within(preview).getByRole('heading', { level: 1, hidden: true }).textContent).toBe('BTS SIO — Option cyber');
         expect(within(preview).getAllByText('Dès septembre 2026', { exact: false }).length).toBeGreaterThan(0);
     });

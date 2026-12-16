@@ -98,12 +98,18 @@ public class JobOfferService {
         return emailCandidature;
     }
 
-    /** Formations du formulaire : « Toutes les formations », ou la liste choisie (vide = aucune). */
+    /**
+     * Formations du formulaire : « Toutes les formations », ou la liste choisie. Correction du 16/12 : sans liste (le
+     * formulaire de l'équipe n'a plus ce choix), les formations des promotions ciblées.
+     */
     private java.util.List<UUID> requestedPrograms(CreateJobOfferRequest request) {
         if (Boolean.TRUE.equals(request.getAllPrograms())) {
             return offerProgramService.allProgramIds();
         }
-        return request.getProgramIds() == null ? java.util.List.of() : request.getProgramIds();
+        if (request.getProgramIds() != null) {
+            return request.getProgramIds();
+        }
+        return offerProgramService.programIdsForPromotions(request.getTargetPromotionIds());
     }
 
     /** Promotions ciblees : identifiants inconnus refuses (404). */
@@ -281,7 +287,9 @@ public class JobOfferService {
                 updated.getTitle() + " — " + updated.getCompany());
         // Formations : une offre modifiée ne redéclenche pas d'alerte, sauf pour une formation AJOUTÉE (ses étudiants
         // seulement). À la publication d'un brouillon, toutes ses formations.
-        if (request.getProgramIds() != null || Boolean.TRUE.equals(request.getAllPrograms())) {
+        if (request.getProgramIds() != null || Boolean.TRUE.equals(request.getAllPrograms())
+                || (request.getTargetPromotionIds() != null && !request.getTargetPromotionIds().isEmpty())) {
+            // Sans promotion ciblée, les formations déjà rattachées restent (jamais effacées par une modification).
             java.util.Set<UUID> added = offerProgramService.setManualPrograms(updated.getId(), requestedPrograms(request));
             offerAlertService.enqueue(updated, publishing ? linkedPrograms(updated.getId()) : added);
         } else if (publishing) {

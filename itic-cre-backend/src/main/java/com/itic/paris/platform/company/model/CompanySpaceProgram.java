@@ -104,13 +104,46 @@ public class CompanySpaceProgram {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
-    /** « BTS SIO - 1A », « Mastère MRH - M1 »… */
-    public String displayName() {
+    /**
+     * Lot 15.8 (point 2) : nom affiché aux entreprises, réglé dans le back-office. null : le nom complet par défaut
+     * ({@link ProgramPublicNames}), sinon l'ancien nom court.
+     */
+    @Column(name = "public_name", length = 150)
+    private String publicName;
+
+    /** Ancien nom court : « BTS SIO - 1A », « Mastère MRH - M1 »… (back-office, recherche). */
+    public String shortName() {
         String prefix = switch (level) {
             case BTS -> "BTS";
             case BACHELOR -> "Bachelor";
             case MASTERE -> "Mastère";
         };
         return prefix + " " + label;
+    }
+
+    /**
+     * Lot 15.8 (point 2) : nom complet affiché partout (répertoire, cartes, fiches, formulaires, e-mails) :
+     * « Commerce international · 1re année ». Le niveau (« BTS · Bac+2 ») est affiché à part.
+     */
+    public String displayName() {
+        if (publicName != null && !publicName.isBlank()) {
+            return publicName.trim();
+        }
+        return ProgramPublicNames.defaultFor(level, label).orElseGet(this::shortName);
+    }
+
+    /** Niveau suivi du nom complet, pour une phrase : « Bachelor Ressources humaines », « BTS Commerce international · 1re année ». */
+    public String levelAndName() {
+        String prefix = switch (level) {
+            case BTS -> "BTS";
+            case BACHELOR -> "Bachelor";
+            case MASTERE -> "Mastère";
+        };
+        return prefix + " " + displayName();
+    }
+
+    /** Nom avec le niveau, pour un texte sans autre contexte (e-mails) : « BTS · Bac+2 · Commerce international · 1re année ». */
+    public String fullName() {
+        return ProgramPublicNames.levelName(level) + " · " + displayName();
     }
 }

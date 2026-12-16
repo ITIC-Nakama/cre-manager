@@ -157,6 +157,13 @@ public class CompanySpaceSettings {
     @Column(name = "forum_place", length = 300)
     private String forumPlace;
 
+    /**
+     * Lot 15.8 (point 1) : synonymes de la recherche « Je cherche… », un groupe par ligne, expressions séparées par
+     * « = » (ex. « community manager = réseaux sociaux = social media »). null : la liste par défaut côté Java.
+     */
+    @Column(name = "search_synonyms", columnDefinition = "TEXT")
+    private String searchSynonyms;
+
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 

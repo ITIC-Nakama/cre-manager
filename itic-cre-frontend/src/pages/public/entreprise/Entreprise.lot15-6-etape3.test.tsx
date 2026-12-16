@@ -30,9 +30,9 @@ const programPage = {
     texts, slug: 'bach-rh', level: 'BACHELOR', domain: 'RH', label: 'RH', displayName: 'Bachelor RH',
     intro: 'Les CV du Bachelor RH.',
     candidates: [
-        { id: 's1', initials: 'A. A.', formation: 'Bachelor RH', rhythm: '3j/2j', availability: 'Dès septembre', zone: 'Paris (75)', skills: ['Excel', 'Paie'], skillsDeclared: false },
-        { id: 's2', initials: 'B. B.', formation: 'Bachelor RH', rhythm: '4j/1j', availability: 'Dès janvier', zone: 'Créteil (94)', skills: ['Excel'], skillsDeclared: false },
-        { id: 's3', initials: 'C. C.', formation: 'Bachelor RH', rhythm: '3j/2j', availability: 'Dès septembre', zone: 'Paris (75)', skills: ['Paie'], skillsDeclared: false },
+        { id: 's1', name: 'Alice A.', initials: 'AA', formation: 'Bachelor RH', rhythm: '3j/2j', availability: 'Dès septembre', zone: 'Paris (75)', skills: ['Excel', 'Paie'], skillsDeclared: false },
+        { id: 's2', name: 'Bruno B.', initials: 'BB', formation: 'Bachelor RH', rhythm: '4j/1j', availability: 'Dès janvier', zone: 'Créteil (94)', skills: ['Excel'], skillsDeclared: false },
+        { id: 's3', name: 'Chloé C.', initials: 'CC', formation: 'Bachelor RH', rhythm: '3j/2j', availability: 'Dès septembre', zone: 'Paris (75)', skills: ['Paie'], skillsDeclared: false },
     ],
 };
 const withAccess = { active: true, companyName: 'Acme Fictive', contactName: 'Paul Durand', email: 'rh@acme-fictive.test', phone: null, expiresAt: '2027-01-30T10:00:00Z' };
@@ -177,7 +177,7 @@ describe('B. « Je cherche… » sur tout l’annuaire', () => {
         expect(results.textContent).toContain('2 profil(s) trouvé(s)');
         expect(results.textContent).toContain('Bachelor RH');
         expect(within(results).getAllByTestId('search-card')).toHaveLength(2);
-        expect(results.textContent).toContain('A. A.');
+        expect(results.textContent).toContain('Alice A.');
         // L'annuaire classique s'efface pendant la recherche.
         expect(screen.queryByTestId('domain-card')).toBeNull();
     });

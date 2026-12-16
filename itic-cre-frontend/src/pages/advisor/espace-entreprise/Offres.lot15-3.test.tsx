@@ -4,7 +4,7 @@
  * refus avec motif), réglage des valideurs (admin), pastilles et étiquette « Espace entreprise ». Données fictives.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import ProgramView from '../../../components/company/ProgramView';
@@ -14,7 +14,7 @@ import { guessContractTypeId } from './offerContractGuess';
 import OfferValidationSection from './OfferValidationSection';
 import { fetchNewCompanyRequestCount } from '../../../api-s/requests/CompanySpaceRequest';
 import type {
-    AdminCompanyOffer, CompanyAccess, CompanyOfferQueue, CompanyProgramPage, OfferValidationSettings,
+    AdminCompanyOffer, CompanyOfferQueue, CompanyProgramPage, OfferValidationSettings,
 } from '../../../api-s/requests/CompanySpaceRequest';
 import type { JobOffer } from '../../../types/models/JobOffer';
 
@@ -24,14 +24,8 @@ vi.mock('../../../api-s/AxiosApiClient', () => ({ apiClient: api, registerForceL
 const texts = { homeTitle: 'Espace Entreprise', homeIntro: null, contactTitle: 'Contact', contactText: null, address: null, phone: null, warningText: null };
 const page: CompanyProgramPage = {
     texts, slug: 'bach-rh', level: 'BACHELOR', domain: 'Ressources humaines', label: 'RH', displayName: 'Bachelor RH', intro: 'Intro.',
-    candidates: [{ id: 's1', initials: 'L. M.', formation: 'Bachelor RH', rhythm: null, availability: null, zone: 'Paris (75)', skills: [] }],
+    candidates: [{ id: 's1', name: 'Lina M.', initials: 'LM', formation: 'Bachelor RH', rhythm: null, availability: null, zone: 'Paris (75)', skills: [] }],
 };
-const directory = { texts, levelColors: {}, levels: [{ level: 'BACHELOR', domains: [{ domain: 'Ressources humaines', programs: [
-    { slug: 'bach-rh', label: 'RH', displayName: 'Bachelor RH', cvCount: 1 },
-] }] }] };
-const noAccess: CompanyAccess = { active: false, companyName: null, contactName: null, email: null, phone: null, expiresAt: null };
-const access: CompanyAccess = { active: true, companyName: 'Acme Fictive', contactName: 'Paul Durand', email: 'paul@acme-fictive.test',
-    phone: null, expiresAt: '2027-01-30T10:00:00Z' };
 
 const offer: AdminCompanyOffer = {
     id: 'o1', status: 'PENDING', title: 'Alternant(e) chargé(e) de recrutement', description: 'Recrutement et intégration.',
@@ -71,8 +65,6 @@ function wrap(ui: React.ReactElement) {
     return render(<MemoryRouter><QueryClientProvider client={client}>{ui}</QueryClientProvider></MemoryRouter>);
 }
 const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
-const fill = (label: RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
-const nextYear = `${new Date().getFullYear() + 1}-03-01`;
 
 beforeEach(() => {
     vi.clearAllMocks();
@@ -82,102 +74,13 @@ beforeEach(() => {
     api.put.mockReset();
 });
 
-describe('Lot 15.3 : « Proposer une offre » côté entreprise', () => {
-    it('avec un accès : formulaire court, envoi au serveur (candidat et formation), confirmation « relue par l’équipe »', async () => {
-        serve({ '/public/entreprise/acces/moi': access });
-        api.post.mockResolvedValue({ data: {} });
-        wrap(<ProgramView page={page} />);
-        await settle();
-        fireEvent.click(screen.getByTestId('propose-offer'));
-        const dialog = screen.getByRole('dialog', { name: 'Proposer une offre à ce candidat' });
-        expect(within(dialog).getByText(/Profil L\. M\./)).toBeTruthy();
-        const submit = within(dialog).getByRole('button', { name: 'Envoyer l’offre à l’équipe' }) as HTMLButtonElement;
-        // Corrections du 12/12 (A.1) : le bouton reste cliquable ; un clic à vide affiche un message sous chaque champ fautif.
-        expect(submit.disabled).toBe(false);
-        fireEvent.click(submit);
-        expect(api.post).not.toHaveBeenCalled();
-        expect(screen.getByTestId('error-summary').textContent).toContain('3 champs à corriger');
-        expect(screen.getByText('Indiquez la date de démarrage')).toBeTruthy();
-        fill(/Intitulé du poste/, 'Alternant(e) RH');
-        fill(/Date de démarrage/, nextYear);
-        fill(/^Lieu/, 'Paris 11e');
-        fill(/Description/, 'Paie et recrutement.');
-        await act(async () => { fireEvent.click(submit); });
-        expect(api.post).toHaveBeenCalledWith('/public/entreprise/offres', {
-            slug: 'bach-rh', studentId: 's1', title: 'Alternant(e) RH', startDate: nextYear, location: 'Paris 11e',
-            description: 'Paie et recrutement.',
-        }, { params: {} });
-        expect(screen.getByTestId('offer-sent').textContent).toContain('relit');
-    });
-
-    it('sans accès : le formulaire d’accès s’ouvre (rien n’est envoyé)', async () => {
-        serve({ '/public/entreprise/acces/moi': noAccess, '/public/entreprise/annuaire': directory });
-        wrap(<ProgramView page={page} />);
-        await settle();
-        fireEvent.click(screen.getByTestId('propose-offer'));
-        expect(screen.getByRole('dialog', { name: 'Voir les profils complets' })).toBeTruthy();
-        expect(screen.queryByRole('dialog', { name: 'Proposer une offre à ce candidat' })).toBeNull();
-        expect(api.post).not.toHaveBeenCalled();
-    });
-
-    it('accès retiré entre-temps (403) : le formulaire d’accès remplace la proposition', async () => {
-        serve({ '/public/entreprise/acces/moi': access, '/public/entreprise/annuaire': directory });
-        api.post.mockImplementation(() => httpError(403));
-        wrap(<ProgramView page={page} />);
-        await settle();
-        fireEvent.click(screen.getByTestId('propose-offer'));
-        fill(/Intitulé du poste/, 'Alternant(e) RH');
-        fill(/Date de démarrage/, nextYear);
-        fill(/^Lieu/, 'Paris 11e');
-        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Envoyer l’offre à l’équipe' })); });
-        await waitFor(() => expect(screen.getByRole('dialog', { name: 'Voir les profils complets' })).toBeTruthy());
-        expect(screen.queryByRole('dialog', { name: 'Proposer une offre à ce candidat' })).toBeNull();
-    });
-
-    it('plafond du jour atteint (429) : message clair, la saisie est gardée', async () => {
-        serve({ '/public/entreprise/acces/moi': access });
-        api.post.mockImplementation(() => httpError(429));
-        wrap(<ProgramView page={page} />);
-        await settle();
-        fireEvent.click(screen.getByTestId('propose-offer'));
-        fill(/Intitulé du poste/, 'Alternant(e) RH');
-        fill(/Date de démarrage/, nextYear);
-        fill(/^Lieu/, 'Paris 11e');
-        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Envoyer l’offre à l’équipe' })); });
-        expect(screen.getByRole('alert').textContent).toContain('plusieurs offres aujourd’hui');
-        expect((screen.getByLabelText(/Intitulé du poste/) as HTMLInputElement).value).toBe('Alternant(e) RH');
-    });
-
+// Lot 15.8 (corrections du 16/12, points 5 et 6) : la proposition courte « Proposer une offre à ce candidat » est
+// retirée. Sans accès, « Proposer une offre » ouvre « Déposer une offre » (testé dans ProgramView.test) ; avec un
+// accès, la carte montre « Voir le CV » et « Ce profil m'intéresse ».
+describe('Lot 15.3 → 15.8 : « Proposer une offre » côté entreprise', () => {
     it('aperçu du back-office : bouton désactivé', () => {
         wrap(<ProgramView page={page} preview />);
         expect((screen.getByTestId('propose-offer') as HTMLButtonElement).disabled).toBe(true);
-    });
-
-    it('formulaire d’accès « J’ai un poste à pourvoir » : la description part avec l’offre', async () => {
-        serve({ '/public/entreprise/acces/moi': noAccess, '/public/entreprise/annuaire': directory });
-        api.post.mockResolvedValue({ data: {} });
-        wrap(<ProgramView page={page} />);
-        await settle();
-        fireEvent.click(screen.getByRole('button', { name: /Voir le profil complet/ }));
-        // Parcours en 3 étapes (lot 15.5) : besoin (avec le poste) → entreprise → coordonnées → récapitulatif.
-        fireEvent.click(screen.getByRole('button', { name: /J’ai un poste à pourvoir/ }));
-        fill(/Intitulé du poste/, 'Alternant(e) RH');
-        fill(/Date de démarrage/, nextYear);
-        fill(/^Lieu/, 'Paris 11e');
-        fireEvent.change(screen.getByTestId('offer-description'), { target: { value: 'Missions de paie.' } });
-        fireEvent.click(screen.getByRole('button', { name: /Continuer/ }));
-        await screen.findByLabelText(/^Entreprise/);
-        fill(/^Entreprise/, 'Acme Fictive');
-        fireEvent.click(screen.getByRole('button', { name: /Continuer/ }));
-        await screen.findByLabelText(/^Nom/);
-        fill(/^Nom/, 'Paul Durand');
-        fill(/E-mail professionnel/, 'paul@acme-fictive.test');
-        fireEvent.click(screen.getByTestId('terms'));
-        fireEvent.click(screen.getByRole('button', { name: /Vérifier ma demande/ }));
-        await act(async () => { fireEvent.click(screen.getByTestId('access-recap-ok')); });
-        expect(api.post).toHaveBeenCalledWith('/public/entreprise/acces', expect.objectContaining({
-            choice: 'OFFER', offerTitle: 'Alternant(e) RH', offerDescription: 'Missions de paie.',
-        }), { params: {} });
     });
 });
 

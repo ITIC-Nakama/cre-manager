@@ -19,6 +19,7 @@ import { errorFeedback, successFeedback, tapFeedback } from '../../../components
 import { EASE } from '../../../components/company/motion';
 import { useCompanyAccess, COMPANY_ACCESS_KEY } from '../../../components/company/useCompanyAccess';
 import { useCompanyDirectory } from './useCompanyDirectory';
+import ProgramOptions from '../../../components/company/ProgramOptions';
 import DraftRestoreBanner from '../../../components/shared/DraftRestoreBanner';
 import { useFormDraft } from '../../../hooks/useFormDraft';
 import {
@@ -80,7 +81,12 @@ export default function CompanyDepositPage() {
     const location = useLocation();
     const queryClient = useQueryClient();
     // Lot 15.6 (étape 3) : arrivée depuis « Mes offres » — Modifier (PUT tant que l'offre est en relecture) ou Dupliquer.
-    const { editOffer, duplicateOffer } = (location.state ?? {}) as { editOffer?: MyCompanyOffer; duplicateOffer?: MyCompanyOffer };
+    // Lot 15.8 (point 5) : arrivée depuis un profil (« J'ai un poste à pourvoir », « Proposer une offre ») — la
+    // formation du profil est cochée d'avance et l'offre garde le lien vers ce profil.
+    const { editOffer, duplicateOffer, fromProfile } = (location.state ?? {}) as {
+        editOffer?: MyCompanyOffer; duplicateOffer?: MyCompanyOffer;
+        fromProfile?: { slug: string; studentId: string; name: string; formation: string };
+    };
     const { data: access, isLoading: accessLoading } = useCompanyAccess();
     const { data: directory } = useCompanyDirectory();
     const { data: contractTypes } = useQuery({
@@ -90,7 +96,8 @@ export default function CompanyDepositPage() {
 
     // ─── Le poste ──────────────────────────────────────────────────────────────────
     const [post, setPost] = useState<PostDraft>(() => (editOffer ? fromOffer(editOffer, true)
-        : duplicateOffer ? fromOffer(duplicateOffer, false) : EMPTY_POST));
+        : duplicateOffer ? fromOffer(duplicateOffer, false)
+            : fromProfile ? { ...EMPTY_POST, programSlugs: [fromProfile.slug] } : EMPTY_POST));
     const patch = (p: Partial<PostDraft>) => setPost((v) => ({ ...v, ...p }));
     // ─── L'entreprise et le contact (parcours sans accès seulement) ────────────────
     const [company, setCompany] = useState('');
@@ -269,6 +276,7 @@ export default function CompanyDepositPage() {
                     offerContractTypeId: base.contractTypeId, offerRhythm: base.rhythm, offerRemote: base.remoteWork,
                     offerMissions: base.missions, offerProfile: base.candidateProfile, offerSalary: base.salary,
                     offerApplyEmail: base.applyEmail,
+                    offerStudentId: fromProfile?.studentId,
                 };
                 await submitCompanyAccess(form);
                 draft.clear();
@@ -301,6 +309,12 @@ export default function CompanyDepositPage() {
                 <h1 className="ee-display ee-display-lg mt-2" style={{ color: 'var(--ee-sand)' }}>
                     {editOffer ? t('company.deposit.title_edit', 'Modifier mon offre') : t('company.deposit.title', 'Déposer une offre')}
                 </h1>
+                {fromProfile && !editOffer && (
+                    <p className="mt-3 text-sm" style={{ color: 'var(--ee-night-soft)' }} data-testid="deposit-from-profile">
+                        {t('company.deposit.from_profile', 'Offre proposée au profil de {{name}} ({{formation}}). Vous pouvez viser d’autres formations : l’équipe la relit avant de la transmettre.',
+                            { name: fromProfile.name, formation: fromProfile.formation })}
+                    </p>
+                )}
                 {editOffer && (
                     <p className="mt-3 text-sm" style={{ color: 'var(--ee-night-soft)' }} data-testid="deposit-editing">
                         {t('company.deposit.editing', 'Votre offre est encore en relecture : vous pouvez la corriger avant la décision de l’équipe.')}{' '}
@@ -414,8 +428,7 @@ export default function CompanyDepositPage() {
                                             <option value="">{post.programSlugs.length >= 5
                                                 ? t('company.deposit.max_programs', '5 formations au plus')
                                                 : t('company.deposit.add_program', 'Ajouter une formation…')}</option>
-                                            {programs.filter((p) => !post.programSlugs.includes(p.slug))
-                                                .map((p) => <option key={p.slug} value={p.slug}>{p.displayName}</option>)}
+                                            <ProgramOptions directory={directory} exclude={post.programSlugs} />
                                         </select>
                                         {suggestions.filter((s) => !post.programSlugs.includes(s.slug)).length > 0 && !post.programsUnknown && (
                                             <div className="mt-2 flex flex-wrap items-center gap-2" data-testid="program-suggestions">

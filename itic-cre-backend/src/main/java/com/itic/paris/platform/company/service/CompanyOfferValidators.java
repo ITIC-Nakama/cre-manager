@@ -168,7 +168,7 @@ public class CompanyOfferValidators {
                     .map(com.itic.paris.platform.company.model.CompanySpaceProgram::displayName)
                     .collect(Collectors.joining(", ")));
         } else if (offer.getProgram() != null) {
-            lines.add("Formation visée : " + offer.getProgram().displayName());
+            lines.add("Formation visée : " + offer.getProgram().fullName());
         } else if (offer.isProgramsUnknown()) {
             lines.add("Formation visée : au choix de l'équipe du Pôle Entreprises");
         }

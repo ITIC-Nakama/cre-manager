@@ -109,7 +109,7 @@ public class RecommendationService {
                         .thenComparing(s -> s.student().getLastName(), Comparator.nullsLast(Comparator.naturalOrder())))
                 .limit(CANDIDATE_LIMIT)
                 .map(s -> new SuggestedCandidate(s.student().getId(), s.student().getFirstName(), s.student().getLastName(),
-                        s.student().getPromotion().getName(), s.program().displayName(), s.student().getDepartment(),
+                        s.student().getPromotion().getName(), s.program().shortName(), s.student().getDepartment(),
                         s.score().score(), s.score().reasons()))
                 .toList();
     }

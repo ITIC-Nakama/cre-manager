@@ -60,6 +60,7 @@ public class PublicCompanySpaceController {
     private final CompanyAccessCookie accessCookie;
     private final com.itic.paris.platform.company.service.CompanyOfferService offerService;
     private final com.itic.paris.platform.company.service.CompanyForumService forumService;
+    private final com.itic.paris.platform.company.service.CompanyContactService contactService;
 
     /** Lot 15.2 : corps de POST /acces/ouvrir (jeton du lien reçu par e-mail). */
     public record OpenRequest(String token) {
@@ -129,6 +130,30 @@ public class PublicCompanySpaceController {
         feature.requirePublicAccess();
         settingsService.requireAccess(key);
         offerService.propose(accessService.require(accessCookie.read(request)), form, ClientIpResolver.resolve(request));
+        return ResponseEntity.accepted().header("X-Robots-Tag", NOINDEX).build();
+    }
+
+    // ─── Lot 15.8 : « Ce profil m'intéresse » à deux onglets (accès entreprise requis) ──
+
+    @PostMapping("/rendez-vous")
+    @Operation(summary = "Lot 15.8 : demande de rendez-vous avec un talent, organisée par le Pôle Entreprises (1 à 3 créneaux)")
+    public ResponseEntity<Void> requestMeeting(
+            @RequestBody com.itic.paris.platform.company.service.CompanyContactService.MeetingForm form,
+            @RequestParam(name = "cle", required = false) String key, HttpServletRequest request) {
+        feature.requirePublicAccess();
+        settingsService.requireAccess(key);
+        contactService.requestMeeting(accessService.require(accessCookie.read(request)), form, ClientIpResolver.resolve(request));
+        return ResponseEntity.accepted().header("X-Robots-Tag", NOINDEX).build();
+    }
+
+    @PostMapping("/messages-etudiant")
+    @Operation(summary = "Lot 15.8 : message direct à un talent (Messages côté talent, alerte e-mail, copie au Pôle Entreprises ; 10 par jour)")
+    public ResponseEntity<Void> messageStudent(
+            @RequestBody com.itic.paris.platform.company.service.CompanyContactService.DirectMessageForm form,
+            @RequestParam(name = "cle", required = false) String key, HttpServletRequest request) {
+        feature.requirePublicAccess();
+        settingsService.requireAccess(key);
+        contactService.sendDirectMessage(accessService.require(accessCookie.read(request)), form, ClientIpResolver.resolve(request));
         return ResponseEntity.accepted().header("X-Robots-Tag", NOINDEX).build();
     }
 

@@ -82,27 +82,16 @@ describe('Formulaire : formations ciblées', () => {
         return onSave;
     }
 
-    it('« Publier » sans formation : refusé ; une formation choisie : envoyée dans programIds', async () => {
+    it('correction du 16/12 : plus de choix « Formations ciblées » ; « Publier » part sans formation (le serveur les déduit des promotions)', async () => {
         const onSave = await openForm();
+        expect(screen.queryByText('Formations ciblées')).toBeNull();
+        expect(screen.queryByRole('checkbox', { name: 'Toutes les formations' })).toBeNull();
+        expect(screen.getByText('Promotions ciblées')).toBeTruthy();
         await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Publier/ })); });
-        expect(onSave).not.toHaveBeenCalled();
-        expect(screen.getByText(/Choisissez au moins une formation/)).toBeTruthy();
-
-        fireEvent.click(screen.getByRole('button', { name: 'RH' }));
-        expect(screen.queryByText(/Choisissez au moins une formation/)).toBeNull();
-        await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Publier/ })); });
-        expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ programIds: ['pr-rh'], allPrograms: undefined, draft: false }));
-    });
-
-    it('« Toutes les formations » : allPrograms=true, les puces disparaissent ; un brouillon peut s’en passer', async () => {
-        const onSave = await openForm();
-        await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Enregistrer comme brouillon/ })); });
-        expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ draft: true, programIds: [] }));
-
-        fireEvent.click(screen.getByRole('checkbox', { name: 'Toutes les formations' }));
-        expect(screen.queryByRole('button', { name: 'RH' })).toBeNull();
-        await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Publier/ })); });
-        expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ allPrograms: true, programIds: undefined }));
+        expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ draft: false, targetPromotionIds: [] }));
+        const sent = onSave.mock.calls[0][0];
+        expect('programIds' in sent).toBe(false);
+        expect('allPrograms' in sent).toBe(false);
     });
 });
 

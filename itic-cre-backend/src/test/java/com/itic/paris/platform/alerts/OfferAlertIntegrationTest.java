@@ -165,6 +165,23 @@ class OfferAlertIntegrationTest {
     }
 
     @Test
+    @DisplayName("Correction du 16/12 : sans choix de formations, l'offre de l'équipe est rattachée aux formations des promotions ciblées (alerte pour elles seules) ; une modification sans promotion garde les formations")
+    void programsDeducedFromTargetPromotions() throws Exception {
+        String body = "{\"title\":\"Gestionnaire paie\",\"company\":\"Acme\",\"description\":\"Postuler : rh@acme.fr\","
+                + "\"location\":\"75011 Paris\",\"contractTypeId\":\"" + contract.getId() + "\",\"draft\":false,"
+                + "\"targetPromotionIds\":[\"" + rh.getId() + "\"]}";
+        String id = id(createOffer(body));
+        assertThat(linkRepository.findByOffer(UUID.fromString(id))).extracting(l -> l.getId().getProgramId())
+                .contains(bachRh.getId()).doesNotContain(bachCyber.getId());
+        assertThat(alertsOf(id)).extracting(OfferAlert::getStudentId).contains(lina.getId()).doesNotContain(yanis.getId());
+
+        perform(put("/jobboard/offers/" + id).contentType(MediaType.APPLICATION_JSON)
+                .content(body.replace("\"targetPromotionIds\":[\"" + rh.getId() + "\"]", "\"targetPromotionIds\":[]")), advisor)
+                .andExpect(status().isOk());
+        assertThat(linkRepository.findByOffer(UUID.fromString(id))).extracting(l -> l.getId().getProgramId()).contains(bachRh.getId());
+    }
+
+    @Test
     @DisplayName("« Toutes les formations » : chaque formation est rattachée, les étudiants de toutes sont prévenus")
     void allPrograms() throws Exception {
         String body = offerJson("Stage polyvalent", List.of(), false).replace("\"programIds\":[]", "\"allPrograms\":true");
