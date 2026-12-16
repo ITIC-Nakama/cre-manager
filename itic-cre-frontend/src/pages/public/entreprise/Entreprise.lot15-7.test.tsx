@@ -143,6 +143,7 @@ describe('Lot 15.7 : page du forum et formulaire d’inscription', () => {
         const { container } = mountForumPage();
         await settle();
         expect(screen.getByTestId('forum-date').textContent).toContain('21 avril 2027');
+        expect(screen.getByTestId('forum-date').textContent).toContain('Mercredi');
         expect(screen.getAllByText(/190 bis boulevard de Charonne/).length).toBeGreaterThan(0);
         expect(screen.getAllByText(/gratuite pour les entreprises/).length).toBeGreaterThan(0);
 
@@ -236,6 +237,12 @@ describe('Lot 15.7 : pop-up d’annonce du forum', () => {
         await settle();
         const announce = screen.getByTestId('forum-announce');
         expect(announce.textContent).toContain('Forum alternance ITIC Paris');
+        // Date mise en avant (demande de Jules, 16/12) : « 21 » en grand, mois, jour et année, phrase complète pour les lecteurs d'écran.
+        const bigDate = screen.getByTestId('forum-announce-date');
+        expect(bigDate.getAttribute('aria-label')).toBe('Mercredi 21 avril 2027');
+        expect(bigDate.textContent).toContain('21');
+        expect(bigDate.textContent).toContain('avril');
+        expect(announce.querySelector('img[src*="forum-stands"]')).toBeTruthy();
         // « S'inscrire » mène à la page du forum.
         expect(screen.getByTestId('forum-announce-cta').getAttribute('href')).toBe('/entreprise/forum-alternance');
         // Fermer marque l'annonce comme vue pour la session.

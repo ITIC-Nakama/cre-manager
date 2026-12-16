@@ -6,6 +6,9 @@ import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { fetchCompanyForum } from '../../api-s/requests/CompanySpaceRequest';
 import { tapFeedback } from './feedback';
+import { Photo } from './Photo';
+import { photo } from './photos';
+import { forumDateParts } from './forumDate';
 
 export const FORUM_QUERY_KEY = ['company-space', 'forum'] as const;
 /** Une seule annonce par visite (session de navigation), même après navigation ou rechargement. */
@@ -124,19 +127,21 @@ export default function EeForumAnnounce({ suspended = false }: {
                         exit={{ opacity: 0, y: 16, scale: 0.98 }}
                         transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
                         className="relative w-full max-w-full overflow-y-auto overscroll-contain rounded-t-[1.75rem] bg-white
-                            text-[#1d1d1f] shadow-2xl outline-none sm:max-w-md sm:rounded-[1.75rem]">
+                            text-[#1d1d1f] shadow-2xl outline-none sm:max-w-lg sm:rounded-[1.75rem]">
                         <button type="button" onClick={close} aria-label={t('company.request.close', 'Fermer')}
-                            className="ee-btn ee-btn-quiet absolute right-3 top-3 h-9 w-9 !p-0">
+                            className="ee-btn absolute right-3 top-3 z-10 h-9 w-9 !bg-black/45 !p-0 !text-white backdrop-blur">
                             <X className="h-4.5 w-4.5" />
                         </button>
-                        <div className="px-6 pb-6 pt-7 sm:px-7">
+                        {/* Photo du forum et date en très grand : l'information qu'on doit retenir d'un coup d'œil. */}
+                        <div className="relative h-56 overflow-hidden sm:h-60">
+                            <Photo photo={photo('forum-stands')} sizes="(min-width: 640px) 32rem, 100vw" />
+                            <div className="absolute inset-0 bg-gradient-to-t from-[#0b1f5c]/95 via-[#0b1f5c]/55 to-black/10" />
+                            <AnnounceDate iso={data.date} />
+                        </div>
+                        <div className="px-6 pb-6 pt-5 sm:px-7">
                             <p className="ee-kicker">{t('company.forum.kicker', 'Événement')}</p>
-                            <h2 className="mt-2 text-xl font-bold tracking-tight">{data.title}</h2>
-                            <p className="mt-2 flex items-center gap-2 text-[15px] font-semibold text-[#153a9e]">
-                                <CalendarDays className="h-4 w-4 shrink-0" aria-hidden="true" />
-                                <span>{FR_LONG_DATE(data.date)}</span>
-                            </p>
-                            <p className="mt-1 flex items-start gap-2 text-sm text-[#6e6e73]">
+                            <h2 className="mt-2 text-2xl font-bold tracking-tight">{data.title}</h2>
+                            <p className="mt-2 flex items-start gap-2 text-sm text-[#6e6e73]">
                                 <MapPin className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />{data.place}
                             </p>
                             <p className="ee-body mt-3 text-[#6e6e73]">
@@ -156,5 +161,22 @@ export default function EeForumAnnounce({ suspended = false }: {
                 </div>
             )}
         </AnimatePresence>
+    );
+}
+
+/** Date de l'annonce, posée en bas de la photo : « 21 » géant, puis le mois, le jour et l'année. */
+function AnnounceDate({ iso }: { iso: string }) {
+    const p = forumDateParts(iso);
+    return (
+        <p className="absolute inset-x-6 bottom-4 m-0 flex items-end gap-3 text-white sm:inset-x-7" data-testid="forum-announce-date"
+            aria-label={FR_LONG_DATE(iso)}>
+            <span className="ee-display text-[5.5rem] leading-[0.8] tracking-tight" aria-hidden="true">{p.day}</span>
+            <span className="pb-1" aria-hidden="true">
+                <span className="ee-display block text-[2rem] uppercase leading-none">{p.month}</span>
+                <span className="mt-1 flex items-center gap-1.5 text-sm font-semibold text-[#c9d8ff]">
+                    <CalendarDays className="h-4 w-4" aria-hidden="true" />{p.weekday} · {p.year}
+                </span>
+            </span>
+        </p>
     );
 }
