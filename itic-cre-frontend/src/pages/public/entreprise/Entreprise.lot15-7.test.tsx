@@ -158,6 +158,36 @@ describe('Lot 15.7 : page du forum et formulaire d’inscription', () => {
         expect(screen.getByTestId('forum-sent')).toBeTruthy();
     });
 
+    it('montre les visuels du forum fournis par l’école : six photos et la boucle vidéo muette de l’en-tête', async () => {
+        serve(forumInfo);
+        mountForumPage();
+        await settle();
+        const gallery = screen.getByTestId('forum-media');
+        expect(gallery.querySelectorAll('figure')).toHaveLength(6);
+        expect(gallery.querySelectorAll('img[src*="forum-"]')).toHaveLength(6);
+        const loop = screen.getByTestId('forum-loop') as HTMLVideoElement;
+        expect(loop.muted).toBe(true);
+        expect(loop.loop).toBe(true);
+        expect(loop.getAttribute('src')).toContain('forum-boucle');
+        expect(screen.queryByTestId('forum-video')).toBeNull();
+    });
+
+    it('moins d’animations demandé : pas de boucle vidéo, la photo reste seule', async () => {
+        const original = window.matchMedia;
+        window.matchMedia = ((query: string) => ({
+            ...original(query), matches: query.includes('prefers-reduced-motion'),
+        })) as typeof window.matchMedia;
+        try {
+            serve(forumInfo);
+            mountForumPage();
+            await settle();
+            expect(screen.queryByTestId('forum-loop')).toBeNull();
+            expect(screen.getByTestId('forum-media')).toBeTruthy();
+        } finally {
+            window.matchMedia = original;
+        }
+    });
+
     it('champs obligatoires vides : rien ne part, les messages s’affichent', async () => {
         serve(forumInfo);
         mountForumPage();

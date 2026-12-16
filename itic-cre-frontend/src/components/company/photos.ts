@@ -17,7 +17,9 @@ export type PhotoName =
     | 'dev-informatique' | 'comptabilite' | 'commerce-international' | 'vente-commerce'
     | 'relation-client' | 'communication' | 'marketing-digital' | 'ressources-humaines'
     | 'assistanat' | 'finance' | 'banque-assurance' | 'immobilier' | 'business-management'
-    | 'gestion-pme' | 'logistique';
+    | 'gestion-pme' | 'logistique'
+    // Lot 15.7 : photos du Forum alternance (édition de février 2025), fournies par le Pôle Entreprises.
+    | 'forum-stands' | 'forum-echange' | 'forum-offres' | 'forum-entretien' | 'forum-ecoles' | 'forum-affluence';
 
 export interface EePhoto {
     /** Nom du jeu de fichiers (repère pour les tests). */

@@ -18,6 +18,8 @@ import { errorFeedback, successFeedback, tapFeedback } from '../../../components
 import { fetchCompanyForum, registerCompanyForum } from '../../../api-s/requests/CompanySpaceRequest';
 import { FORUM_QUERY_KEY } from '../../../components/company/EeForumAnnounce';
 import { useCompanyAccess } from '../../../components/company/useCompanyAccess';
+import forumLoop from '../../../assets/entreprise/video/forum-boucle-720.mp4';
+import forumLoopPoster from '../../../assets/entreprise/video/forum-boucle-poster.webp';
 
 /** « mercredi 21 avril 2027 » avec la majuscule initiale seule (pas la classe capitalize : elle majusculerait chaque mot). */
 const FR_LONG_DATE = (iso: string) => {
@@ -26,13 +28,24 @@ const FR_LONG_DATE = (iso: string) => {
 };
 
 /**
- * Emplacements des visuels du forum : Jules fournira photos et vidéos de l'édition précédente. En attendant,
- * des photos d'ambiance du projet (jamais de banque d'images) ; la liste peut rester vide sans rien casser.
+ * Visuels de l'édition de février 2025, fournis par le Pôle Entreprises (Jules, 16/12/2026) :
+ * six photos et une boucle muette de 8 s tirée des rushes vidéo (voir CREDITS-PHOTOS.md).
  */
 const FORUM_MEDIA: { photo: EePhoto; captionKey: string; caption: string }[] = [
-    { photo: photo('evenement-campus'), captionKey: 'company.forum.media_1', caption: 'Les échanges se font sur place, stand par stand.' },
-    { photo: photo('rentree-mastere'), captionKey: 'company.forum.media_2', caption: 'Des candidats du BTS au Mastère, CV en main.' },
+    { photo: photo('forum-stands'), captionKey: 'company.forum.media_1', caption: 'Les échanges se font sur place, stand par stand.' },
+    { photo: photo('forum-entretien'), captionKey: 'company.forum.media_2', caption: 'Des candidats du BTS au Mastère, CV en main.' },
+    { photo: photo('forum-offres'), captionKey: 'company.forum.media_3', caption: 'Un mur d’offres que les candidats consultent avant de venir vous voir.' },
+    { photo: photo('forum-echange'), captionKey: 'company.forum.media_4', caption: 'Quelques minutes suffisent pour repérer les bons profils.' },
+    { photo: photo('forum-ecoles'), captionKey: 'company.forum.media_5', caption: 'Toutes les écoles d’ITIC Paris sont représentées.' },
+    { photo: photo('forum-affluence'), captionKey: 'company.forum.media_6', caption: 'Une journée dense, du matin à la fin d’après-midi.' },
 ];
+
+/**
+ * Vidéo de présentation du forum (3 min 46). Trop lourde pour être servie par le site : elle sera intégrée
+ * depuis une plateforme vidéo dès que le Pôle Entreprises aura le lien (adresse « embed », YouTube ou Vimeo).
+ * Tant que la valeur est vide, la section n'est pas affichée.
+ */
+const FORUM_VIDEO_EMBED_URL = '';
 
 type Key = 'company' | 'contactName' | 'email' | 'phone' | 'attendees';
 const ID: Record<Key, string> = {
@@ -70,7 +83,8 @@ export default function CompanyForumPage() {
             {/* ─── En-tête : date, lieu, promesse ─────────────────────────────────── */}
             <section className="ee-night relative overflow-hidden px-6 pb-20 pt-32 sm:pb-28 sm:pt-44">
                 <div className="absolute inset-0" aria-hidden="true">
-                    <Photo photo={photo('evenement-campus')} eager sizes="100vw" />
+                    <Photo photo={photo('forum-affluence')} eager sizes="100vw" />
+                    <ForumLoop />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/60 to-black/40" />
                 </div>
                 <div className="relative mx-auto max-w-5xl">
@@ -138,6 +152,21 @@ export default function CompanyForumPage() {
                                     </Reveal>
                                 </figure>
                             ))}
+                        </div>
+                    </div>
+                </section>
+            )}
+
+            {/* ─── Vidéo de présentation (affichée seulement quand le lien est connu) ─ */}
+            {FORUM_VIDEO_EMBED_URL && (
+                <section className="bg-white py-16 sm:py-24" data-testid="forum-video">
+                    <div className="mx-auto max-w-5xl px-6">
+                        <Reveal><p className="ee-kicker">{t('company.forum.video_kicker', 'En vidéo')}</p></Reveal>
+                        <Reveal index={1}><h2 className="ee-title mt-3">{t('company.forum.video_title', 'Le forum raconté par ceux qui le font.')}</h2></Reveal>
+                        <div className="mt-10 aspect-video overflow-hidden rounded-[2rem] bg-black">
+                            <iframe src={FORUM_VIDEO_EMBED_URL} title={t('company.forum.video_title', 'Le forum raconté par ceux qui le font.')}
+                                className="h-full w-full" loading="lazy" allow="encrypted-media; picture-in-picture; fullscreen"
+                                referrerPolicy="strict-origin-when-cross-origin" />
                         </div>
                     </div>
                 </section>
@@ -366,5 +395,29 @@ function IconField({ icon, children }: { icon: React.ReactNode; children: React.
             <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-[#3f74ff]">{icon}</span>
             {children}
         </div>
+    );
+}
+
+const prefersReducedMotion = () =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/**
+ * Boucle muette de 8 s (rushes du forum) derrière l'en-tête. Décorative : aucun son, aucune commande.
+ * Coupée si l'utilisateur demande moins d'animations ; la photo reste alors seule (même cadrage).
+ */
+function ForumLoop() {
+    const [reduced, setReduced] = useState(() => prefersReducedMotion());
+    useEffect(() => {
+        if (typeof window.matchMedia !== 'function') return;
+        const query = window.matchMedia('(prefers-reduced-motion: reduce)');
+        const onChange = () => setReduced(query.matches);
+        query.addEventListener?.('change', onChange);
+        return () => query.removeEventListener?.('change', onChange);
+    }, []);
+    if (reduced) return null;
+    return (
+        <video className="ee-photo absolute inset-0 h-full w-full object-cover" src={forumLoop} poster={forumLoopPoster}
+            autoPlay muted loop playsInline preload="metadata" data-testid="forum-loop" tabIndex={-1} />
     );
 }
