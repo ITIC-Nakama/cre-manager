@@ -154,6 +154,7 @@ public class CompanyAccessService {
     private final UserRepository userRepository;
     private final CompanyOfferValidators offerValidators;
     private final CompanySpaceRequestRepository requestRepository;
+    private final com.itic.paris.platform.company.repository.CompanySpaceForumRegistrationRepository forumRegistrationRepository;
     private final com.itic.paris.platform.company.repository.CompanySpaceBlockedIdentityRepository blockedIdentityRepository;
 
     @Value("${app.frontend.url}")
@@ -724,6 +725,9 @@ public class CompanyAccessService {
     private void erase(CompanySpaceCompany c) {
         requestRepository.deleteByCompanyId(c.getId());
         requestRepository.deleteUnlinkedByEmail(c.getEmail());
+        // Lot 15.7 : ses inscriptions au Forum alternance portent les mêmes coordonnées : elles partent aussi.
+        forumRegistrationRepository.deleteByCompanyId(c.getId());
+        forumRegistrationRepository.deleteUnlinkedByEmail(c.getEmail());
         offerRepository.retirePublishedWithContactEmail(c.getId(), c.getEmail());
         companyRepository.deleteOne(c.getId());
     }

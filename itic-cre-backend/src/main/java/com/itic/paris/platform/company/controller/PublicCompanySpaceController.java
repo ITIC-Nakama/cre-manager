@@ -59,6 +59,7 @@ public class PublicCompanySpaceController {
     private final CompanyLookupService lookupService;
     private final CompanyAccessCookie accessCookie;
     private final com.itic.paris.platform.company.service.CompanyOfferService offerService;
+    private final com.itic.paris.platform.company.service.CompanyForumService forumService;
 
     /** Lot 15.2 : corps de POST /acces/ouvrir (jeton du lien reçu par e-mail). */
     public record OpenRequest(String token) {
@@ -217,6 +218,27 @@ public class PublicCompanySpaceController {
             @RequestParam(name = "cle", required = false) String key, HttpServletRequest request) {
         feature.requirePublicAccess();
         accessService.resend(form, key, ClientIpResolver.resolve(request));
+        return ResponseEntity.accepted().header("X-Robots-Tag", NOINDEX).build();
+    }
+
+    // ─── Lot 15.7 : Forum alternance ────────────────────────────────────────────────────
+
+    @GetMapping("/forum")
+    @Operation(summary = "Lot 15.7 : Forum alternance — date, lieu et textes publics (404 si le forum est coupé)")
+    public ResponseEntity<com.itic.paris.platform.company.service.CompanyForumService.ForumInfo> forum(
+            @RequestParam(name = "cle", required = false) String key, HttpServletRequest request) {
+        feature.requirePublicAccess();
+        return ResponseEntity.ok().header("X-Robots-Tag", NOINDEX).cacheControl(CacheControl.noStore())
+                .body(forumService.info(key));
+    }
+
+    @PostMapping("/forum/inscriptions")
+    @Operation(summary = "Lot 15.7 : inscription d'une entreprise au Forum alternance (limitée, avec champ piège)")
+    public ResponseEntity<Void> registerForum(
+            @RequestBody com.itic.paris.platform.company.service.CompanyForumService.RegisterForm form,
+            @RequestParam(name = "cle", required = false) String key, HttpServletRequest request) {
+        feature.requirePublicAccess();
+        forumService.register(form, key, ClientIpResolver.resolve(request), accessCookie.read(request));
         return ResponseEntity.accepted().header("X-Robots-Tag", NOINDEX).build();
     }
 

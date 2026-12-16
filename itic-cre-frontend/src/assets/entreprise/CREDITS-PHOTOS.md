@@ -32,3 +32,21 @@ d'ambiance neutre de l'école (façade ou rentrée), jamais sur une banque d'ima
 
 La police `../fonts/InterVariable.woff2` (Inter 4.1, rsms.me/inter) est sous licence SIL OFL 1.1
 (`../fonts/LICENSE-Inter.txt`) : auto-hébergée, sans appel à un service tiers.
+
+## Forum alternance (lot 15.7)
+
+Photos et vidéos de l'édition de février 2025 du Forum alternance, **fournies par le Pôle Entreprises d'ITIC Paris**
+(Jules, archive « Jules forum », 16/12/2026), puis seulement redimensionnées et compressées.
+
+| Fichiers | Source dans l'archive | Contenu |
+|---|---|---|
+| `forum-stands-*` | capture du 13/02/2025, 11.12.34 | Stands McDonald's et Hitachi, entretiens |
+| `forum-echange-*` | capture du 13/02/2025, 11.19.04 | Échange entre un candidat et une recruteuse |
+| `forum-offres-*` | capture du 13/02/2025, 11.27.43 | Mur d'offres consulté par les candidats |
+| `forum-entretien-*` | capture du 13/02/2025, 11.42.11 | Entretien autour d'une table haute |
+| `forum-ecoles-*` | capture du 13/02/2025, 11.45.28 | Kakémonos des écoles ITIC Paris |
+| `forum-affluence-*` | capture du 17/02/2025, 10.54.18 | Vue d'ensemble, stands et file de candidats |
+| `../video/forum-boucle-720.mp4` (+ `forum-boucle-poster.webp`) | rushes MIKE0847, MIKE0852, MIKE0885 | Boucle muette de 8 s, 1280×720, en fond de l'en-tête |
+
+La vidéo de présentation « ITIC Paris – Forum de l'alternance 2026 » (3 min 46, 360 Mo) n'est pas servie par le site :
+elle sera intégrée depuis une plateforme vidéo (constante `FORUM_VIDEO_EMBED_URL` de `CompanyForumPage.tsx`).

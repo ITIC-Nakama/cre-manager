@@ -197,7 +197,7 @@ export default function CompanyHomePage() {
             {/* ─── 4. Le parcours, en liste numérotée d'affiche (photo au survol) ── */}
             <section className="ee-navy ee-zigzag py-20 sm:py-28">
                 <div className="mx-auto max-w-6xl px-6">
-                    <Reveal><p className="ee-serif text-lg" style={{ color: 'var(--ee-accent-soft)' }}>{t('company.nav.how', 'Comment ça marche')}</p></Reveal>
+                    <Reveal><p className="ee-serif text-lg" style={{ color: 'var(--ee-accent-soft)' }}>{t('company.home.how_kicker', 'Comment ça marche')}</p></Reveal>
                     <Reveal index={1}>
                         <h2 className="ee-display ee-display-lg mt-3 max-w-4xl" style={{ color: 'var(--ee-sand)' }}>
                             {t('company.home.how_title_156', 'Du poste à l’alternant, en quatre temps')}
@@ -207,7 +207,7 @@ export default function CompanyHomePage() {
                         <ol className="relative z-10 max-w-3xl">
                             {[
                                 { photo: 'vente-commerce', title: t('company.home.path_1', 'Décrivez votre poste'), text: t('company.home.path_1_text', 'Intitulé, missions, rythme, contrat : cinq minutes, sans compte ni mot de passe. Les formations visées vous sont même suggérées.'), to: '/entreprise/deposer-une-offre' },
-                                { photo: 'evenement-campus', title: t('company.home.path_2', 'L’équipe relit votre offre'), text: t('company.home.path_2_text', 'Le Pôle Entreprises vérifie chaque offre avant toute publication — délai annoncé, et tenu.'), to: '/entreprise/comment-ca-marche' },
+                                { photo: 'evenement-campus', title: t('company.home.path_2', 'L’équipe relit votre offre'), text: t('company.home.path_2_text', 'Le Pôle Entreprises vérifie chaque offre avant toute publication — délai annoncé, et tenu.'), to: '/entreprise/pourquoi-itic' },
                                 { photo: 'dev-informatique', title: t('company.home.path_3', 'Elle part vers les bonnes formations'), text: t('company.home.path_3_text', 'Publiée dans « Offres d’emploi » et signalée aux étudiants des formations visées, jusque dans la messagerie du candidat repéré.'), to: '/entreprise/candidats' },
                                 { photo: 'rentree-mastere', title: t('company.home.path_4', 'Suivez tout dans « Mes offres »'), text: t('company.home.path_4_text', 'Statut, modification tant que l’offre est en relecture, « Poste pourvu » quand c’est signé, duplication pour la suivante.'), to: '/entreprise/mes-offres' },
                             ].map((step, i) => (
@@ -232,9 +232,9 @@ export default function CompanyHomePage() {
                         </ol>
                     </div>
                     <Reveal index={4} className="mt-10">
-                        <Link to="/entreprise/comment-ca-marche" viewTransition
+                        <Link to="/entreprise/pourquoi-itic" viewTransition
                             className="ee-underline ee-body inline-flex items-center gap-1.5 font-semibold" style={{ color: 'var(--ee-accent-soft)' }}>
-                            {t('company.home.how_more', 'Le fonctionnement en détail')} <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                            {t('company.nav.why', 'Pourquoi recruter à ITIC')} <ArrowRight className="h-4 w-4" aria-hidden="true" />
                         </Link>
                     </Reveal>
                 </div>
@@ -312,12 +312,12 @@ export default function CompanyHomePage() {
                         <span className="ee-display ee-display-lg text-left">{t('company.home.cta_deposit', 'Déposer une offre')}</span>
                         <ArrowRight className="h-9 w-9 shrink-0 sm:h-14 sm:w-14" aria-hidden="true" />
                     </Link>
-                    <Link to="/entreprise/candidats" viewTransition onClick={tapFeedback} className="ee-band ee-band-orange">
+                    <Link to="/entreprise/candidats" viewTransition onClick={tapFeedback} className="ee-band ee-band-blue-deep">
                         <span className="ee-display ee-display-lg text-left">{t('company.home.cta', 'Voir nos candidats')}</span>
                         <ArrowRight className="h-9 w-9 shrink-0 sm:h-14 sm:w-14" aria-hidden="true" />
                     </Link>
-                    <Link to="/entreprise/questions-frequentes" viewTransition onClick={tapFeedback} className="ee-band ee-band-navy">
-                        <span className="ee-display ee-display-lg text-left">{t('company.home.cta_faq', 'Une question ?')}</span>
+                    <Link to="/entreprise/forum-alternance" viewTransition onClick={tapFeedback} className="ee-band ee-band-navy">
+                        <span className="ee-display ee-display-lg text-left">{t('company.home.cta_forum', 'Forum alternance')}</span>
                         <ArrowRight className="h-9 w-9 shrink-0 sm:h-14 sm:w-14" aria-hidden="true" />
                     </Link>
                 </nav>

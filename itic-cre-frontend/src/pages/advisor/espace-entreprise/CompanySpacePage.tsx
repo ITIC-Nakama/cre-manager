@@ -1,5 +1,5 @@
 import { useSearchParams } from 'react-router-dom';
-import { BarChart3, Briefcase, BriefcaseBusiness, Building2, ExternalLink, GraduationCap, Inbox, Settings2 } from 'lucide-react';
+import { BarChart3, Briefcase, BriefcaseBusiness, Building2, CalendarDays, ExternalLink, GraduationCap, Inbox, Settings2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useUserStore } from '../../../store/UserStore';
 import { Role } from '../../../types/models/Auth';
@@ -15,8 +15,9 @@ import StatsTab from './StatsTab';
 import SettingsTab from './SettingsTab';
 import CompaniesTab from './CompaniesTab';
 import OffersTab from './OffersTab';
+import ForumTab from './ForumTab';
 
-type Tab = 'formations' | 'demandes' | 'offres' | 'entreprises' | 'statistiques' | 'reglages';
+type Tab = 'formations' | 'demandes' | 'offres' | 'entreprises' | 'forum' | 'statistiques' | 'reglages';
 
 /** /supervisor/espace-entreprise : back-office de l'Espace entreprise (vouvoiement). */
 export default function CompanySpacePage() {
@@ -45,6 +46,8 @@ export default function CompanySpacePage() {
         { key: 'offres', label: t('company_admin.tabs.offers', 'Offres à valider'), icon: <BriefcaseBusiness className="h-4 w-4" />, badge: badges?.offersToValidate },
         // Lot 15.2 : entreprises qui ont demandé un accès aux profils complets ; lot 15.4 : pastille = demandes à valider.
         { key: 'entreprises', label: t('company_admin.tabs.companies', 'Entreprises'), icon: <Briefcase className="h-4 w-4" />, badge: badges?.accessToApprove },
+        // Lot 15.7 : réglages et inscriptions du Forum alternance.
+        { key: 'forum', label: t('company_admin.tabs.forum', 'Forum alternance'), icon: <CalendarDays className="h-4 w-4" /> },
         { key: 'statistiques', label: t('company_admin.tabs.stats', 'Statistiques'), icon: <BarChart3 className="h-4 w-4" /> },
         { key: 'reglages', label: t('company_admin.tabs.settings', 'Réglages'), icon: <Settings2 className="h-4 w-4" /> },
     ];
@@ -91,6 +94,7 @@ export default function CompanySpacePage() {
             {tab === 'demandes' && <RequestsTab />}
             {tab === 'offres' && <OffersTab />}
             {tab === 'entreprises' && <CompaniesTab isAdmin={isAdmin} />}
+            {tab === 'forum' && <ForumTab isAdmin={isAdmin} />}
             {tab === 'statistiques' && <StatsTab />}
             {tab === 'reglages' && <SettingsTab isAdmin={isAdmin} />}
         </div>

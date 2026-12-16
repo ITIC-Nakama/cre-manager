@@ -145,6 +145,7 @@ public class CompanySpaceAdminService {
     private final CompanySpaceSettingsRepository settingsRepository;
     private final CompanySpaceProgramRepository programRepository;
     private final CompanySpaceRequestRepository requestRepository;
+    private final com.itic.paris.platform.company.repository.CompanySpaceForumRegistrationRepository forumRegistrationRepository;
     private final CompanySpaceCompanyRepository companyRepository;
     private final CompanySpaceProfileViewRepository viewRepository;
     private final CompanySpaceAccessTokenRepository tokenRepository;
@@ -439,6 +440,11 @@ public class CompanySpaceAdminService {
         int deleted = requestRepository.deleteOlderThan(before);
         if (deleted > 0) {
             log.info("Espace entreprise : {} demande(s) de plus d'un an supprimée(s)", deleted);
+        }
+        // Lot 15.7 : les inscriptions au Forum alternance suivent la même rétention d'un an que les demandes.
+        int forum = forumRegistrationRepository.deleteOlderThan(before);
+        if (forum > 0) {
+            log.info("Espace entreprise : {} inscription(s) au forum de plus d'un an supprimée(s)", forum);
         }
         // Lot 15.4 : durée réglable (12 mois par défaut) ; une entreprise bloquée garde sa fiche (le blocage doit durer).
         int months = settingsService.getOrCreate().getCompanyRetentionMonths();

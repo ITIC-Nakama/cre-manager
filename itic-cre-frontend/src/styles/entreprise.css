@@ -52,7 +52,8 @@
      pour les petits textes bleus sur fond marine ou nuit, on passe à cette valeur (≈ 6,9:1). */
   --ee-accent-soft: #7fa3ff;
   --ee-band-blue: #3f74ff;
-  --ee-band-orange: #e2782e;
+  /* Lot 15.7 : l'ancienne bande orange passe en bleu profond (distinct de --ee-band-blue, texte blanc AA). */
+  --ee-band-blue-deep: #153a9e;
   --ee-rail: #2f63ee;
   /* Encres et fonds clairs : noir doux, gris discrets. */
   --ee-ink: #1d1d1f;
@@ -480,9 +481,9 @@
   color: #fff;
 }
 
-.ee-band-orange {
-  background: var(--ee-band-orange);
-  color: var(--ee-night);
+.ee-band-blue-deep {
+  background: var(--ee-band-blue-deep);
+  color: #fff;
 }
 
 .ee-band-navy {

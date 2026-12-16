@@ -137,6 +137,26 @@ public class CompanySpaceSettings {
     @Column(name = "offer_review_delay_text", length = 150)
     private String offerReviewDelayText;
 
+    // ─── Lot 15.7 : Forum alternance ──────────────────────────────────────────────────
+
+    /** Forum annoncé sur l'Espace entreprise et ouvert aux inscriptions. */
+    @Column(name = "forum_enabled", nullable = false)
+    private boolean forumEnabled = true;
+
+    /** Date de l'édition en cours (null : rien d'annoncé, même si le forum est activé). */
+    @Column(name = "forum_date")
+    private java.time.LocalDate forumDate;
+
+    /** Textes publics du forum, null = textes par défaut côté Java. */
+    @Column(name = "forum_title", length = 150)
+    private String forumTitle;
+
+    @Column(name = "forum_intro", columnDefinition = "TEXT")
+    private String forumIntro;
+
+    @Column(name = "forum_place", length = 300)
+    private String forumPlace;
+
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
