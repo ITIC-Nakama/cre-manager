@@ -39,7 +39,6 @@ const SkillTreePage = lazy(() => import('./pages/student/connaissances/SkillTree
 // bundle d'entrée — un visiteur de l'Espace entreprise ne télécharge plus l'application interne.
 const StudentDashboard = lazy(() => import('./pages/student/dashboard/StudentDashboard'))
 const StudentCVPage = lazy(() => import('./pages/student/cv/StudentCVPage'))
-const CorrectionCvPage = lazy(() => import('./pages/student/correction-cv/CorrectionCvPage'))
 const StudentOffresPage = lazy(() => import('./pages/student/offres/OffresPage'))
 const CandidaturesListPage = lazy(() => import('./pages/student/candidatures/CandidaturesListPage'))
 const CandidatureDetailPage = lazy(() => import('./pages/student/candidatures/CandidatureDetailPage'))
@@ -183,7 +182,9 @@ function App() {
           <Route path="/student/cv"            element={<LazyPage><StudentCVPage /></LazyPage>} />
           <Route path="/student/cv/assistant"  element={<LazyPage><StudentCVPage mode="builder" /></LazyPage>} />
           <Route path="/student/cv/depot"      element={<LazyPage><StudentCVPage mode="upload" /></LazyPage>} />
-          <Route path="/student/correction-cv" element={<LazyPage><CorrectionCvPage /></LazyPage>} />
+          {/* Lot 15.9 (réponse de Jules du 16/12) : « Correction CV » est un onglet de Mon CV, à côté du dépôt. */}
+          <Route path="/student/cv/corrections" element={<LazyPage><StudentCVPage mode="corrections" /></LazyPage>} />
+          <Route path="/student/correction-cv" element={<Navigate to="/student/cv/corrections" replace />} />
           <Route path="/student/parametres"    element={<LazyPage><ParametresPage /></LazyPage>} />
         </Route>
 

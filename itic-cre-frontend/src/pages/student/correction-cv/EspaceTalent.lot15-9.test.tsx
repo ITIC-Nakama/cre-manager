@@ -77,7 +77,7 @@ describe('Lot 15.9 — badge et bandeau', () => {
         wrap(<CvCorrectionBanner />);
         const banner = await screen.findByTestId('cv-correction-banner');
         expect(banner.textContent).toContain('Ton conseiller a relu ton CV : 3 points à corriger.');
-        expect(within(banner).getByRole('link', { name: 'Voir les corrections' }).getAttribute('href')).toBe('/student/correction-cv');
+        expect(within(banner).getByRole('link', { name: 'Voir les corrections' }).getAttribute('href')).toBe('/student/cv/corrections');
     });
 
     it('bandeau : lue mais CV « À corriger » › « Pense à déposer ton CV corrigé » ; corrigé › plus de bandeau', async () => {
@@ -96,7 +96,7 @@ describe('Lot 15.9 — badge et bandeau', () => {
 
     it('menu : badge « 9+ » au-delà de 9 sur « Correction CV », pastille sur le menu mobile', () => {
         serve({});
-        wrap(<Sidebar navItems={[{ label: 'Correction CV', icon: FileText, to: '/student/correction-cv', badge: 12, badgeMax: 9 }]} />);
+        wrap(<Sidebar navItems={[{ label: 'Correction CV', icon: FileText, to: '/student/cv/corrections', badge: 12, badgeMax: 9 }]} />);
         expect(screen.getAllByText('9+').length).toBeGreaterThan(0);
         expect(screen.getByTestId('menu-badge')).toBeTruthy();
     });
@@ -143,7 +143,7 @@ describe('Lot 15.9 — onglet « Correction CV »', () => {
         const props = { firstUnreadId: null, hasMore: false, loadingMore: false, onLoadMore: () => {}, empty: null };
         const first = wrap(<MessageList {...props} audience="student" messages={[message({ body: 'Ton conseiller a relu ton CV : 3 points.' })]} />);
         expect(screen.getByTestId('cv-correction-label').textContent).toBe('Correction CV');
-        expect(screen.getByTestId('open-cv-correction').getAttribute('href')).toBe('/student/correction-cv');
+        expect(screen.getByTestId('open-cv-correction').getAttribute('href')).toBe('/student/cv/corrections');
         expect(screen.getByTestId('team-label')).toBeTruthy();
         first.unmount();
 

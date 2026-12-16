@@ -177,8 +177,7 @@
       "logout": "Logout",
       "company_space": "Business space",
       "map": "Student map",
-      "maps": "Maps",
-      "cv_correction": "CV feedback"
+      "maps": "Maps"
     },
     "home": {
       "title": "Dashboard",
@@ -2132,7 +2131,8 @@
       "builder": "Create with an ITIC template",
       "new": "New",
       "upload": "Upload a file",
-      "upload_v2": "Upload a CV / Portfolio / GitHub"
+      "upload_v2": "Upload a CV / Portfolio / GitHub",
+      "corrections": "CV feedback"
     }
   },
   "studentCvBuilder": {

@@ -205,7 +205,7 @@ export default function MessageList({
                   }`}>
                     {fromCompany ? companyBody(m) : m.body}
                     {m.cvCorrection && audience === 'student' && !m.fromStudent && (
-                      <Link to="/student/correction-cv" data-testid="open-cv-correction"
+                      <Link to="/student/cv/corrections" data-testid="open-cv-correction"
                         className="mt-2 block font-semibold text-[#2f5fe0] dark:text-[#8fb0ff] underline hover:no-underline">
                         {t('conversation.common.open_cv_correction', 'Ouvrir dans Correction CV ›')}
                       </Link>

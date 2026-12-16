@@ -26,7 +26,7 @@ export default function CvCorrectionBanner() {
                 <FilePen className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0" />
                 <span className="text-amber-900 dark:text-amber-200">{text}</span>
             </span>
-            <Link to={unread ? '/student/correction-cv' : '/student/cv/depot'}
+            <Link to={unread ? '/student/cv/corrections' : '/student/cv/depot'}
                 className="inline-flex items-center justify-center px-3 py-1.5 rounded-lg bg-amber-600 text-white text-xs font-semibold hover:bg-amber-700 shrink-0">
                 {unread ? t('cv_correction.banner_open', 'Voir les corrections') : t('cv_correction.banner_upload_btn', 'Déposer mon CV corrigé')}
             </Link>

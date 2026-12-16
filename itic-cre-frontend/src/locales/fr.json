@@ -177,8 +177,7 @@
       "logout": "Déconnexion",
       "company_space": "Espace entreprise",
       "map": "Carte des étudiants",
-      "maps": "Cartes",
-      "cv_correction": "Correction CV"
+      "maps": "Cartes"
     },
     "home": {
       "title": "Tableau de bord",
@@ -2132,7 +2131,8 @@
       "builder": "Créer avec un modèle ITIC",
       "new": "Nouveau",
       "upload": "Déposer un fichier",
-      "upload_v2": "Déposer un CV / Portfolio / GitHub"
+      "upload_v2": "Déposer un CV / Portfolio / GitHub",
+      "corrections": "Correction CV"
     }
   },
   "studentCvBuilder": {

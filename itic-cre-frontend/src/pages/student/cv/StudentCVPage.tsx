@@ -8,7 +8,7 @@ import { CV_CORRECTION_SUMMARY_KEY, fetchCvCorrectionSummary } from '../../../ap
 import CVSheet from './components/CVSheet';
 import CVDropzone from './components/CVDropzone';
 import CVReplaceModal from './components/CVReplaceModal';
-import { AlertCircle, RefreshCw, FileText, FileUp, Loader2, PenLine } from 'lucide-react';
+import { AlertCircle, RefreshCw, FileText, FileUp, Loader2, MessageSquareText, PenLine } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
@@ -16,15 +16,17 @@ import { renderTitleWithGradient } from '../../../utils/titleUtils';
 
 // Assistant chargé à la demande (formulaire, aperçu, vignettes) : le bundle principal reste sous la limite PWA.
 const CVBuilderPage = lazy(() => import('../cv-builder/CVBuilderPage'));
+const CorrectionCvPage = lazy(() => import('../correction-cv/CorrectionCvPage'));
 
 const CV_BUILDER_PATH = '/student/cv/assistant';
 const CV_UPLOAD_PATH = '/student/cv/depot';
+const CV_CORRECTIONS_PATH = '/student/cv/corrections';
 
 /**
  * Onglet affiché : « Créer avec un modèle ITIC » par défaut, même si l'étudiant a déjà déposé un fichier (demande
  * ITIC du 13/11/2026) ; « Déposer un fichier » est à un clic, et /student/cv/depot l'ouvre directement.
  */
-type CvPageMode = 'auto' | 'builder' | 'upload';
+type CvPageMode = 'auto' | 'builder' | 'upload' | 'corrections';
 
 export default function StudentCVPage({ mode = 'auto' }: { mode?: CvPageMode }) {
   const { t } = useTranslation();
@@ -35,7 +37,7 @@ export default function StudentCVPage({ mode = 'auto' }: { mode?: CvPageMode }) 
   const cv = cvData ?? null;
   // Lot 15.9 : les retours du conseiller sont dans l'onglet « Correction CV » ; ici, seulement leur nombre.
   const { data: corrections } = useQuery({
-    queryKey: CV_CORRECTION_SUMMARY_KEY, queryFn: fetchCvCorrectionSummary, enabled: !!cv && mode === 'upload', staleTime: 30_000, retry: false,
+    queryKey: CV_CORRECTION_SUMMARY_KEY, queryFn: fetchCvCorrectionSummary, enabled: !!cv, staleTime: 30_000, retry: false,
   });
   const uploadMutation = useUploadMyCV();
 
@@ -124,7 +126,8 @@ export default function StudentCVPage({ mode = 'auto' }: { mode?: CvPageMode }) 
     );
   }
 
-  const activeTab: 'builder' | 'upload' = mode === 'upload' ? 'upload' : 'builder';
+  const activeTab: 'builder' | 'upload' | 'corrections' = mode === 'upload' || mode === 'corrections' ? mode : 'builder';
+  const unread = corrections?.unread ?? 0;
   const tabClass = (active: boolean) =>
     `inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-semibold transition-colors motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3f74ff] ${active
       ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-sm ring-1 ring-slate-200 dark:ring-slate-700'
@@ -162,9 +165,29 @@ export default function StudentCVPage({ mode = 'auto' }: { mode?: CvPageMode }) 
           <FileUp className="h-4 w-4" />
           {t('studentCv.tabs.upload_v2', 'Déposer un CV / Portfolio / GitHub')}
         </button>
+        {/* Lot 15.9 (réponse de Jules du 16/12) : « Correction CV » à côté du dépôt, avec une pastille dès 1 message. */}
+        <button type="button" className={tabClass(activeTab === 'corrections')} aria-current={activeTab === 'corrections' ? 'page' : undefined}
+          onClick={() => navigate(CV_CORRECTIONS_PATH)} data-testid="tab-corrections">
+          <MessageSquareText className="h-4 w-4" />
+          {t('studentCv.tabs.corrections', 'Correction CV')}
+          {unread > 0 && (
+            <span className="min-w-[1.25rem] h-5 px-1.5 rounded-full bg-rose-500 text-white text-[11px] font-bold leading-5 text-center" data-testid="tab-corrections-badge"
+              aria-label={t('studentCv.tabs.unread', { count: unread, defaultValue: '{{count}} non lu(s)' })}>
+              {unread > 9 ? '9+' : unread}
+            </span>
+          )}
+        </button>
       </nav>
 
-      {activeTab === 'builder' ? (
+      {activeTab === 'corrections' ? (
+        <Suspense fallback={
+          <div className="flex items-center justify-center py-24 text-slate-400">
+            <Loader2 className="h-6 w-6 animate-spin motion-reduce:animate-none" />
+          </div>
+        }>
+          <CorrectionCvPage embedded />
+        </Suspense>
+      ) : activeTab === 'builder' ? (
         <Suspense fallback={
           <div className="flex items-center justify-center py-24 text-slate-400">
             <Loader2 className="h-6 w-6 animate-spin motion-reduce:animate-none" />

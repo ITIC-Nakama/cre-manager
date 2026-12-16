@@ -139,7 +139,7 @@ export default function CVSheet({ cv, onReplaceToggle, isReplaceOpen, isUploadin
 
       {/* Lot 15.9 : les retours du conseiller sont dans l'onglet « Correction CV » (panneau de droite retiré). */}
       {corrections > 0 && (
-        <Link to="/student/correction-cv" data-testid="see-corrections"
+        <Link to="/student/cv/corrections" data-testid="see-corrections"
           className="relative z-10 -mt-2 inline-flex items-center gap-2 self-start text-sm font-semibold text-[#2f5fe0] dark:text-[#8fb0ff] hover:underline">
           <MessageSquareText className="h-4 w-4" />
           {t('studentCv.sheet.seeCorrections', { count: corrections, defaultValue: 'Voir les corrections ({{count}})' })}

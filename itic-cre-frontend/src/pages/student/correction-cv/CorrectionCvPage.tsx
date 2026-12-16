@@ -18,13 +18,13 @@ import {
  * réponses de l'étudiant et les étapes du CV (version déposée, statut). Un message, deux endroits : tout est aussi
  * dans Messages, et le lire ici le marque lu là-bas. Tutoiement.
  */
-export default function CorrectionCvPage() {
+export default function CorrectionCvPage({ embedded = false }: { embedded?: boolean }) {
     const { t, i18n } = useTranslation();
     const queryClient = useQueryClient();
     const { data, isLoading, isError } = useQuery({ queryKey: CV_CORRECTION_KEY, queryFn: fetchCvCorrections, refetchInterval: 30_000 });
     const { data: myCv } = useMyCV();
     const [text, setText] = useState('');
-    const bottom = useRef<HTMLDivElement>(null);
+    const bottom = useRef<HTMLLIElement>(null);
     const markRead = useMutation({
         mutationFn: markCvCorrectionsRead,
         onSuccess: () => {
@@ -36,8 +36,10 @@ export default function CorrectionCvPage() {
         if (data && data.unread > 0 && !markRead.isPending) markRead.mutate();
         // eslint-disable-next-line react-hooks/exhaustive-deps -- une fois par arrivée de non-lus
     }, [data?.unread]);
+    // Le fil défile dans son cadre (jamais la page) : les onglets de Mon CV restent visibles à l'ouverture.
     useEffect(() => {
-        bottom.current?.scrollIntoView?.({ block: 'end' });
+        const list = bottom.current?.parentElement;
+        if (list) list.scrollTop = list.scrollHeight;
     }, [data?.items.length]);
     const send = useMutation({
         mutationFn: (body: string) => replyToCvCorrection(body),
@@ -60,7 +62,7 @@ export default function CorrectionCvPage() {
 
     return (
         <div className="flex flex-col gap-5 animate-fadeIn" data-testid="correction-cv-page">
-            <div>
+            {!embedded && <div>
                 <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white flex items-center gap-2.5">
                     <FilePen className="h-7 w-7 text-[#E2762F] shrink-0" />
                     {renderTitleWithGradient(t('cv_correction.title', 'Correction CV'), 'itic-gradient-blue')}
@@ -68,7 +70,7 @@ export default function CorrectionCvPage() {
                 <p className="text-sm text-slate-500 dark:text-[#9aa0a6] mt-1">
                     {t('cv_correction.subtitle', 'Les retours de ton conseiller sur ton CV, et tes réponses. Tout est aussi dans Messages.')}
                 </p>
-            </div>
+            </div>}
 
             {cv && (
                 <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 dark:border-[#262a36] bg-white dark:bg-[#15171f] p-4 sm:flex-row sm:items-center"
@@ -115,7 +117,7 @@ export default function CorrectionCvPage() {
                         {t('cv_correction.empty', 'Pas encore de retour sur ton CV. Dès que ton conseiller l’aura relu, ses corrections arriveront ici.')}
                     </p>
                 ) : (
-                    <ol className="flex-1 space-y-3 overflow-y-auto px-3 py-4 sm:px-5" data-testid="correction-thread">
+                    <ol className="flex-1 max-h-[65vh] space-y-3 overflow-y-auto overscroll-contain px-3 py-4 sm:px-5" data-testid="correction-thread">
                         {data.items.map((item, i) => {
                             const previous = data.items[i - 1];
                             const newDay = !previous || new Date(previous.createdAt).toDateString() !== new Date(item.createdAt).toDateString();
@@ -128,7 +130,7 @@ export default function CorrectionCvPage() {
                                 </li>
                             );
                         })}
-                        <div ref={bottom} />
+                        <li ref={bottom} aria-hidden="true" />
                     </ol>
                 )}
                 <form className="flex items-end gap-2 border-t border-slate-200 dark:border-[#262a36] bg-white dark:bg-[#15171f] p-3"

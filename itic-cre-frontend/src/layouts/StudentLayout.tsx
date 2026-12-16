@@ -4,7 +4,7 @@ import { pageWidthFor, PAGE_WIDTH_CLASS } from './pageWidth';
 import { Role } from '../types/models/Auth';
 import RequireAuthMiddleware from '../middleware/RequireAuthMiddleware';
 import Sidebar from '../components/head/Sidebar';
-import { LayoutDashboard, Briefcase, Building2, Compass, FilePen, FileText, MessagesSquare, User, Users } from 'lucide-react';
+import { LayoutDashboard, Briefcase, Building2, Compass, FileText, MessagesSquare, User, Users } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { CV_CORRECTION_SUMMARY_KEY, fetchCvCorrectionSummary } from '../api-s/requests/CvCorrectionRequest';
 import { useTranslation } from 'react-i18next';
@@ -32,8 +32,8 @@ export default function StudentLayout() {
     { label: t('dashboard.sidebar.messages', 'Messages'), icon: MessagesSquare, to: '/student/messages', badge: unreadMessages },
     { label: t('dashboard.sidebar.conseillers_directory', 'Conseillers'), icon: Users, to: '/student/conseillers' },
     { label: t('dashboard.sidebar.formation'),     icon: Compass,         to: '/student/connaissances' },
-    { label: t('dashboard.sidebar.cv'),            icon: FileText,        to: '/student/cv' },
-    { label: t('dashboard.sidebar.cv_correction', 'Correction CV'), icon: FilePen, to: '/student/correction-cv', badge: corrections?.unread, badgeMax: 9 },
+    // Lot 15.9 : « Correction CV » est un onglet de Mon CV (choix de Jules) ; le badge des corrections non lues est ici.
+    { label: t('dashboard.sidebar.cv'),            icon: FileText,        to: '/student/cv', badge: corrections?.unread, badgeMax: 9 },
     { label: t('dashboard.sidebar.profil'),        icon: User,            to: '/student/parametres' },
   ];
 
