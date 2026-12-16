@@ -157,6 +157,38 @@ public class PublicCompanySpaceController {
         return ResponseEntity.accepted().header("X-Robots-Tag", NOINDEX).build();
     }
 
+    // ─── Lot 15.9 : GitHub et portfolio du talent (accès requis, ouvertures enregistrées) ──
+
+    public record LinkForm(String slug, UUID studentId, String kind) {
+    }
+
+    @PostMapping("/liens")
+    @Operation(summary = "Lot 15.9 : ouvrir le GitHub ou le portfolio d'un talent (enregistré) ; renvoie l'adresse, ou portfolioFile=true")
+    public ResponseEntity<CompanySpaceService.LinkTarget> openLink(@RequestBody LinkForm form,
+                                                                    @RequestParam(name = "cle", required = false) String key,
+                                                                    HttpServletRequest request) {
+        feature.requirePublicAccess();
+        return ResponseEntity.ok().header("X-Robots-Tag", NOINDEX).cacheControl(CacheControl.noStore())
+                .body(service.openLink(form.slug(), form.studentId(), form.kind(), key, ClientIpResolver.resolve(request),
+                        accessCookie.read(request)));
+    }
+
+    @GetMapping("/portfolio/{studentId}")
+    @Operation(summary = "Lot 15.9 : portfolio en PDF d'un talent (accès requis, ouverture enregistrée)")
+    public ResponseEntity<InputStreamResource> portfolioFile(@PathVariable UUID studentId,
+                                                             @RequestParam(name = "formation") String slug,
+                                                             @RequestParam(name = "cle", required = false) String key,
+                                                             HttpServletRequest request) {
+        feature.requirePublicAccess();
+        com.itic.paris.platform.portfolio.StudentLinksService.PortfolioFile file = service.openPortfolioFile(slug, studentId, key,
+                ClientIpResolver.resolve(request), accessCookie.read(request));
+        return ResponseEntity.ok().header("X-Robots-Tag", NOINDEX)
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.inline()
+                        .filename(file.fileName(), StandardCharsets.UTF_8).build().toString())
+                .cacheControl(CacheControl.noStore()).contentType(MediaType.APPLICATION_PDF)
+                .body(new InputStreamResource(file.content()));
+    }
+
     // ─── Lot 15.6 : dépôt d'offre direct ──────────────────────────────────────────────
 
     @PostMapping("/offres/deposer")

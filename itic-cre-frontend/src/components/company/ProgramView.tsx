@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { useInRouterContext, useNavigate } from 'react-router-dom';
 import AccessRequestModal from './AccessRequestModal';
 import FullProfileModal, { CvQuickView, Info, Skills } from './FullProfileModal';
+import TalentLinks from './TalentLinks';
 import InterestModal from './InterestModal';
 import { LEVEL_LABEL } from './levelColors';
 import { COMPANY_ACCESS_KEY, useCompanyAccess } from './useCompanyAccess';
@@ -184,6 +185,11 @@ export default function ProgramView({ page, preview = false, filters: controlled
                                             <Info icon={<MapPin className="h-4 w-4" />} label={t('company.card.zone', 'Zone')} value={c.zone} />
                                         </dl>
                                         <div className="mt-3 flex-1">{c.skills.length > 0 && <Skills skills={c.skills} declared={c.skillsDeclared} />}</div>
+                                        {/* Lot 15.9 : GitHub et portfolio ; sans accès, un simple indicateur. */}
+                                        {!preview && (
+                                            <TalentLinks slug={page.slug} studentId={c.id} hasGithub={!!c.hasGithub} hasPortfolio={!!c.hasPortfolio}
+                                                hasAccess={hasAccess} onAccessLost={accessLost} name={c.name} className="mt-3" />
+                                        )}
                                         {hasAccess ? (
                                             <>
                                                 {/* Lot 15.8 (point 6) : avec un accès, le CV directement et le formulaire à deux onglets. */}

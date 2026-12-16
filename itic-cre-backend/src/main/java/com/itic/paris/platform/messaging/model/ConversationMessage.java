@@ -72,4 +72,12 @@ public class ConversationMessage {
     @org.hibernate.annotations.ColumnDefault("false")
     @Column(name = "from_company", nullable = false)
     private boolean fromCompany;
+
+    /**
+     * Lot 15.9 : message « correction CV » (retour du conseiller sur le CV, ou réponse de l'étudiant dans l'onglet
+     * « Correction CV »). Affiché dans Messages avec l'étiquette, et dans l'onglet : un seul enregistrement.
+     */
+    @org.hibernate.annotations.ColumnDefault("false")
+    @Column(name = "cv_correction", nullable = false)
+    private boolean cvCorrection;
 }

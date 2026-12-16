@@ -133,7 +133,7 @@ describe('Mon CV', () => {
     Object.entries(counts).forEach(([url, n]) => expect(n, url).toBeLessThanOrEqual(1));
 
     // « Déposer un fichier » reste utilisable, sans nouvel appel à /cv/me.
-    fireEvent.click(screen.getByRole('button', { name: 'Déposer un fichier' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Déposer un CV / Portfolio / GitHub' }));
     await settle(500);
     expect(document.querySelector('input[type=file]')).not.toBeNull();
     expect(getCounts()['/cv/me']).toBe(1);
@@ -177,23 +177,30 @@ describe('Mon CV', () => {
     await settle(500);
     Object.entries(getCounts()).forEach(([url, n]) => expect(n, url).toBeLessThanOrEqual(1));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Déposer un fichier' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Déposer un CV / Portfolio / GitHub' }));
     expect(await screen.findByText('Remplacer mon CV', {}, { timeout: 5000 })).toBeTruthy();
   });
 
   it('lien direct /student/cv/depot : l’onglet dépôt et la fiche du CV déposé, un appel par endpoint', async () => {
     serve({
       'GET /cv/me': cv('UPLOAD'),
-      'GET /cv/me/comments': [],
+      'GET /cv/me/corrections/resume': { unread: 0, points: 0, toCorrect: false, total: 2 },
+      'GET /me/liens': { githubUrl: null, portfolioUrl: null, portfolioFile: false },
+      'GET /public/config': { companySpaceEnabled: true },
     });
     renderAt('/student/cv/depot');
 
     expect(await screen.findByText('Remplacer mon CV', {}, { timeout: 5000 })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Déposer un fichier' }).getAttribute('aria-current')).toBe('page');
+    expect(screen.getByRole('button', { name: 'Déposer un CV / Portfolio / GitHub' }).getAttribute('aria-current')).toBe('page');
     await settle();
     const counts = getCounts();
     expect(counts['/cv/me']).toBe(1);
-    expect(counts['/cv/me/comments']).toBe(1);
+    // Lot 15.9 : plus de panneau de commentaires ; le nombre de corrections et « Mes liens ».
+    expect(counts['/cv/me/comments'] ?? 0).toBe(0);
+    expect(counts['/cv/me/corrections/resume']).toBe(1);
+    expect(counts['/me/liens']).toBe(1);
+    expect(screen.getByTestId('see-corrections').textContent).toContain('Voir les corrections (2)');
+    expect(screen.getByTestId('my-links-card')).toBeTruthy();
     Object.entries(counts).forEach(([url, n]) => expect(n, url).toBeLessThanOrEqual(1));
   });
 

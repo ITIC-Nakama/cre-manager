@@ -1,5 +1,5 @@
 /** Code technique d'un statut reconnu par l'application (le nom reste libre pour l'admin). */
-export type CVStatutCode = 'A_CORRIGER';
+export type CVStatutCode = 'A_CORRIGER' | 'VALIDE';
 
 export interface CVStatut {
     id: string;

@@ -1,9 +1,12 @@
 import { lazy, Suspense, useState } from 'react';
-import { useMyCV, useMyComments, useUploadMyCV } from '../../../hooks/useCV';
+import { useQuery } from '@tanstack/react-query';
+import { useMyCV, useUploadMyCV } from '../../../hooks/useCV';
 import CycleStrip from './components/CycleStrip';
+import { cvCycleStep } from './components/cvCycle';
+import MyLinksCard from './components/MyLinksCard';
+import { CV_CORRECTION_SUMMARY_KEY, fetchCvCorrectionSummary } from '../../../api-s/requests/CvCorrectionRequest';
 import CVSheet from './components/CVSheet';
 import CVDropzone from './components/CVDropzone';
-import CVComments from './components/CVComments';
 import CVReplaceModal from './components/CVReplaceModal';
 import { AlertCircle, RefreshCw, FileText, FileUp, Loader2, PenLine } from 'lucide-react';
 import { toast } from 'sonner';
@@ -30,7 +33,10 @@ export default function StudentCVPage({ mode = 'auto' }: { mode?: CvPageMode }) 
   // isPending : vrai seulement au tout premier chargement ; un rechargement en arrière-plan ne démonte jamais la page.
   const { data: cvData, isPending: cvLoading, isError, refetch } = useMyCV();
   const cv = cvData ?? null;
-  const { data: comments = [] } = useMyComments(!!cv);
+  // Lot 15.9 : les retours du conseiller sont dans l'onglet « Correction CV » ; ici, seulement leur nombre.
+  const { data: corrections } = useQuery({
+    queryKey: CV_CORRECTION_SUMMARY_KEY, queryFn: fetchCvCorrectionSummary, enabled: !!cv && mode === 'upload', staleTime: 30_000, retry: false,
+  });
   const uploadMutation = useUploadMyCV();
 
   const [isReplaceOpen, setIsReplaceOpen] = useState(false);
@@ -66,17 +72,8 @@ export default function StudentCVPage({ mode = 'auto' }: { mode?: CvPageMode }) 
     }
   };
 
-  // Déterminer l'étape actuelle pour le CycleStrip
-  let currentStep = -1;
-  if (cv) {
-    if (cv.xpAwarded) {
-      currentStep = 3;
-    } else if (cv.statut && cv.statut.ordre > 1) {
-      currentStep = 2;
-    } else {
-      currentStep = 1;
-    }
-  }
+  // Lot 15.9 : la frise suit le vrai statut (« À corriger » en orange).
+  const cycle = cvCycleStep(cv);
 
   // État de chargement
   if (cvLoading) {
@@ -147,7 +144,7 @@ export default function StudentCVPage({ mode = 'auto' }: { mode?: CvPageMode }) 
       </div>
 
       {/* Progression du Cycle Strip */}
-      <CycleStrip currentStep={currentStep} />
+      <CycleStrip currentStep={cycle.step} toCorrect={cycle.toCorrect} statusName={cv?.statut?.nom} />
 
       {/* Deux façons d'avoir un CV : le créer avec un modèle ITIC, ou déposer un fichier. */}
       <nav className="self-start flex flex-wrap gap-1 p-1 rounded-2xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800"
@@ -163,7 +160,7 @@ export default function StudentCVPage({ mode = 'auto' }: { mode?: CvPageMode }) 
         <button type="button" className={tabClass(activeTab === 'upload')} aria-current={activeTab === 'upload' ? 'page' : undefined}
           onClick={() => navigate(CV_UPLOAD_PATH)}>
           <FileUp className="h-4 w-4" />
-          {t('studentCv.tabs.upload', 'Déposer un fichier')}
+          {t('studentCv.tabs.upload_v2', 'Déposer un CV / Portfolio / GitHub')}
         </button>
       </nav>
 
@@ -176,35 +173,41 @@ export default function StudentCVPage({ mode = 'auto' }: { mode?: CvPageMode }) 
           <CVBuilderPage />
         </Suspense>
       ) : !cv ? (
-        /* Aucun CV encore déposé : la zone de dépôt habituelle. */
-        <div className="max-w-3xl mx-auto w-full flex flex-col gap-4">
-          <CVDropzone onFileSelect={handleUpload} isUploading={uploadMutation.isPending} />
+        /* Aucun CV encore déposé : la zone de dépôt habituelle, et « Mes liens » à côté (lot 15.9). */
+        <div className="grid grid-cols-1 lg:grid-cols-5 gap-6 items-start">
+          <div className="lg:col-span-3 flex flex-col gap-4">
+            <CVDropzone onFileSelect={handleUpload} isUploading={uploadMutation.isPending} />
+          </div>
+          <div className="lg:col-span-2">
+            <MyLinksCard />
+          </div>
         </div>
       ) : (
         /* État B : CV téléversé, mise en page sur 2 colonnes */
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-5 gap-6 items-start">
           {/* Colonne de gauche - informations du CV & remplacement */}
-          <div className="lg:col-span-2 flex flex-col gap-4">
+          <div className="lg:col-span-3 flex flex-col gap-4">
             <CVSheet
               cv={cv}
               onReplaceToggle={() => setIsReplaceOpen(!isReplaceOpen)}
               isReplaceOpen={isReplaceOpen}
               isUploading={uploadMutation.isPending}
               onEditInBuilder={() => navigate(CV_BUILDER_PATH)}
+              corrections={corrections?.total ?? 0}
             />
 
             {isReplaceOpen && (
               <CVDropzone
                 onFileSelect={handleFileSelect}
                 isUploading={uploadMutation.isPending}
-                warningText={t('studentCv.replaceModal.warning', "Cette action remplacera votre CV actuel, réinitialisera votre statut de validation de CV et remettra les gains d'XP éligibles en jeu pour ce cycle. Vos commentaires précédents seront conservés pour votre information.")}
+                warningText={t('studentCv.replaceModal.warning_v2', "Ton CV actuel sera remplacé et repassera en relecture ; les XP de validation seront de nouveau à gagner. Les retours de ton conseiller restent dans « Correction CV ».")}
               />
             )}
           </div>
 
-          {/* Colonne de droite - commentaires conseiller */}
-          <div className="lg:col-span-1">
-            <CVComments comments={comments} />
+          {/* Colonne de droite (lot 15.9) : « Mes liens ». Les retours du conseiller sont dans « Correction CV ». */}
+          <div className="lg:col-span-2">
+            <MyLinksCard />
           </div>
         </div>
       )}

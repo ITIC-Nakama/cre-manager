@@ -177,7 +177,8 @@
       "logout": "Déconnexion",
       "company_space": "Espace entreprise",
       "map": "Carte des étudiants",
-      "maps": "Cartes"
+      "maps": "Cartes",
+      "cv_correction": "Correction CV"
     },
     "home": {
       "title": "Tableau de bord",
@@ -2130,7 +2131,8 @@
       "label": "Comment veux-tu préparer ton CV ?",
       "builder": "Créer avec un modèle ITIC",
       "new": "Nouveau",
-      "upload": "Déposer un fichier"
+      "upload": "Déposer un fichier",
+      "upload_v2": "Déposer un CV / Portfolio / GitHub"
     }
   },
   "studentCvBuilder": {

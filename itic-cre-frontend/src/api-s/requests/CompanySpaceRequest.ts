@@ -41,6 +41,9 @@ export interface CompanyCandidate {
     skills: string[];
     /** Lot 15.4 : compétences saisies par l'étudiant (non relues) : « déclarées par l'étudiant ». */
     skillsDeclared?: boolean;
+    /** Lot 15.9 : le talent a un GitHub / un portfolio (sans accès : simple indicateur, jamais le lien). */
+    hasGithub?: boolean;
+    hasPortfolio?: boolean;
 }
 
 /** Lot 15.2 : profil complet, seulement avec un accès valable (consultation enregistrée côté serveur). */
@@ -60,6 +63,9 @@ export interface CompanyFullProfile {
     /** Lot 14 : lien vers le portfolio de l'étudiant (http ou https), null s'il n'en a pas donné. */
     portfolioUrl: string | null;
     linkExpiresAt: string;
+    /** Lot 15.9 : GitHub du talent ; portfolio déposé en PDF. Ouverts via openTalentLink (clic enregistré). */
+    githubUrl?: string | null;
+    portfolioFile?: boolean;
 }
 
 /** Lot 15.2 : accès de ce navigateur (cookie HttpOnly posé par le lien reçu par e-mail). */
@@ -235,6 +241,22 @@ export function companyCvPath(token: string): string {
 }
 
 // ─── Lot 15.2 : accès aux profils complets ──────────────────────────────────────────
+
+/** Lot 15.9 : ouverture du GitHub ou du portfolio d'un talent (accès requis, clic enregistré côté serveur). */
+export interface TalentLinkTarget { url: string | null; portfolioFile: boolean }
+
+export function openTalentLink(slug: string, studentId: string, kind: 'GITHUB' | 'PORTFOLIO'): Promise<TalentLinkTarget> {
+    return apiClient.post('/public/entreprise/liens', { slug, studentId, kind }, { params: keyParams() })
+        .then((r) => unwrap<TalentLinkTarget>(r));
+}
+
+/** Lot 15.9 : PDF du portfolio d'un talent, lu en mémoire par la visionneuse (ouverture enregistrée). */
+export function companyPortfolioPath(slug: string, studentId: string): string {
+    const cle = companySpaceKey();
+    const params = new URLSearchParams({ formation: slug });
+    if (cle) params.set('cle', cle);
+    return `/public/entreprise/portfolio/${encodeURIComponent(studentId)}?${params.toString()}`;
+}
 
 export function fetchCompanyProfile(slug: string, studentId: string): Promise<CompanyFullProfile> {
     return apiClient.get(`/public/entreprise/profils/${encodeURIComponent(studentId)}`, { params: { formation: slug, ...keyParams() } })

@@ -327,23 +327,47 @@ describe('Lot 15.8 (point 6) : avec un accès, « Voir le CV » et « Ce profil 
         expect(screen.getByRole('dialog', { name: 'Ce profil m’intéresse' })).toBeTruthy();
     });
 
-    it('lot 14 : « Voir le portfolio » seulement si l’étudiant en a donné un, nouvel onglet sans transmettre la page ; jamais javascript:', async () => {
-        serve({ '/public/entreprise/acces/moi': access, '/public/entreprise/profils/s1': { ...profile, portfolioUrl: 'https://www.behance.net/lina' } });
-        const { unmount } = renderView();
+    it('lot 15.9 : GitHub et portfolio — sans accès un indicateur sans lien, avec accès un clic enregistré par le serveur puis ouvert ; jamais javascript:', async () => {
+        const withLinks = { ...page, candidates: [{ ...page.candidates[0], hasGithub: true, hasPortfolio: true }] };
+        serve({ '/public/entreprise/acces/moi': noAccess });
+        const { unmount } = renderView(withLinks);
         await settle();
-        fireEvent.click(screen.getByTestId('card-name'));
-        const link = await screen.findByRole('link', { name: /Voir le portfolio/ }) as HTMLAnchorElement;
-        expect(link.href).toBe('https://www.behance.net/lina');
-        expect(link.target).toBe('_blank');
-        expect(link.rel.split(' ')).toEqual(expect.arrayContaining(['noopener', 'noreferrer', 'nofollow']));
+        expect(screen.getByTestId('talent-indicator-github').closest('a, button')).toBeNull();
+        expect(screen.getByTestId('talent-indicator-portfolio').closest('a, button')).toBeNull();
+        expect(screen.queryByTestId('talent-link-github')).toBeNull();
         unmount();
 
-        serve({ '/public/entreprise/acces/moi': access, '/public/entreprise/profils/s1': { ...profile, portfolioUrl: 'javascript:alert(1)' } });
+        const win = { opener: {} as unknown, location: { href: 'about:blank' }, close: vi.fn() };
+        const open = vi.spyOn(window, 'open').mockReturnValue(win as unknown as Window);
+        serve({ '/public/entreprise/acces/moi': access });
+        api.post.mockResolvedValueOnce({ data: { data: { url: 'https://github.com/lina-fictive', portfolioFile: false } } });
+        const second = renderView(withLinks);
+        await settle();
+        fireEvent.click(screen.getByTestId('talent-link-github'));
+        await settle();
+        expect(api.post).toHaveBeenCalledWith('/public/entreprise/liens', { slug: 'bach-rh', studentId: 's1', kind: 'GITHUB' }, expect.anything());
+        expect(open).toHaveBeenCalledWith('about:blank', '_blank');
+        expect(win.opener).toBeNull();
+        expect(win.location.href).toBe('https://github.com/lina-fictive');
+
+        api.post.mockResolvedValueOnce({ data: { data: { url: 'javascript:alert(1)', portfolioFile: false } } });
+        fireEvent.click(screen.getByTestId('talent-link-portfolio'));
+        await settle();
+        expect(win.close).toHaveBeenCalled();
+        expect(win.location.href).toBe('https://github.com/lina-fictive');
+        second.unmount();
+        open.mockRestore();
+    });
+
+    it('lot 15.9 : fiche complète — liens GitHub/portfolio présents seulement s’ils existent, plus de lien direct', async () => {
+        serve({ '/public/entreprise/acces/moi': access, '/public/entreprise/profils/s1': { ...profile, githubUrl: 'https://github.com/lina-fictive' } });
         renderView();
         await settle();
         fireEvent.click(screen.getByTestId('card-name'));
-        await screen.findByRole('dialog', { name: 'Lina Martin' });
-        expect(screen.queryByTestId('portfolio-link')).toBeNull();
+        const dialog = await screen.findByRole('dialog', { name: 'Lina Martin' });
+        expect(within(dialog).getByTestId('talent-link-github')).toBeTruthy();
+        expect(within(dialog).queryByTestId('talent-link-portfolio')).toBeNull();
+        expect(within(dialog).queryByRole('link', { name: /portfolio|GitHub/i })).toBeNull();
     });
 
     it('accès retiré entre-temps (403) : le formulaire d’accès s’ouvre', async () => {

@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
+import { MyFormationStat } from '../../student/MyFormationButton';
 import { Loader2, Camera, Star, Zap, AlertCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { useUserStore } from '../../../store/UserStore';
@@ -276,6 +277,8 @@ export default function ProfileCard() {
                 </span>
               </div>
             </div>
+            {/* Lot 15.9 : « Ma fiche formation », juste après le grade. */}
+            <MyFormationStat />
             <div className="inline-flex items-center gap-2.5 h-16 pl-2.5 pr-4 rounded-xl bg-indigo-50 dark:bg-indigo-950/30 border border-indigo-100 dark:border-indigo-900/40">
               <Zap className="h-8 w-8 text-indigo-600 dark:text-indigo-400 shrink-0" strokeWidth={2} />
               <div className="flex flex-col leading-tight">

@@ -27,7 +27,8 @@ import java.util.UUID;
 @Table(name = "company_space_profile_views")
 public class CompanySpaceProfileView {
 
-    public enum Kind { PROFILE, CV }
+    /** GITHUB, PORTFOLIO (lot 15.9) : ouverture des liens du talent. */
+    public enum Kind { PROFILE, CV, GITHUB, PORTFOLIO }
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)

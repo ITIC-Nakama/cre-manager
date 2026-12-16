@@ -25,6 +25,8 @@ public record ConversationMessageDto(
         @Schema(description = "Lot 15.4 : message d'une entreprise de l'Espace entreprise (offre validee) ; etiquette « Entreprise · nom ». null sinon")
         String companyName,
         @Schema(description = "Lot 15.4 : message d'une entreprise dont la fiche a ete effacee ; etiquette « Entreprise supprimée »")
-        boolean companyDeleted
+        boolean companyDeleted,
+        @Schema(description = "Lot 15.9 : message « correction CV » (etiquette, lien vers l'onglet Correction CV)")
+        boolean cvCorrection
 ) {
 }

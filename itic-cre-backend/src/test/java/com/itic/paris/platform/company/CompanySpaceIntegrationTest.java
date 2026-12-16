@@ -280,7 +280,7 @@ class CompanySpaceIntegrationTest {
         assertThat(cards).hasSize(1);
         // Lot 15.8 (point 4) : « Prénom N. » ; point 2 : nom complet de la formation.
         assertThat(cards.get(0)).containsOnlyKeys("id", "name", "initials", "formation", "rhythm", "availability", "zone", "skills",
-                "skillsDeclared")
+                "skillsDeclared", "hasGithub", "hasPortfolio")
                 .containsEntry("name", "Lina E.").containsEntry("initials", "LE").containsEntry("zone", "Paris (75)")
                 .containsEntry("formation", "Ressources humaines")
                 .containsEntry("rhythm", "2 jours école / 3 jours entreprise").containsEntry("availability", "Septembre 2026");
