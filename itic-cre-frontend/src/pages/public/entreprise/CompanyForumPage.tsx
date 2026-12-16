@@ -17,6 +17,7 @@ import {
 import { errorFeedback, successFeedback, tapFeedback } from '../../../components/company/feedback';
 import { fetchCompanyForum, registerCompanyForum } from '../../../api-s/requests/CompanySpaceRequest';
 import { FORUM_QUERY_KEY } from '../../../components/company/EeForumAnnounce';
+import { forumDateParts } from '../../../components/company/forumDate';
 import { useCompanyAccess } from '../../../components/company/useCompanyAccess';
 import forumLoop from '../../../assets/entreprise/video/forum-boucle-720.mp4';
 import forumLoopPoster from '../../../assets/entreprise/video/forum-boucle-poster.webp';
@@ -89,18 +90,16 @@ export default function CompanyForumPage() {
                 </div>
                 <div className="relative mx-auto max-w-5xl">
                     <Reveal><p className="ee-serif text-lg text-[#8fb0ff]">{t('company.forum.kicker', 'Événement')}</p></Reveal>
-                    <h1 className="ee-display ee-display-lg mt-3 text-white">
+                    {/* La date d'abord, en très grand (demande de Jules) : c'est ce que l'entreprise doit retenir. */}
+                    <Reveal index={1}>
+                        <ForumBigDate iso={data.date} />
+                    </Reveal>
+                    <h1 className="ee-display ee-display-md mt-5 text-white">
                         <WordReveal text={data.title} delay={0.15} />
                     </h1>
                     <Reveal index={2}>
-                        <p className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-2 text-lg font-semibold text-white">
-                            <span className="flex items-center gap-2" data-testid="forum-date">
-                                <CalendarDays className="h-5 w-5 text-[#8fb0ff]" aria-hidden="true" />
-                                <span>{FR_LONG_DATE(data.date)}</span>
-                            </span>
-                            <span className="flex items-center gap-2">
-                                <MapPin className="h-5 w-5 text-[#8fb0ff]" aria-hidden="true" />{data.place}
-                            </span>
+                        <p className="mt-4 flex items-center gap-2 text-lg font-semibold text-white">
+                            <MapPin className="h-5 w-5 text-[#8fb0ff]" aria-hidden="true" />{data.place}
                         </p>
                     </Reveal>
                     <Reveal index={3}>
@@ -419,5 +418,28 @@ function ForumLoop() {
     return (
         <video className="ee-photo absolute inset-0 h-full w-full object-cover" src={forumLoop} poster={forumLoopPoster}
             autoPlay muted loop playsInline preload="metadata" data-testid="forum-loop" tabIndex={-1} />
+    );
+}
+
+/**
+ * Date du forum en format « affiche » : jour géant, mois en capitales, jour de la semaine et année.
+ * Le texte complet (« Mercredi 21 avril 2027 ») reste lisible tel quel par les lecteurs d'écran.
+ */
+function ForumBigDate({ iso }: { iso: string }) {
+    const p = forumDateParts(iso);
+    return (
+        <p className="m-0 mt-4 flex flex-wrap items-end gap-x-5 gap-y-2 text-white" data-testid="forum-date">
+            <span className="flex items-end gap-4">
+                <span className="ee-display text-[clamp(6rem,19vw,11.5rem)] leading-[0.78] tracking-tight">{p.day}</span>
+                <span className="pb-2">
+                    <span className="ee-display block text-[clamp(2.6rem,7.5vw,5rem)] uppercase leading-[0.85]">{p.month}</span>
+                    <span className="mt-2 flex items-center gap-2 text-lg font-semibold text-[#8fb0ff] sm:text-xl">
+                        <CalendarDays className="h-5 w-5" aria-hidden="true" />
+                        {p.weekday} · {p.year}
+                    </span>
+                </span>
+            </span>
+            <span className="sr-only">{FR_LONG_DATE(iso)}</span>
+        </p>
     );
 }
