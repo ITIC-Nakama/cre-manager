@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
 import { CheckCheck, Loader2 } from 'lucide-react';
 import type { ConversationMessage } from '../../types/models/Conversation';
 
@@ -178,9 +179,21 @@ export default function MessageList({
                       data-testid="company-label">
                       {authorLabel(m)}
                     </span>
+                  ) : sender === 'team' && audience === 'student' ? (
+                    // Corrections du 16/12 : le message de l'équipe a aussi son code couleur (comme celui d'une entreprise).
+                    <span className="mb-1 inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-bold bg-indigo-100 text-indigo-800 dark:bg-indigo-900/50 dark:text-indigo-200"
+                      data-testid="team-label">
+                      {authorLabel(m)}
+                    </span>
                   ) : (
                     <span className="px-1 mb-0.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">{authorLabel(m)}</span>
                   ))}
+                  {m.cvCorrection && (
+                    <span className="mb-1 inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide bg-[#e17100]/15 text-[#c96400] dark:text-[#ffb366]"
+                      data-testid="cv-correction-label">
+                      {t('conversation.common.cv_correction', 'Correction CV')}
+                    </span>
+                  )}
                   <div data-sender={sender} className={`px-3.5 py-2 rounded-2xl text-sm leading-relaxed whitespace-pre-wrap break-words [overflow-wrap:anywhere] ${
                     sender === 'company'
                       ? `bg-amber-50 dark:bg-amber-950/40 text-slate-800 dark:text-slate-100 border border-amber-200 dark:border-amber-900/60 ${ours ? 'rounded-br-md' : 'rounded-bl-md'}`
@@ -191,6 +204,12 @@ export default function MessageList({
                           : 'bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-bl-md'
                   }`}>
                     {fromCompany ? companyBody(m) : m.body}
+                    {m.cvCorrection && audience === 'student' && !m.fromStudent && (
+                      <Link to="/student/cv/corrections" data-testid="open-cv-correction"
+                        className="mt-2 block font-semibold text-[#2f5fe0] dark:text-[#8fb0ff] underline hover:no-underline">
+                        {t('conversation.common.open_cv_correction', 'Ouvrir dans Correction CV ›')}
+                      </Link>
+                    )}
                   </div>
                   <span className="px-1 mt-0.5 inline-flex items-center gap-1 text-[10px] text-slate-400">
                     <time dateTime={m.createdAt}>{formatTime(date)}</time>

@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { CalendarClock, ExternalLink, Eye, GraduationCap, HeartHandshake, Loader2, MapPin, Repeat, Users, X } from 'lucide-react';
+import { CalendarClock, Eye, GraduationCap, HeartHandshake, Loader2, MapPin, Repeat, Users, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import PdfViewerModal from '../shared/PdfViewerModal';
 import InterestModal from './InterestModal';
 import EeModal from './EeModal';
 import { tapFeedback } from './feedback';
 import { companyCvPath, fetchCompanyProfile } from '../../api-s/requests/CompanySpaceRequest';
-import { safePortfolioHref } from '../../api-s/requests/StudentPortfolioRequest';
+import TalentLinks from './TalentLinks';
 
 /**
  * Lot 15.2 : profil complet d'un candidat, pour une entreprise qui a un accès valable. Le serveur enregistre la
@@ -40,7 +40,6 @@ export default function FullProfileModal({ slug, studentId, cardName, onClose, o
     }, [status, onAccessLost]);
 
     const name = data ? `${data.firstName} ${data.lastName}` : '';
-    const portfolio = data ? safePortfolioHref(data.portfolioUrl) : null;
     // Échap sur la coquille ne doit pas fermer le profil tant qu'une fenêtre fille (CV, demande) est ouverte.
     const close = () => {
         if (!viewingCv && !interested) onClose();
@@ -91,14 +90,10 @@ export default function FullProfileModal({ slug, studentId, cardName, onClose, o
                             className="ee-btn justify-center !text-sm !ring-1 !ring-[#d2d2d7] text-[#1d1d1f] hover:bg-[#f5f5f7]">
                             <HeartHandshake className="h-4 w-4" aria-hidden="true" /> {t('company.card.interested', 'Ce profil m’intéresse')}
                         </button>
-                        {/* Lot 14 : portfolio dans un nouvel onglet, sans transmettre la page d'origine. */}
-                        {portfolio && (
-                            <a href={portfolio} target="_blank" rel="noopener noreferrer nofollow" data-testid="portfolio-link"
-                                className="ee-btn justify-center !text-sm !ring-1 !ring-[#3f74ff]/35 text-[#2f5fe0] hover:bg-[#3f74ff]/10 sm:col-span-2">
-                                <ExternalLink className="h-4 w-4" aria-hidden="true" /> {t('company.card.portfolio', 'Voir le portfolio')}
-                            </a>
-                        )}
                     </div>
+                    {/* Lot 15.9 : GitHub et portfolio (lien ou PDF), chaque ouverture enregistrée côté serveur. */}
+                    <TalentLinks slug={slug} studentId={studentId} hasGithub={!!data.githubUrl}
+                        hasPortfolio={!!data.portfolioUrl || !!data.portfolioFile} hasAccess onAccessLost={onAccessLost} name={name} />
                 </div>
             )}
             {data && (

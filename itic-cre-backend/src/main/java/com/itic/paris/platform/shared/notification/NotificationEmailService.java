@@ -46,7 +46,7 @@ public class NotificationEmailService {
     public void onCVCommentAdded(CVCommentAddedEvent event) {
         String html = emailTemplateService.renderCVCommentEmail(
                 event.studentFirstName(), event.commentContent());
-        sendHtml(event.studentEmail(), "Nouveau commentaire sur votre CV", html);
+        sendHtml(event.studentEmail(), "Ton conseiller a relu ton CV", html);
     }
 
     @Async

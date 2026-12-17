@@ -22,6 +22,8 @@ export interface ConversationMessage {
   companyName?: string | null;
   /** Lot 15.4 : message d'une entreprise dont la fiche a été effacée (« Entreprise supprimée »). */
   companyDeleted?: boolean;
+  /** Lot 15.9 : message « Correction CV » (étiquette, lien vers l'onglet). */
+  cvCorrection?: boolean;
 }
 
 export interface ConversationThread {

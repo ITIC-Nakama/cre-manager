@@ -112,6 +112,15 @@ public class Student extends User {
     @Column(name = "portfolio_url", length = 300)
     private String portfolioUrl;
 
+    /** Lot 15.9 : lien GitHub (https://github.com/…), facultatif, mêmes règles de visibilité que le portfolio. */
+    @Column(name = "github_url", length = 300)
+    private String githubUrl;
+
+    /** Lot 15.9 : portfolio en PDF (chemin du fichier stocké), facultatif. */
+    @JsonIgnore
+    @Column(name = "portfolio_file_path", length = 500)
+    private String portfolioFilePath;
+
     /**
      * Lot 15.2 : trois compétences clés au plus (une par ligne), choisies par l'étudiant. Affichées sur sa carte
      * anonymisée de l'Espace entreprise quand son CV n'a pas été fait sur la plateforme.

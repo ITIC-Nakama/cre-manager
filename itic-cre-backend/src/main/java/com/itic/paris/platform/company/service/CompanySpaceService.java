@@ -97,17 +97,21 @@ public class CompanySpaceService {
      */
     /** skillsDeclared (lot 15.4) : compétences saisies par l'étudiant (carte : « déclarées par l'étudiant »). */
     /** name (lot 15.8, point 4) : « Inès B. » — prénom et initiale du nom ; initials : « IB » (pastille). */
+    /** hasGithub, hasPortfolio (lot 15.9) : indicateurs seulement — les liens restent réservés aux entreprises avec accès. */
     public record Candidate(UUID id, String name, String initials, String formation, String rhythm, String availability,
-                            String zone, List<String> skills, boolean skillsDeclared) {
+                            String zone, List<String> skills, boolean skillsDeclared, boolean hasGithub,
+                            boolean hasPortfolio) {
     }
 
     /**
      * Lot 15.2 : profil complet, seulement pour une entreprise qui a un accès valable (consultation enregistrée).
      * portfolioUrl (lot 14) : null si l'étudiant n'en a pas donné ; cvToken : lien signé de 15 minutes vers le PDF.
      */
+    /** githubUrl, portfolioFile (lot 15.9) : GitHub et portfolio en PDF du talent. */
     public record FullProfile(UUID id, String firstName, String lastName, String formation, String promotion,
                               String rhythm, String availability, String zone, List<String> skills,
-                              boolean skillsDeclared, String cvToken, String portfolioUrl, Instant linkExpiresAt) {
+                              boolean skillsDeclared, String cvToken, String portfolioUrl, Instant linkExpiresAt,
+                              String githubUrl, boolean portfolioFile) {
     }
 
     public record ProgramPage(Texts texts, String slug, String level, String domain, String label, String displayName,
@@ -134,6 +138,7 @@ public class CompanySpaceService {
     private final CompanyAccessService accessService;
     private final CvDraftRepository cvDraftRepository;
     private final com.itic.paris.platform.matching.CvTextService cvTextService;
+    private final com.itic.paris.platform.portfolio.StudentLinksService linksService;
 
     @Value("${app.company-space.search-warmup.enabled:true}")
     private boolean searchWarmup;
@@ -214,7 +219,7 @@ public class CompanySpaceService {
             Student s = cv.getStudent();
             KeySkills skills = keySkills(cv, drafts.get(s.getId()));
             return new Candidate(s.getId(), cardName(s), initials(s), program.displayName(), program.getRhythm(),
-                    program.getAvailability(), zone(s), skills.skills(), skills.declared());
+                    program.getAvailability(), zone(s), skills.skills(), skills.declared(), hasGithub(s), hasPortfolio(s));
         }).toList();
         String intro = settings.getPromotionIntro().replace("{formation}", program.levelAndName());
         return new ProgramPage(texts(settings), program.getSlug(), program.getLevel().name(), program.getDomain(),
@@ -286,7 +291,7 @@ public class CompanySpaceService {
                 Student s = cv.getStudent();
                 KeySkills skills = keySkills(cv, drafts.get(s.getId()));
                 Candidate card = new Candidate(s.getId(), cardName(s), initials(s), program.displayName(), program.getRhythm(),
-                        program.getAvailability(), zone(s), skills.skills(), skills.declared());
+                        program.getAvailability(), zone(s), skills.skills(), skills.declared(), hasGithub(s), hasPortfolio(s));
                 List<String> cardTexts = new ArrayList<>(programTexts);
                 cardTexts.add(card.rhythm() == null ? "" : card.rhythm());
                 cardTexts.add(card.availability() == null ? "" : card.availability());
@@ -411,7 +416,7 @@ public class CompanySpaceService {
         return new FullProfile(s.getId(), s.getFirstName(), s.getLastName(), program.displayName(),
                 s.getPromotion() != null ? s.getPromotion().getName() : null, program.getRhythm(), program.getAvailability(),
                 zone(s), skills.skills(), skills.declared(), cvToken(s.getId(), cv.getId(), program.getId(), expiresAt),
-                safePortfolio(s.getPortfolioUrl()), expiresAt);
+                safePortfolio(s.getPortfolioUrl()), expiresAt, safePortfolio(s.getGithubUrl()), s.getPortfolioFilePath() != null);
     }
 
     /**
@@ -757,6 +762,57 @@ public class CompanySpaceService {
         }
         return cvDraftRepository.findByStudentIdIn(builderStudents).stream()
                 .collect(Collectors.toMap(d -> d.getStudent().getId(), d -> d, (a, b) -> a));
+    }
+
+    private static boolean hasGithub(Student s) {
+        return safePortfolio(s.getGithubUrl()) != null;
+    }
+
+    private static boolean hasPortfolio(Student s) {
+        return safePortfolio(s.getPortfolioUrl()) != null || s.getPortfolioFilePath() != null;
+    }
+
+    // ─── Lot 15.9 : liens du talent (GitHub, portfolio), accès requis, ouvertures enregistrées ──────
+
+    /** Ce qu'il faut ouvrir : une adresse, ou (portfolio sans lien) le PDF du portfolio. */
+    public record LinkTarget(String url, boolean portfolioFile) {
+    }
+
+    /**
+     * Une entreprise avec un accès ouvre le GitHub ou le portfolio d'un talent affichable de cette formation :
+     * l'ouverture est enregistrée (comme les CV), puis l'adresse est renvoyée. Sans accès 403, talent absent 404.
+     */
+    @Transactional
+    public LinkTarget openLink(String slug, UUID studentId, String kind, String key, String clientIp, String accessToken) {
+        settingsService.requireAccess(key);
+        limitReads(clientIp);
+        CompanySpaceCompany company = accessService.require(accessToken);
+        Student s = visibleCandidate(programRepository.findBySlug(slug == null ? "" : slug.trim()).orElse(null), studentId)
+                .orElseThrow(CompanySpaceSettingsService::notFound);
+        boolean github = "GITHUB".equalsIgnoreCase(kind);
+        String url = safePortfolio(github ? s.getGithubUrl() : s.getPortfolioUrl());
+        boolean file = !github && url == null && s.getPortfolioFilePath() != null;
+        if (url == null && !file) {
+            throw CompanySpaceSettingsService.notFound();
+        }
+        if (!file) {
+            accessService.recordView(company, s, github ? CompanySpaceProfileView.Kind.GITHUB : CompanySpaceProfileView.Kind.PORTFOLIO);
+        }
+        return new LinkTarget(url, file);
+    }
+
+    /** Le portfolio en PDF d'un talent affichable (accès requis) ; l'ouverture est enregistrée. */
+    @Transactional
+    public com.itic.paris.platform.portfolio.StudentLinksService.PortfolioFile openPortfolioFile(
+            String slug, UUID studentId, String key, String clientIp, String accessToken) {
+        settingsService.requireAccess(key);
+        limitReads(clientIp);
+        CompanySpaceCompany company = accessService.require(accessToken);
+        Student s = visibleCandidate(programRepository.findBySlug(slug == null ? "" : slug.trim()).orElse(null), studentId)
+                .orElseThrow(CompanySpaceSettingsService::notFound);
+        com.itic.paris.platform.portfolio.StudentLinksService.PortfolioFile f = linksService.portfolioFile(s);
+        accessService.recordView(company, s, CompanySpaceProfileView.Kind.PORTFOLIO);
+        return f;
     }
 
     /** Lot 14 : le lien n'est transmis aux entreprises que s'il respecte encore les règles (http ou https, vrai domaine). */

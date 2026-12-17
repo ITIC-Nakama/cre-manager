@@ -100,9 +100,9 @@
                             <table cellpadding="0" cellspacing="0">
                                 <tr>
                                     <td style="background-color:#3B71FF;border-radius:11px;" bgcolor="#3B71FF">
-                                        <a th:href="${frontendUrl} + '/student/cv'" target="_blank"
+                                        <a th:href="${frontendUrl} + (${type} == 'COMMENT' ? '/student/cv/corrections' : '/student/cv')" target="_blank"
                                            style="display:inline-block;padding:14px 32px;color:#FFFFFF;font-size:14px;font-weight:700;text-decoration:none;letter-spacing:0.5px;">
-                                            Voir mon CV →
+                                            <th:block th:text="${type} == 'COMMENT' ? 'Voir les corrections →' : 'Voir mon CV →'">Voir mon CV →</th:block>
                                         </a>
                                     </td>
                                 </tr>

@@ -27,7 +27,11 @@ public class MyFormationController {
     private final StudentRepository studentRepository;
     private final StudentFormationResolver formations;
 
-    public record MyFormation(String formation, String pedagogyUrl) {
+    /**
+     * formation : nom court (« BTS SIO - 1A ») ; lot 15.9 : fullName (nom complet, « Services informatiques aux
+     * organisations (SIO) · 1re année »), levelName (« BTS · Bac+2 ») et badge (« BTS SIO · Bac+2 ») pour la pastille.
+     */
+    public record MyFormation(String formation, String pedagogyUrl, String fullName, String levelName, String badge) {
     }
 
     @GetMapping("/me/formation")
@@ -41,7 +45,14 @@ public class MyFormationController {
                 : StudentFormationResolver.programsFor(formations.snapshot(), s.getPromotion().getId(), s.getStudyYear());
         CompanySpaceProgram withPage = programs.stream().filter(p -> p.getPedagogyUrl() != null).findFirst().orElse(null);
         CompanySpaceProgram first = withPage != null ? withPage : programs.stream().findFirst().orElse(null);
-        return ResponseEntity.ok(new MyFormation(first != null ? first.shortName() : null,
-                withPage != null ? withPage.getPedagogyUrl() : null));
+        if (first == null) {
+            return ResponseEntity.ok(new MyFormation(null, null, null, null, null));
+        }
+        String levelName = com.itic.paris.platform.company.model.ProgramPublicNames.levelName(first.getLevel());
+        String prefix = levelName.substring(0, levelName.indexOf(' '));
+        String abbreviation = first.getLabel() == null ? "" : first.getLabel().split(" - ")[0].trim();
+        String bac = levelName.substring(levelName.lastIndexOf("Bac+")); // « Bachelor · Bac+3 » : pas le « Bac » de Bachelor
+        return ResponseEntity.ok(new MyFormation(first.shortName(), withPage != null ? withPage.getPedagogyUrl() : null,
+                first.displayName(), levelName, (prefix + " " + abbreviation).trim() + " · " + bac));
     }
 }

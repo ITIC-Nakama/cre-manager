@@ -182,6 +182,9 @@ function App() {
           <Route path="/student/cv"            element={<LazyPage><StudentCVPage /></LazyPage>} />
           <Route path="/student/cv/assistant"  element={<LazyPage><StudentCVPage mode="builder" /></LazyPage>} />
           <Route path="/student/cv/depot"      element={<LazyPage><StudentCVPage mode="upload" /></LazyPage>} />
+          {/* Lot 15.9 (réponse de Jules du 16/12) : « Correction CV » est un onglet de Mon CV, à côté du dépôt. */}
+          <Route path="/student/cv/corrections" element={<LazyPage><StudentCVPage mode="corrections" /></LazyPage>} />
+          <Route path="/student/correction-cv" element={<Navigate to="/student/cv/corrections" replace />} />
           <Route path="/student/parametres"    element={<LazyPage><ParametresPage /></LazyPage>} />
         </Route>
 

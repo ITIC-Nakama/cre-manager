@@ -28,6 +28,11 @@ public class CVCommentaire {
     @Column(nullable = false, columnDefinition = "TEXT")
     private String contenu;
 
+    /** Lot 15.9 : message « correction CV » du fil de l'étudiant (même contenu, affiché dans Messages et Correction CV). */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @Column(name = "message_id")
+    private Long messageId;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 }

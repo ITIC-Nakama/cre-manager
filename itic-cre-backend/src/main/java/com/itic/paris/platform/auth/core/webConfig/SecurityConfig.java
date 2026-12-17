@@ -58,7 +58,9 @@ public class SecurityConfig {
             "/public/entreprise/forum/inscriptions",
             // Lot 15.8 : « Ce profil m'intéresse » à deux onglets (cookie d'accès vérifié par le service).
             "/public/entreprise/rendez-vous",
-            "/public/entreprise/messages-etudiant"
+            "/public/entreprise/messages-etudiant",
+            // Lot 15.9 : ouverture du GitHub ou du portfolio d'un talent (cookie d'accès vérifié par le service).
+            "/public/entreprise/liens"
     );
 
     private static final Set<String> PUBLIC_DOC_PREFIXES = Set.of(

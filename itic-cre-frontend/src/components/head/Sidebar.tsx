@@ -20,6 +20,8 @@ export interface NavItem {
   icon: React.ComponentType<{ className?: string }>;
   to: string;
   badge?: number;
+  /** Lot 15.9 : au-delà, « N+ » (« 9+ » pour « Correction CV ») ; 99 par défaut. */
+  badgeMax?: number;
 }
 
 interface SidebarProps {
@@ -106,7 +108,7 @@ function SidebarContent({
 
       {/* Nav items */}
       <nav className={`flex-1 py-4 space-y-0.5 overflow-y-auto ${collapsed ? 'px-2' : 'px-3'}`}>
-        {navItems.map(({ label, icon: Icon, to, badge }) => (
+        {navItems.map(({ label, icon: Icon, to, badge, badgeMax = 99 }) => (
           <NavLink
             key={to}
             to={to}
@@ -131,7 +133,7 @@ function SidebarContent({
             {!collapsed && <span className="flex-1">{label}</span>}
             {!collapsed && !!badge && (
               <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold leading-none">
-                {badge > 99 ? '99+' : badge}
+                {badge > badgeMax ? `${badgeMax}+` : badge}
               </span>
             )}
           </NavLink>
@@ -258,6 +260,10 @@ export default function Sidebar({ navItems }: SidebarProps) {
         aria-label="Ouvrir le menu"
       >
         <Menu className="h-5 w-5 text-slate-600 dark:text-[#9aa0a6]" />
+        {/* Lot 15.9 : une pastille sur le menu replié dès qu'un onglet a un badge (messages, correction CV). */}
+        {navItems.some((item) => !!item.badge) && (
+          <span className="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full bg-rose-500" data-testid="menu-badge" />
+        )}
       </button>
 
       {/* Backdrop mobile */}

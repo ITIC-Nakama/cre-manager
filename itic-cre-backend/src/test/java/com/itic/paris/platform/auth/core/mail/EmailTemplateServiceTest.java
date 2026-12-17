@@ -67,6 +67,9 @@ class EmailTemplateServiceTest {
         String credentials = emailTemplateService.renderAccountCredentialsEmail("fr", "Jean", "jean@itic.fr", "Temp1234!", true);
         String cvStatus = emailTemplateService.renderCVStatusChangeEmail("Jean", "Validé", "#10B981");
         String cvComment = emailTemplateService.renderCVCommentEmail("Jean", "Bon travail");
+        // Lot 15.9 : la correction mène à l'onglet « Correction CV » de Mon CV ; le changement de statut, à Mon CV.
+        assertTrue(cvComment.contains("/student/cv/corrections") && cvComment.contains("Voir les corrections"));
+        assertTrue(cvStatus.contains("/student/cv\"") && !cvStatus.contains("/student/cv/corrections"));
         String reminder = emailTemplateService.renderConversationMessageEmail("fr", "Jean", "M. Martin", "http://localhost:5173/student/messages", true);
         String contractInvalidated = emailTemplateService.renderContractDeclarationInvalidatedEmail("fr", "Jean", "Acme Corp", "Alternant Backend");
         String reactivated = emailTemplateService.renderAccountReactivatedEmail("fr", "Jean");

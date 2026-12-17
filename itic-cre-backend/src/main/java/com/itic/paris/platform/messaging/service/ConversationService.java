@@ -209,6 +209,91 @@ public class ConversationService {
                 .ifPresent(c -> markRead(c, actor.getId(), lastMessageId));
     }
 
+    // ─── Lot 15.9 : « Correction CV » (un message, deux endroits) ────────────
+
+    /** Un message du fil « Correction CV », tel que le voit l'étudiant ; read : déjà lu (vaut aussi pour Messages). */
+    public record CvCorrectionMessage(ConversationMessageDto message, boolean read) {
+    }
+
+    /**
+     * Retour du conseiller sur le CV, déposé dans le fil de l'étudiant avec l'étiquette « correction CV ». L'étudiant
+     * reçoit déjà un e-mail dédié (« Ton conseiller a relu ton CV ») : le rappel « nouveau message » ne repart pas pour
+     * ce message. Compte inactif ou anonymisé : rien (null).
+     */
+    @Transactional
+    public ConversationMessage postCvCorrection(Student student, User advisor, String body) {
+        if (student == null || !student.isActive() || student.isAnonymized()) {
+            return null;
+        }
+        ConversationMessage message = post(student, advisor, false, body);
+        message.setCvCorrection(true);
+        messageRepository.save(message);
+        Conversation c = message.getConversation();
+        if (orZero(c.getStudentNotifiedMessageId()) < message.getId()
+                && orZero(c.getStudentNotifiedMessageId()) >= previousStaffMessage(c, message.getId())) {
+            c.setStudentNotifiedMessageId(message.getId());
+            conversationRepository.save(c);
+        }
+        return message;
+    }
+
+    /** Réponse de l'étudiant depuis l'onglet « Correction CV » : même fil, étiquette « correction CV ». */
+    @Transactional
+    public ConversationMessageDto replyToCvCorrection(String body) {
+        Student student = currentStudent();
+        ConversationMessage message = post(student, student, true, body);
+        message.setCvCorrection(true);
+        messageRepository.save(message);
+        return toDto(message, student.getId());
+    }
+
+    /** Messages « correction CV » de l'étudiant connecté, avec leur état lu / non lu (pointeur de lecture du fil). */
+    @Transactional(readOnly = true)
+    public List<CvCorrectionMessage> myCvCorrections() {
+        Student student = currentStudent();
+        return conversationRepository.findByStudentId(student.getId()).map(c -> {
+            long read = lastRead(c.getId(), student.getId());
+            return messageRepository.findCvCorrections(c.getId()).stream()
+                    .map(m -> new CvCorrectionMessage(toDto(m, student.getId()), m.isFromStudent() || m.getId() <= read))
+                    .toList();
+        }).orElse(List.of());
+    }
+
+    /** Lu dans « Correction CV » = lu dans Messages : le pointeur de lecture avance jusqu'à la dernière correction. */
+    @Transactional
+    public void markCvCorrectionsRead() {
+        Student student = currentStudent();
+        conversationRepository.findByStudentId(student.getId()).ifPresent(c -> {
+            long last = messageRepository.findCvCorrections(c.getId()).stream()
+                    .mapToLong(ConversationMessage::getId).max().orElse(0L);
+            if (last > 0) {
+                markRead(c, student.getId(), last);
+            }
+        });
+    }
+
+    /**
+     * Retour du conseiller supprimé (erreur de saisie) : son message disparaît aussi du fil. Les derniers messages
+     * connus du fil sont recalculés.
+     */
+    @Transactional
+    public void deleteMessage(Long messageId) {
+        if (messageId == null) {
+            return;
+        }
+        messageRepository.findById(messageId).ifPresent(m -> {
+            Conversation c = m.getConversation();
+            messageRepository.delete(m);
+            messageRepository.flush();
+            List<ConversationMessage> rest = messageRepository.findAllInOrder(c.getId());
+            c.setLastStaffMessageId(rest.stream().filter(x -> !x.isFromStudent()).map(ConversationMessage::getId)
+                    .max(Long::compare).orElse(null));
+            c.setLastStudentMessageId(rest.stream().filter(ConversationMessage::isFromStudent).map(ConversationMessage::getId)
+                    .max(Long::compare).orElse(null));
+            conversationRepository.save(c);
+        });
+    }
+
     // ─── RGPD ───────────────────────────────────────────────────────────────
 
     /**
@@ -361,7 +446,8 @@ public class ConversationService {
                 known ? UserMapper.roleOf(author).name() : null,
                 formerStaff,
                 m.getCompany() != null ? m.getCompany().getCompanyName() : null,
-                m.isFromCompany() && m.getCompany() == null);
+                m.isFromCompany() && m.getCompany() == null,
+                m.isCvCorrection());
     }
 
     private ConversationSummaryDto summary(Conversation c, UUID me, ConversationMessage last, long unread) {

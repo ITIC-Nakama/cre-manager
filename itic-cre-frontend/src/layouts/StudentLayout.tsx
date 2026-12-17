@@ -5,6 +5,8 @@ import { Role } from '../types/models/Auth';
 import RequireAuthMiddleware from '../middleware/RequireAuthMiddleware';
 import Sidebar from '../components/head/Sidebar';
 import { LayoutDashboard, Briefcase, Building2, Compass, FileText, MessagesSquare, User, Users } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { CV_CORRECTION_SUMMARY_KEY, fetchCvCorrectionSummary } from '../api-s/requests/CvCorrectionRequest';
 import { useTranslation } from 'react-i18next';
 import { useResetScrollOnNavigate } from '../hooks/useResetScrollOnNavigate';
 import LevelUpWatcher from '../components/gamification/LevelUpWatcher';
@@ -18,6 +20,10 @@ export default function StudentLayout() {
   useResetScrollOnNavigate(mainRef);
   // Messagerie : messages de l'équipe non lus (une requête par minute).
   const { data: unreadMessages } = useMyConversationUnreadCount();
+  // Lot 15.9 : corrections de CV non lues (badge « Correction CV »), redemandées chaque minute.
+  const { data: corrections } = useQuery({
+    queryKey: CV_CORRECTION_SUMMARY_KEY, queryFn: fetchCvCorrectionSummary, refetchInterval: 60_000, staleTime: 30_000, retry: false,
+  });
 
   const navItems = [
     { label: t('dashboard.sidebar.accueil'),       icon: LayoutDashboard, to: '/student/dashboard' },
@@ -26,7 +32,8 @@ export default function StudentLayout() {
     { label: t('dashboard.sidebar.messages', 'Messages'), icon: MessagesSquare, to: '/student/messages', badge: unreadMessages },
     { label: t('dashboard.sidebar.conseillers_directory', 'Conseillers'), icon: Users, to: '/student/conseillers' },
     { label: t('dashboard.sidebar.formation'),     icon: Compass,         to: '/student/connaissances' },
-    { label: t('dashboard.sidebar.cv'),            icon: FileText,        to: '/student/cv' },
+    // Lot 15.9 : « Correction CV » est un onglet de Mon CV (choix de Jules) ; le badge des corrections non lues est ici.
+    { label: t('dashboard.sidebar.cv'),            icon: FileText,        to: '/student/cv', badge: corrections?.unread, badgeMax: 9 },
     { label: t('dashboard.sidebar.profil'),        icon: User,            to: '/student/parametres' },
   ];
 

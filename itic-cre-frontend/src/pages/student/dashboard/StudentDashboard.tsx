@@ -1,5 +1,6 @@
-import MyFormationButton from '../../../components/student/MyFormationButton';
 import AddressBanner from '../../../components/student/AddressBanner';
+import CvCorrectionBanner from '../../../components/student/CvCorrectionBanner';
+import { MyFormationBlock } from '../../../components/student/MyFormationButton';
 import { useUserStore } from '../../../store/UserStore';
 import { useMyDashboardSummary } from '../../../hooks/useStudentDashboard';
 import MyAdvisorCard from './components/MyAdvisorCard';
@@ -16,7 +17,6 @@ import {
   Bell,
   Trophy,
   Medal,
-  AlertTriangle,
   Sparkles,
 } from 'lucide-react';
 
@@ -75,9 +75,6 @@ export default function StudentDashboard() {
     );
   }
 
-  // Même règle que la tâche « Corriger votre CV » : statut reconnu par son code côté backend, pas par son nom.
-  const cvNeedsCorrection = data?.afaireAujourdhui.some((task) => task.type === 'CV_TO_CORRECT') ?? false;
-
   return (
     <div className="flex flex-col gap-8  animate-fadeIn">
       {/* Welcome header */}
@@ -96,34 +93,9 @@ export default function StudentDashboard() {
         <MyAdvisorCard advisor={data?.advisor ?? null} />
       </div>
 
-      {/* Adresse incomplète (lot 10) : bandeau, sans rien bloquer */}
+      {/* Lot 15.9 : correction de CV (plus urgente) au-dessus du bandeau adresse (lot 10). */}
+      <CvCorrectionBanner />
       <AddressBanner />
-
-      {/* Alert CV to correct */}
-      {cvNeedsCorrection && (
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/50 ">
-          <div className="flex items-center gap-3">
-            <div className="relative h-10 w-10 rounded-xl bg-amber-100 dark:bg-amber-900/40 flex items-center justify-center text-amber-600 dark:text-amber-400 flex-shrink-0">
-              <span className="absolute inline-flex h-6 w-6 rounded-full bg-amber-400/70 dark:bg-amber-500/20 animate-ping" />
-              <AlertTriangle className="h-5 w-5 relative z-10" />
-            </div>
-            <div>
-              <p className="text-sm font-bold text-amber-900 dark:text-amber-200">
-                {t('dashboard.tasks.cv_alert_title', 'Action requise sur votre CV')}
-              </p>
-              <p className="text-xs text-amber-700 dark:text-amber-400 mt-0.5">
-                {t('dashboard.tasks.cv_alert_desc', 'Votre conseiller a demandé des corrections sur votre CV. Veuillez le modifier et le renvoyer.')}
-              </p>
-            </div>
-          </div>
-          <Link
-            to="/student/cv"
-            className="w-full sm:w-auto inline-flex items-center justify-center px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold transition-colors shadow-sm cursor-pointer"
-          >
-            {t('dashboard.tasks.cv_alert_btn', 'Corriger mon CV')}
-          </Link>
-        </div>
-      )}
 
       {/* Stats grid */}
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
@@ -190,6 +162,8 @@ export default function StudentDashboard() {
                   {t('dashboard.home.gamification.max_grade', 'Grade maximum atteint 🎉')}
                 </p>
               )}
+              {/* Lot 15.9 : « Ma fiche formation », bien visible (masquée si la formation n'a pas de fiche). */}
+              <MyFormationBlock />
             </div>
           )}
         </div>
@@ -206,8 +180,6 @@ export default function StudentDashboard() {
                 defaultValue: 'Classement {{scope}}'
               })}
             </h2>
-            {/* Page de la formation sur le site pédagogique (masqué si la formation n'en a pas). */}
-            <MyFormationButton />
           </div>
           {data && (
             <div className="flex flex-col gap-3">

@@ -2130,7 +2130,9 @@
       "label": "Comment veux-tu préparer ton CV ?",
       "builder": "Créer avec un modèle ITIC",
       "new": "Nouveau",
-      "upload": "Déposer un fichier"
+      "upload": "Déposer un fichier",
+      "upload_v2": "Déposer un CV / Portfolio / GitHub",
+      "corrections": "Correction CV"
     }
   },
   "studentCvBuilder": {

@@ -1,11 +1,14 @@
-import { Check, FileText, Search, ShieldCheck, Zap } from 'lucide-react';
+import { AlertCircle, Check, FileText, Search, ShieldCheck, Zap } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 interface Props {
   currentStep: number; // -1 à 3
+  /** Lot 15.9 : CV « À corriger » : l'étape « Statut attribué » est en orange, avec le nom du statut. */
+  toCorrect?: boolean;
+  statusName?: string | null;
 }
 
-export default function CycleStrip({ currentStep }: Props) {
+export default function CycleStrip({ currentStep, toCorrect = false, statusName }: Props) {
   const { t } = useTranslation();
 
   const steps = [
@@ -49,7 +52,8 @@ export default function CycleStrip({ currentStep }: Props) {
         {steps.map((step, idx) => {
           const isActive = idx <= currentStep;
           const isCompleted = idx < currentStep || currentStep === 3;
-          const Icon = step.icon;
+          const warn = toCorrect && idx === currentStep;
+          const Icon = warn ? AlertCircle : step.icon;
 
           return (
             <div
@@ -58,8 +62,12 @@ export default function CycleStrip({ currentStep }: Props) {
               style={{ width: `${segment}%` }}
             >
               <div
+                data-testid={`cycle-step-${idx}`}
+                data-state={warn ? 'warn' : isCompleted ? 'done' : isActive ? 'active' : 'todo'}
                 className={`h-9 w-9 sm:h-12 sm:w-12 shrink-0 rounded-full flex items-center justify-center border-2 transition-all duration-300 ${
-                  isCompleted
+                  warn
+                    ? 'bg-white dark:bg-slate-900 border-amber-500 text-amber-600 ring-4 ring-amber-500/20'
+                    : isCompleted
                     ? 'bg-[#3B71FF] border-[#3B71FF] text-white shadow-lg shadow-[#3B71FF]/20'
                     : isActive
                     ? 'bg-white dark:bg-slate-900 border-[#3B71FF] text-[#3B71FF] ring-4 ring-[#3B71FF]/20'
@@ -81,6 +89,7 @@ export default function CycleStrip({ currentStep }: Props) {
       <div className="flex w-full mt-3">
         {steps.map((step, idx) => {
           const isActive = idx <= currentStep;
+          const warn = toCorrect && idx === currentStep;
           return (
             <div
               key={idx}
@@ -89,13 +98,15 @@ export default function CycleStrip({ currentStep }: Props) {
             >
               <p
                 className={`text-[11px] sm:text-xs font-semibold tracking-tight transition-colors leading-tight ${
-                  isActive ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-700 dark:text-slate-300'
+                  warn ? 'text-amber-600 dark:text-amber-400' : isActive ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-700 dark:text-slate-300'
                 }`}
               >
                 {step.label}
               </p>
-              <p className="text-[10px] text-slate-400 dark:text-slate-500 hidden sm:block mt-0.5">
-                {step.desc}
+              <p className={`text-[10px] mt-0.5 ${warn ? 'text-amber-600 dark:text-amber-400 font-semibold' : 'text-slate-400 dark:text-slate-500 hidden sm:block'}`}>
+                {warn ? (statusName || t('studentCv.timeline.toCorrect', 'À corriger'))
+                  : idx === 1 && currentStep === 1 ? t('studentCv.timeline.step1Running', 'En relecture')
+                  : idx === 1 && currentStep > 1 ? t('studentCv.timeline.step1Done', 'CV relu') : step.desc}
               </p>
             </div>
           );

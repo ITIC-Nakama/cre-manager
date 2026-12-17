@@ -66,6 +66,8 @@ public class CVService {
     private final AuditLogService auditLogService;
     private final ApplicationEventPublisher eventPublisher;
     private final GamificationService gamificationService;
+    /** Lot 15.9 : fil « Correction CV » (fourni à la demande : il se sert lui-même de la messagerie). */
+    private final org.springframework.beans.factory.ObjectProvider<CvCorrectionService> corrections;
 
     /** Comptage des puces par statut avec la specification de la liste (getCVStats). */
     @PersistenceContext
@@ -133,6 +135,9 @@ public class CVService {
         awardStatusXPIfNeeded(cv, statutEnAttente);
 
         CV saved = cvRepository.save(cv);
+        // Lot 15.9 : ligne « CV version N déposé » du fil « Correction CV », puis le statut de départ.
+        corrections.getObject().recordUpload(student);
+        corrections.getObject().recordStatus(student, statutEnAttente, 0);
 
         if (previousPath != null) {
             cloudStorage.deleteFile(previousPath);
@@ -201,9 +206,12 @@ public class CVService {
         cv.setStatut(statut);
         cv.setUpdatedAt(Instant.now());
 
+        boolean xpBefore = Boolean.TRUE.equals(cv.getXpAwarded());
         awardStatusXPIfNeeded(cv, statut);
+        boolean xpNow = !xpBefore && Boolean.TRUE.equals(cv.getXpAwarded());
 
         CV saved = cvRepository.save(cv);
+        corrections.getObject().recordStatus(cv.getStudent(), statut, xpNow ? statut.getGainXP() : 0);
 
         auditLogService.log(AuditAction.CV_STATUS_UPDATED, actor, saved.getId(),
                 "Statut CV mis à jour : " + statut.getNom());
@@ -237,6 +245,8 @@ public class CVService {
         commentaire.setContenu(dto.getContenu());
 
         CVCommentaire saved = commentaireRepository.save(commentaire);
+        // Lot 15.9 : le retour part aussi dans le fil (« correction CV ») et le statut passe à « À corriger ».
+        corrections.getObject().onCorrectionSent(cv, saved, actor);
         auditLogService.log(AuditAction.CV_COMMENTED, actor, cv.getId(),
                 "Commentaire ajouté sur le CV de l'étudiant "
                         + cv.getStudent().getFirstName() + " " + cv.getStudent().getLastName());
@@ -271,6 +281,7 @@ public class CVService {
             throw new AppException(HttpStatus.FORBIDDEN, MessageKey.ACCESS_DENIED);
         }
 
+        corrections.getObject().onCorrectionDeleted(comment);
         commentaireRepository.delete(comment);
 
         auditLogService.log(AuditAction.OTHER, actor, comment.getCv().getId(),

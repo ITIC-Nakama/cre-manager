@@ -2130,7 +2130,9 @@
       "label": "How do you want to prepare your CV?",
       "builder": "Create with an ITIC template",
       "new": "New",
-      "upload": "Upload a file"
+      "upload": "Upload a file",
+      "upload_v2": "Upload a CV / Portfolio / GitHub",
+      "corrections": "CV feedback"
     }
   },
   "studentCvBuilder": {

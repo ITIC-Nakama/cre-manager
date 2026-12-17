@@ -123,6 +123,8 @@ export function useUploadMyCV() {
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['my-cv'] });
             queryClient.invalidateQueries({ queryKey: ['my-cv-comments'] });
+            // Lot 15.9 : nouvelle version déposée — fil « Correction CV » et bandeau du tableau de bord à jour.
+            queryClient.invalidateQueries({ queryKey: ['me', 'cv-corrections'] });
         },
     });
 }

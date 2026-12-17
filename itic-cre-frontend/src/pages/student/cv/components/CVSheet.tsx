@@ -1,4 +1,5 @@
-import { FileText, ExternalLink, RefreshCw, Zap, PenLine } from 'lucide-react';
+import { FileText, ExternalLink, RefreshCw, Zap, PenLine, MessageSquareText } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import type { CVResponse } from '../../../../types/models/CV';
 import { useTranslation } from 'react-i18next';
 import { openFileSecurely } from '../../../../utils/fileUtils';
@@ -11,6 +12,8 @@ interface Props {
   isUploading: boolean;
   /** Affiché seulement pour un CV généré par l'assistant. */
   onEditInBuilder?: () => void;
+  /** Lot 15.9 : nombre de corrections du conseiller ; > 0 : lien « Voir les corrections (N) » vers l'onglet dédié. */
+  corrections?: number;
 }
 
 function formatDate(iso: string) {
@@ -23,7 +26,7 @@ function formatDate(iso: string) {
   });
 }
 
-export default function CVSheet({ cv, onReplaceToggle, isReplaceOpen, isUploading, onEditInBuilder }: Props) {
+export default function CVSheet({ cv, onReplaceToggle, isReplaceOpen, isUploading, onEditInBuilder, corrections = 0 }: Props) {
   const { t } = useTranslation();
 
   // Extraire le nom du fichier depuis l'URL s'il n'est pas fourni par le backend, en retirant les paramètres de requête S3/R2
@@ -133,6 +136,15 @@ export default function CVSheet({ cv, onReplaceToggle, isReplaceOpen, isUploadin
             : t('studentCv.sheet.replaceBtn', 'Remplacer mon CV')}
         </button>
       </div>
+
+      {/* Lot 15.9 : les retours du conseiller sont dans l'onglet « Correction CV » (panneau de droite retiré). */}
+      {corrections > 0 && (
+        <Link to="/student/cv/corrections" data-testid="see-corrections"
+          className="relative z-10 -mt-2 inline-flex items-center gap-2 self-start text-sm font-semibold text-[#2f5fe0] dark:text-[#8fb0ff] hover:underline">
+          <MessageSquareText className="h-4 w-4" />
+          {t('studentCv.sheet.seeCorrections', { count: corrections, defaultValue: 'Voir les corrections ({{count}})' })}
+        </Link>
+      )}
     </div>
   );
 }
