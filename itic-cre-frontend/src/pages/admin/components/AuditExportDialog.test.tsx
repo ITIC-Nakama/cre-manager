@@ -2,7 +2,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import AuditExportDialog from './AuditExportDialog';
-import { auditExportFilename, filterByAuthor, periodRange } from '../../../utils/auditExport';
+import { auditExportFilename, filterByAuthor, filterByPerson, periodRange, personMatchesAuthor } from '../../../utils/auditExport';
+import { searchAuditPeople } from '../../../api-s/requests/AuditRequest';
 import type { AuditLog } from '../../../types/models/Audit';
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn(), patch: vi.fn() }));
@@ -36,14 +37,14 @@ describe('auteur des actions', () => {
 describe('fenêtre « Télécharger le journal »', () => {
   beforeEach(() => { api.get.mockReset(); download.mockReset(); });
 
-  it('reprend les filtres de l’écran et télécharge les lignes correspondantes', async () => {
+  it('reprend les filtres de l’écran (action, dates) et télécharge les lignes correspondantes', async () => {
     api.get.mockImplementation(() => page([log('STUDENT'), log('ADVISOR')]));
-    render(<AuditExportDialog initial={{ search: 'dupont', action: 'LOGIN', from: '2026-12-01', to: '2026-12-21' }} onClose={() => {}} />);
-    expect(screen.getByDisplayValue('dupont')).toBeTruthy();
+    render(<AuditExportDialog initial={{ action: 'LOGIN', from: '2026-12-01', to: '2026-12-21' }} onClose={() => {}} />);
     fireEvent.click(screen.getByRole('button', { name: /dashboard.audit_page.export_dialog.download|Télécharger$/ }));
     await flush();
     const params = api.get.mock.calls[0][1].params;
-    expect(params).toMatchObject({ search: 'dupont', action: 'LOGIN', from: '2026-12-01', to: '2026-12-21', page: 0, size: 1000 });
+    expect(params).toMatchObject({ action: 'LOGIN', from: '2026-12-01', to: '2026-12-21', page: 0, size: 1000 });
+    expect(params.search).toBeUndefined();
     expect(download).toHaveBeenCalledTimes(1);
     expect(download.mock.calls[0][1]).toBe('journal-audit-du-2026-12-01-au-2026-12-21.csv');
   });
@@ -63,5 +64,97 @@ describe('fenêtre « Télécharger le journal »', () => {
     fireEvent.click(screen.getByRole('button', { name: /dashboard.audit_page.export_dialog.download|Télécharger$/ }));
     await flush();
     expect(screen.getByRole('alert')).toBeTruthy();
+  });
+
+  it('un nom tapé mais pas choisi bloque le téléchargement et le dit', async () => {
+    api.get.mockImplementation(() => page([]));
+    render(<AuditExportDialog initial={{ search: 'dupont' }} onClose={() => {}} />);
+    expect(screen.getByDisplayValue('dupont')).toBeTruthy();
+    const button = screen.getByRole('button', { name: /dashboard.audit_page.export_dialog.download|Télécharger$/ }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    expect(screen.getByText(/person_pending|Choisissez la personne/)).toBeTruthy();
+  });
+
+  it('choisir une personne dans la liste télécharge seulement ses actions, sur son e-mail exact', async () => {
+    const mine = { ...log('STUDENT', 'mine'), actorEmail: 'marie.dupont@iticparis.com', actorFirstName: 'Marie', actorLastName: 'Dupont' };
+    const onHer = { ...log('ADMIN', 'on-her'), description: 'Compte de marie.dupont@iticparis.com modifié' };
+    api.get.mockImplementation((url: string) => {
+      if (url === '/dashboard/students') return page([
+        { id: '1', email: 'marie.dupont@iticparis.com', firstName: 'Marie', lastName: 'Dupont' },
+        { id: '2', email: 'marie.dupont2@iticparis.com', firstName: 'Marie', lastName: 'Dupont' },
+      ] as never);
+      if (url === '/advisors') return page([]);
+      return page([mine, onHer]);
+    });
+    render(<AuditExportDialog initial={{}} onClose={() => {}} />);
+    const input = screen.getByRole('combobox');
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: 'dupont' } });
+    await act(async () => { await new Promise((r) => setTimeout(r, 350)); });
+    const options = screen.getAllByRole('option');
+    expect(options).toHaveLength(2);
+    expect(options[1].textContent).toContain('marie.dupont2@iticparis.com');
+    fireEvent.mouseDown(options[0]);
+    expect(screen.getByTestId('audit-person-selected').textContent).toContain('marie.dupont@iticparis.com');
+    fireEvent.click(screen.getByRole('button', { name: /dashboard.audit_page.export_dialog.download|Télécharger$/ }));
+    await flush();
+    const auditCall = api.get.mock.calls.find((c) => c[0] === '/auth/admin/audit-logs');
+    expect(auditCall?.[1].params.search).toBe('marie.dupont@iticparis.com');
+    expect(download).toHaveBeenCalledTimes(1);
+    expect(download.mock.calls[0][0]).toContain('Dupont');
+    expect(download.mock.calls[0][0]).not.toContain('modifié');
+    expect(download.mock.calls[0][1]).toBe('journal-audit-dupont-marie.csv');
+  });
+
+  it('« Sans compte » masque le choix d’une personne', async () => {
+    render(<AuditExportDialog initial={{}} onClose={() => {}} />);
+    expect(screen.getByRole('combobox')).toBeTruthy();
+    const trigger = screen.getByRole('button', { name: /author_all|Tout le monde/ });
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: 'mouse' });
+    fireEvent.click(trigger);
+    fireEvent.click(await screen.findByRole('button', { name: /author_system|Sans compte/ }));
+    expect(screen.queryByRole('combobox')).toBeNull();
+  });
+});
+
+describe('choix d’une personne', () => {
+  beforeEach(() => { api.get.mockReset(); });
+
+  it('ne cherche rien avant 2 lettres', async () => {
+    expect(await searchAuditPeople('d', 'all')).toEqual([]);
+    expect(api.get).not.toHaveBeenCalled();
+  });
+
+  it('« Étudiants » ne cherche que parmi les étudiants', async () => {
+    api.get.mockImplementation(() => page([{ email: 'a@iticparis.com', firstName: 'A', lastName: 'B' }] as never));
+    const people = await searchAuditPeople('ab', 'students');
+    expect(api.get.mock.calls.map((c) => c[0])).toEqual(['/dashboard/students']);
+    expect(people[0].role).toBe('STUDENT');
+  });
+
+  it('« Personnel » distingue conseillers et administrateurs', async () => {
+    api.get.mockImplementation(() => page([
+      { email: 'c@iticparis.com', firstName: 'C', lastName: 'C', role: { id: 2, name: 'ADVISOR' } },
+      { email: 'a@iticparis.com', firstName: 'A', lastName: 'A', role: { id: 1, name: 'ADMIN' } },
+    ] as never));
+    const people = await searchAuditPeople('iticparis', 'staff');
+    expect(api.get.mock.calls.map((c) => c[0])).toEqual(['/advisors']);
+    expect(people.map((p) => p.role)).toEqual(['ADMIN', 'ADVISOR']);
+  });
+
+  it('une même adresse n’apparaît qu’une fois', async () => {
+    api.get.mockImplementation(() => page([{ email: 'X@iticparis.com', firstName: 'X', lastName: 'X' }] as never));
+    expect(await searchAuditPeople('xx', 'all')).toHaveLength(1);
+  });
+
+  it('le filtre garde l’e-mail exact de l’auteur, pas les actions qui le citent', () => {
+    const logs = [{ ...log('STUDENT', 'a'), actorEmail: 'Marie@ITICparis.com' }, { ...log('ADMIN', 'b'), description: 'marie@iticparis.com' }];
+    expect(filterByPerson(logs, 'marie@iticparis.com').map((l) => l.id)).toEqual(['a']);
+  });
+
+  it('changer d’auteur retire une personne qui ne correspond plus', () => {
+    expect(personMatchesAuthor('STUDENT', 'staff')).toBe(false);
+    expect(personMatchesAuthor('ADMIN', 'staff')).toBe(true);
+    expect(personMatchesAuthor('ADVISOR', 'system')).toBe(false);
   });
 });

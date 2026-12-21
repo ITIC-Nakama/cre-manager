@@ -3,9 +3,12 @@ import { useTranslation } from 'react-i18next';
 import { Download, Loader2, X } from 'lucide-react';
 import CustomSelect from '../../../components/basics/CustomSelect';
 import DateInput from '../../../components/basics/DateInput';
-import { fetchAllAuditLogs, AUDIT_EXPORT_MAX_ROWS } from '../../../api-s/requests/AuditRequest';
+import { fetchAllAuditLogs, AUDIT_EXPORT_MAX_ROWS, type AuditPerson } from '../../../api-s/requests/AuditRequest';
 import { buildAuditLogsCsv, downloadCsv } from '../../../utils/csvExport';
-import { auditExportFilename, filterByAuthor, periodRange, type AuditAuthor, type AuditPeriod } from '../../../utils/auditExport';
+import {
+    auditExportFilename, filterByAuthor, filterByPerson, periodRange, personMatchesAuthor, type AuditAuthor, type AuditPeriod,
+} from '../../../utils/auditExport';
+import AuditPersonPicker from './AuditPersonPicker';
 import { AUDIT_ACTIONS } from '../../../utils/auditActionColors';
 
 export interface AuditExportInitial {
@@ -17,7 +20,7 @@ export interface AuditExportInitial {
 
 /**
  * « Télécharger le journal » (21/12/2026) : choix de la période, de l'auteur (étudiants ou personnel),
- * d'une personne et d'une action, puis export CSV de toutes les lignes correspondantes.
+ * d'une personne (choisie dans une liste, filtrée sur son e-mail exact) et d'une action, puis export CSV de toutes les lignes correspondantes.
  * Page réservée aux administrateurs (route et API).
  */
 export default function AuditExportDialog({ initial, onClose }: { initial: AuditExportInitial; onClose: () => void }) {
@@ -26,7 +29,9 @@ export default function AuditExportDialog({ initial, onClose }: { initial: Audit
     const [customFrom, setCustomFrom] = useState(initial.from ?? '');
     const [customTo, setCustomTo] = useState(initial.to ?? '');
     const [author, setAuthor] = useState<AuditAuthor>('all');
-    const [person, setPerson] = useState(initial.search ?? '');
+    const [person, setPerson] = useState<AuditPerson | null>(null);
+    /** Texte tapé dans le choix de la personne ; la recherche de l'écran sert de point de départ. */
+    const [personQuery, setPersonQuery] = useState(initial.search ?? '');
     const [action, setAction] = useState(initial.action ?? '');
     const [status, setStatus] = useState<'idle' | 'running' | 'empty' | 'error' | 'done'>('idle');
     const [rowCount, setRowCount] = useState(0);
@@ -42,25 +47,35 @@ export default function AuditExportDialog({ initial, onClose }: { initial: Audit
         ...AUDIT_ACTIONS.map((a) => ({ value: a, label: t(`dashboard.audit_page.actions.${a}`, { defaultValue: a }) })),
     ];
 
+    /** Un nom tapé mais pas choisi dans la liste ne filtre rien : on le dit au lieu de tout télécharger. */
+    const personPending = !person && personQuery.trim().length > 0;
+
+    const changeAuthor = (next: AuditAuthor) => {
+        setAuthor(next);
+        if (person && !personMatchesAuthor(person.role, next)) setPerson(null);
+        if (next === 'system') setPersonQuery('');
+    };
+
     const handleDownload = async () => {
+        if (personPending) return;
         setStatus('running');
         try {
             const range = periodRange(period, new Date(), { from: customFrom, to: customTo });
             const fetched = await fetchAllAuditLogs({
-                search: person.trim() || undefined,
+                search: person?.email,
                 action: action || undefined,
                 from: range.from,
                 to: range.to,
                 sort: 'createdAt,desc',
             });
-            const rows = filterByAuthor(fetched, author);
+            const rows = filterByAuthor(filterByPerson(fetched, person?.email), author);
             setRowCount(rows.length);
             if (rows.length === 0) {
                 setStatus('empty');
                 return;
             }
             const csv = buildAuditLogsCsv(rows, (a) => t(`dashboard.audit_page.actions.${a}`, { defaultValue: a }));
-            downloadCsv(csv, auditExportFilename(author, range));
+            downloadCsv(csv, auditExportFilename(author, range, person));
             setStatus('done');
         } catch {
             setStatus('error');
@@ -103,15 +118,21 @@ export default function AuditExportDialog({ initial, onClose }: { initial: Audit
 
                     <div className="flex flex-col gap-1.5">
                         <span className={labelClass}>{t('dashboard.audit_page.export_dialog.author')}</span>
-                        <CustomSelect value={author} options={authorOptions} className="w-full" onChange={(v) => setAuthor(v as AuditAuthor)} />
+                        <CustomSelect value={author} options={authorOptions} className="w-full" onChange={(v) => changeAuthor(v as AuditAuthor)} />
                     </div>
 
-                    <div className="flex flex-col gap-1.5">
-                        <label htmlFor="audit-export-person" className={labelClass}>{t('dashboard.audit_page.export_dialog.person')}</label>
-                        <input id="audit-export-person" type="text" value={person} onChange={(e) => setPerson(e.target.value)}
-                            placeholder={t('dashboard.audit_page.export_dialog.person_placeholder')}
-                            className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
-                    </div>
+                    {author !== 'system' && (
+                        <div className="flex flex-col gap-1.5">
+                            <span className={labelClass}>{t('dashboard.audit_page.export_dialog.person')}</span>
+                            <AuditPersonPicker scope={author} value={person} onChange={setPerson}
+                                query={personQuery} onQueryChange={setPersonQuery} />
+                            <p className={`text-xs ${personPending ? 'text-amber-700 dark:text-amber-300' : 'text-slate-500'}`}>
+                                {personPending
+                                    ? t('dashboard.audit_page.export_dialog.person_pending')
+                                    : t('dashboard.audit_page.export_dialog.person_hint')}
+                            </p>
+                        </div>
+                    )}
 
                     <div className="flex flex-col gap-1.5">
                         <span className={labelClass}>{t('dashboard.audit_page.export_dialog.action')}</span>
@@ -137,7 +158,7 @@ export default function AuditExportDialog({ initial, onClose }: { initial: Audit
                         className="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
                         {t('common.close', 'Fermer')}
                     </button>
-                    <button type="button" onClick={handleDownload} disabled={status === 'running'}
+                    <button type="button" onClick={handleDownload} disabled={status === 'running' || personPending}
                         className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#E2762F] text-white text-sm font-semibold hover:bg-[#c9661f] disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer">
                         {status === 'running' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
                         {status === 'running' ? t('dashboard.audit_page.export_running') : t('dashboard.audit_page.export_dialog.download')}
