@@ -79,3 +79,36 @@ export function exportAlumniCsv(contacts: import('../types/models/Alumni').Alumn
     link.click();
     URL.revokeObjectURL(url);
 }
+
+/**
+ * Journal d'audit en CSV (demande du 21/12/2026) : mêmes filtres que l'écran
+ * (recherche par nom ou e-mail d'un étudiant ou d'un membre du personnel, action, dates).
+ * `actionLabel` traduit le code de l'action ; l'IP et le navigateur restent hors export.
+ */
+export function buildAuditLogsCsv(
+    logs: import('../types/models/Audit').AuditLog[],
+    actionLabel: (action: string) => string = (action) => action,
+): string {
+    const headers = ['Date', 'Action', 'Description', 'Auteur', 'E-mail auteur', 'Rôle auteur', 'Cible', 'Identifiant cible'];
+    const rows = logs.map((log) => [
+        new Date(log.createdAt).toLocaleString('fr-FR'),
+        actionLabel(log.action),
+        log.description ?? '',
+        [log.actorFirstName, log.actorLastName].filter(Boolean).join(' '),
+        log.actorEmail ?? '',
+        log.actorRole ?? '',
+        log.targetType ?? '',
+        log.targetId ?? '',
+    ]);
+    return [headers, ...rows].map((row) => row.map(csvCell).join(',')).join('\n');
+}
+
+export function downloadCsv(csv: string, filename: string) {
+    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    link.click();
+    URL.revokeObjectURL(url);
+}

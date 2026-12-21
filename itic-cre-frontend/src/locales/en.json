@@ -1499,6 +1499,9 @@
       "mine_badge": "My advisor"
     },
     "audit_page": {
+      "export": "Download (CSV)",
+      "export_running": "Preparing…",
+      "export_error": "The download failed. Please try again.",
       "title": "Audit Log",
       "subtitle_one": "{{count}} entry recorded",
       "subtitle_other": "{{count}} entries recorded",

@@ -1499,6 +1499,9 @@
       "mine_badge": "Mon conseiller"
     },
     "audit_page": {
+      "export": "Télécharger (CSV)",
+      "export_running": "Préparation…",
+      "export_error": "Le téléchargement a échoué. Réessayez.",
       "title": "Journal d'audit",
       "subtitle_one": "{{count}} entrée enregistrée",
       "subtitle_other": "{{count}} entrées enregistrées",
