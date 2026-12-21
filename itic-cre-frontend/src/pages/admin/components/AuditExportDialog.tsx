@@ -87,9 +87,9 @@ export default function AuditExportDialog({ initial, onClose }: { initial: Audit
                 </div>
 
                 <div className="p-5 overflow-y-auto space-y-4">
-                    <div className="space-y-1.5">
+                    <div className="flex flex-col gap-1.5">
                         <span className={labelClass}>{t('dashboard.audit_page.export_dialog.period')}</span>
-                        <CustomSelect value={period} options={periodOptions} onChange={(v) => setPeriod(v as AuditPeriod)} />
+                        <CustomSelect value={period} options={periodOptions} className="w-full" onChange={(v) => setPeriod(v as AuditPeriod)} />
                         {period === 'custom' && (
                             <div className="flex items-center gap-2 text-sm text-slate-500 pt-1">
                                 <label htmlFor="audit-export-from" className="sr-only">{t('dashboard.audit_page.from_date')}</label>
@@ -101,21 +101,21 @@ export default function AuditExportDialog({ initial, onClose }: { initial: Audit
                         )}
                     </div>
 
-                    <div className="space-y-1.5">
+                    <div className="flex flex-col gap-1.5">
                         <span className={labelClass}>{t('dashboard.audit_page.export_dialog.author')}</span>
-                        <CustomSelect value={author} options={authorOptions} onChange={(v) => setAuthor(v as AuditAuthor)} />
+                        <CustomSelect value={author} options={authorOptions} className="w-full" onChange={(v) => setAuthor(v as AuditAuthor)} />
                     </div>
 
-                    <div className="space-y-1.5">
+                    <div className="flex flex-col gap-1.5">
                         <label htmlFor="audit-export-person" className={labelClass}>{t('dashboard.audit_page.export_dialog.person')}</label>
                         <input id="audit-export-person" type="text" value={person} onChange={(e) => setPerson(e.target.value)}
                             placeholder={t('dashboard.audit_page.export_dialog.person_placeholder')}
                             className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
                     </div>
 
-                    <div className="space-y-1.5">
+                    <div className="flex flex-col gap-1.5">
                         <span className={labelClass}>{t('dashboard.audit_page.export_dialog.action')}</span>
-                        <CustomSelect value={action} options={actionOptions} onChange={setAction} searchable />
+                        <CustomSelect value={action} options={actionOptions} className="w-full" onChange={setAction} searchable />
                     </div>
 
                     {status === 'empty' && (
