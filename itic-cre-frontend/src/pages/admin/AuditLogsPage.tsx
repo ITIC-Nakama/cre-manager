@@ -2,8 +2,7 @@ import { useState, useRef, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { renderTitleWithGradient } from '../../utils/titleUtils';
 import { Search, Loader2, ShieldCheck, SlidersHorizontal, X, Download } from 'lucide-react';
-import { fetchAllAuditLogs } from '../../api-s/requests/AuditRequest';
-import { buildAuditLogsCsv, downloadCsv } from '../../utils/csvExport';
+import AuditExportDialog from './components/AuditExportDialog';
 
 import { useAuditLogsInfinite } from '../../hooks/useAudit';
 import { AUDIT_ACTIONS, auditActionColor } from '../../utils/auditActionColors';
@@ -67,25 +66,7 @@ export default function AuditLogsPage() {
     })),
   ];
 
-  const [isExporting, setIsExporting] = useState(false);
-  const [exportError, setExportError] = useState(false);
-
-  /** Télécharge tout le journal qui correspond aux filtres affichés (et pas seulement les lignes déjà chargées). */
-  const handleExport = async () => {
-    setIsExporting(true);
-    setExportError(false);
-    try {
-      const all = await fetchAllAuditLogs({
-        search: params.search, action: params.action, from: params.from, to: params.to, sort: params.sort,
-      });
-      const csv = buildAuditLogsCsv(all, (action) => t(`dashboard.audit_page.actions.${action}`, { defaultValue: action }));
-      downloadCsv(csv, `journal-audit-${new Date().toISOString().slice(0, 10)}.csv`);
-    } catch {
-      setExportError(true);
-    } finally {
-      setIsExporting(false);
-    }
-  };
+  const [exportOpen, setExportOpen] = useState(false);
 
   const handleSearch = (value: string) => {
     setSearch(value);
@@ -165,16 +146,12 @@ export default function AuditLogsPage() {
         {isFetching && !isLoading && <Loader2 className="h-4 w-4 text-slate-400 animate-spin" />}
         <button
           type="button"
-          onClick={handleExport}
-          disabled={isExporting || totalElements === 0}
+          onClick={() => setExportOpen(true)}
           className="ml-auto inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#E2762F] text-white text-sm font-semibold hover:bg-[#c9661f] disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
         >
-          {isExporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-          {isExporting ? t('dashboard.audit_page.export_running') : t('dashboard.audit_page.export')}
+          <Download className="h-4 w-4" />
+          {t('dashboard.audit_page.export')}
         </button>
-        {exportError && (
-          <p role="alert" className="w-full text-sm text-red-600 dark:text-red-400">{t('dashboard.audit_page.export_error')}</p>
-        )}
       </div>
       </div>
 
@@ -237,6 +214,12 @@ export default function AuditLogsPage() {
           />
         )}
       </div>
+      {exportOpen && (
+        <AuditExportDialog
+          initial={{ search: debouncedSearch || undefined, action: actionFilter || undefined, from: fromDate || undefined, to: toDate || undefined }}
+          onClose={() => setExportOpen(false)}
+        />
+      )}
     </div>
   );
 }
