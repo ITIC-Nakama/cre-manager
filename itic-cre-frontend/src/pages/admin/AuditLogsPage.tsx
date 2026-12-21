@@ -1,7 +1,8 @@
 import { useState, useRef, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { renderTitleWithGradient } from '../../utils/titleUtils';
-import { Search, Loader2, ShieldCheck, SlidersHorizontal, X } from 'lucide-react';
+import { Search, Loader2, ShieldCheck, SlidersHorizontal, X, Download } from 'lucide-react';
+import AuditExportDialog from './components/AuditExportDialog';
 
 import { useAuditLogsInfinite } from '../../hooks/useAudit';
 import { AUDIT_ACTIONS, auditActionColor } from '../../utils/auditActionColors';
@@ -64,6 +65,8 @@ export default function AuditLogsPage() {
       label: t(`dashboard.audit_page.actions.${action}`, { defaultValue: action }),
     })),
   ];
+
+  const [exportOpen, setExportOpen] = useState(false);
 
   const handleSearch = (value: string) => {
     setSearch(value);
@@ -141,6 +144,14 @@ export default function AuditLogsPage() {
           <DateInput id="audit-to" value={toDate} min={fromDate || undefined} onChange={handleToDateChange} />
         </div>
         {isFetching && !isLoading && <Loader2 className="h-4 w-4 text-slate-400 animate-spin" />}
+        <button
+          type="button"
+          onClick={() => setExportOpen(true)}
+          className="ml-auto inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#E2762F] text-white text-sm font-semibold hover:bg-[#c9661f] disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
+        >
+          <Download className="h-4 w-4" />
+          {t('dashboard.audit_page.export')}
+        </button>
       </div>
       </div>
 
@@ -203,6 +214,12 @@ export default function AuditLogsPage() {
           />
         )}
       </div>
+      {exportOpen && (
+        <AuditExportDialog
+          initial={{ search: debouncedSearch || undefined, action: actionFilter || undefined, from: fromDate || undefined, to: toDate || undefined }}
+          onClose={() => setExportOpen(false)}
+        />
+      )}
     </div>
   );
 }

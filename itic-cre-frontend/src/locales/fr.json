@@ -1499,6 +1499,9 @@
       "mine_badge": "Mon conseiller"
     },
     "audit_page": {
+      "export": "Télécharger le journal",
+      "export_running": "Préparation…",
+      "export_error": "Le téléchargement a échoué. Réessayez.",
       "title": "Journal d'audit",
       "subtitle_one": "{{count}} entrée enregistrée",
       "subtitle_other": "{{count}} entrées enregistrées",
@@ -1560,7 +1563,31 @@
       "pagination": {
         "info": "Page {{current}} sur {{total}} — {{count}} entrées"
       },
-      "subtitle": "Consultez l'historique des actions et évènements de sécurité sur la plateforme."
+      "subtitle": "Consultez l'historique des actions et évènements de sécurité sur la plateforme.",
+      "export_dialog": {
+        "title": "Télécharger le journal d'audit",
+        "subtitle": "Fichier CSV, ouvrable dans Excel. Toutes les lignes correspondantes, pas seulement celles affichées.",
+        "period": "Période",
+        "period_all": "Tout le journal",
+        "period_today": "Aujourd'hui",
+        "period_last7": "7 derniers jours",
+        "period_last30": "30 derniers jours",
+        "period_thisMonth": "Ce mois-ci",
+        "period_custom": "Dates personnalisées",
+        "author": "Auteur des actions",
+        "author_all": "Tout le monde",
+        "author_students": "Étudiants",
+        "author_staff": "Personnel (conseillers et administrateurs)",
+        "author_system": "Sans compte (entreprises, système)",
+        "person": "Une personne en particulier (facultatif)",
+        "person_placeholder": "Nom, prénom ou e-mail",
+        "action": "Action",
+        "download": "Télécharger",
+        "empty": "Aucune ligne ne correspond à ces critères.",
+        "done_one": "{{count}} ligne téléchargée.",
+        "done_other": "{{count}} lignes téléchargées.",
+        "truncated": "Limite de {{max}} lignes atteinte : réduisez la période."
+      }
     },
     "parametres": {
       "profile": {

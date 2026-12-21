@@ -1499,6 +1499,9 @@
       "mine_badge": "My advisor"
     },
     "audit_page": {
+      "export": "Download the log",
+      "export_running": "Preparing…",
+      "export_error": "The download failed. Please try again.",
       "title": "Audit Log",
       "subtitle_one": "{{count}} entry recorded",
       "subtitle_other": "{{count}} entries recorded",
@@ -1560,7 +1563,31 @@
       "pagination": {
         "info": "Page {{current}} of {{total}} — {{count}} entries"
       },
-      "subtitle": "View security and action audit logs."
+      "subtitle": "View security and action audit logs.",
+      "export_dialog": {
+        "title": "Download the audit log",
+        "subtitle": "CSV file, opens in Excel. Every matching row, not only those on screen.",
+        "period": "Period",
+        "period_all": "Whole log",
+        "period_today": "Today",
+        "period_last7": "Last 7 days",
+        "period_last30": "Last 30 days",
+        "period_thisMonth": "This month",
+        "period_custom": "Custom dates",
+        "author": "Who performed the actions",
+        "author_all": "Everyone",
+        "author_students": "Students",
+        "author_staff": "Staff (advisors and administrators)",
+        "author_system": "No account (companies, system)",
+        "person": "A specific person (optional)",
+        "person_placeholder": "Name or e-mail",
+        "action": "Action",
+        "download": "Download",
+        "empty": "No row matches these criteria.",
+        "done_one": "{{count}} row downloaded.",
+        "done_other": "{{count}} rows downloaded.",
+        "truncated": "{{max}}-row limit reached: narrow the period."
+      }
     },
     "parametres": {
       "profile": {
