@@ -70,25 +70,6 @@ describe('Points 2 et 3 : noms complets et niveaux Bac+', () => {
     });
 });
 
-describe('Point 1 : recherche sans résultat', () => {
-    it('formations du domaine le plus proche, « Déposer une offre » et « Le Pôle Entreprises cherche pour vous »', async () => {
-        serve({ query: 'commerce export', total: 0, groups: [], suggestions: [
-            { slug: 'bts-ci1a', displayName: 'Commerce international · 1re année', level: 'BTS', domain: 'Commerce', cvCount: 7 },
-        ] });
-        mount('/entreprise/candidats?q=commerce%20export');
-        await settle(700);
-        await settle();
-        const empty = screen.getByTestId('search-empty');
-        const suggestion = within(screen.getByTestId('search-suggestions')).getByRole('link');
-        expect(suggestion.getAttribute('href')).toBe('/entreprise/candidats/bts-ci1a');
-        expect(suggestion.textContent).toContain('Commerce international · 1re année');
-        expect(within(empty).getByTestId('search-empty-deposit').getAttribute('href')).toBe('/entreprise/deposer-une-offre');
-        fireEvent.click(within(empty).getByTestId('search-empty-contact'));
-        const dialog = screen.getByRole('dialog', { name: 'Contactez-nous' });
-        expect((within(dialog).getByLabelText(/^Message/) as HTMLTextAreaElement).value).toContain('« commerce export »');
-    });
-});
-
 describe('Point 5 : « Déposer une offre » depuis un profil', () => {
     it('formation du profil cochée d’avance, mention du profil, liste des formations groupée par niveau', async () => {
         serve();

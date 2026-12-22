@@ -179,7 +179,7 @@ class CompanyAccessIntegrationTest {
             List<Map<String, Object>> cards = JsonPath.read(body, "$.data.candidates[?(@.id == '" + zephyrine.getId() + "')]");
             assertThat(cards).hasSize(1);
             assertThat(cards.get(0)).containsOnlyKeys("id", "name", "initials", "formation", "rhythm", "availability", "zone", "skills",
-                    "skillsDeclared", "hasGithub", "hasPortfolio")
+                    "skillsDeclared", "hasGithub", "hasPortfolio", "hasPhoto")
                     .containsEntry("name", "Zéphyrine Q.").containsEntry("initials", "ZQ").containsEntry("zone", "Seine-Saint-Denis (93)");
         }
         // Sans accès : profil complet et CV refusés (le formulaire s'ouvre côté site).

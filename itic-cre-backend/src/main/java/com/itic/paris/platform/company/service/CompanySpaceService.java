@@ -17,6 +17,10 @@ import com.itic.paris.platform.cv.model.CV;
 import com.itic.paris.platform.cv.model.CvDraft;
 import com.itic.paris.platform.cv.model.CvSource;
 import com.itic.paris.platform.cv.repository.CvDraftRepository;
+import com.itic.paris.platform.cv.repository.CvPhotoRepository;
+import com.itic.paris.platform.cv.model.CvPhotoFormat;
+import com.itic.paris.platform.cv.service.CvPhotoService;
+import com.itic.paris.platform.company.repository.CompanySpaceOfferRepository;
 import com.itic.paris.platform.geo.DepartmentNames;
 import com.itic.paris.platform.geo.PostalCodes;
 import com.itic.paris.platform.shared.local.MessageKey;
@@ -98,9 +102,17 @@ public class CompanySpaceService {
     /** skillsDeclared (lot 15.4) : compétences saisies par l'étudiant (carte : « déclarées par l'étudiant »). */
     /** name (lot 15.8, point 4) : « Inès B. » — prénom et initiale du nom ; initials : « IB » (pastille). */
     /** hasGithub, hasPortfolio (lot 15.9) : indicateurs seulement — les liens restent réservés aux entreprises avec accès. */
+    /**
+     * hasPhoto (corrections du 22/12) : l'étudiant a choisi d'afficher sa photo sur son CV et en a une. L'image passe
+     * par {@link #candidatePhoto} : réduite à quelques pixels (floue) tant que l'entreprise n'a proposé aucune offre.
+     */
     public record Candidate(UUID id, String name, String initials, String formation, String rhythm, String availability,
                             String zone, List<String> skills, boolean skillsDeclared, boolean hasGithub,
-                            boolean hasPortfolio) {
+                            boolean hasPortfolio, boolean hasPhoto) {
+    }
+
+    /** Image JPEG d'une carte : nette (entreprise qui a proposé une offre) ou réduite à quelques pixels. */
+    public record CandidatePhoto(byte[] jpeg, boolean sharp) {
     }
 
     /**
@@ -139,6 +151,9 @@ public class CompanySpaceService {
     private final CvDraftRepository cvDraftRepository;
     private final com.itic.paris.platform.matching.CvTextService cvTextService;
     private final com.itic.paris.platform.portfolio.StudentLinksService linksService;
+    private final CvPhotoRepository cvPhotoRepository;
+    private final CvPhotoService cvPhotoService;
+    private final CompanySpaceOfferRepository offerRepository;
 
     @Value("${app.company-space.search-warmup.enabled:true}")
     private boolean searchWarmup;
@@ -215,11 +230,13 @@ public class CompanySpaceService {
     private ProgramPage buildPage(CompanySpaceProgram program, CompanySpaceSettings settings) {
         List<CV> cvs = eligibleCvs(program);
         Map<UUID, CvDraft> drafts = drafts(cvs);
+        Set<UUID> photoOwners = photoOwners(cvs);
         List<Candidate> candidates = cvs.stream().map(cv -> {
             Student s = cv.getStudent();
             KeySkills skills = keySkills(cv, drafts.get(s.getId()));
             return new Candidate(s.getId(), cardName(s), initials(s), program.displayName(), program.getRhythm(),
-                    program.getAvailability(), zone(s), skills.skills(), skills.declared(), hasGithub(s), hasPortfolio(s));
+                    program.getAvailability(), zone(s), skills.skills(), skills.declared(), hasGithub(s), hasPortfolio(s),
+                    showsPhoto(cv, drafts.get(s.getId()), photoOwners));
         }).toList();
         String intro = settings.getPromotionIntro().replace("{formation}", program.levelAndName());
         return new ProgramPage(texts(settings), program.getSlug(), program.getLevel().name(), program.getDomain(),
@@ -285,13 +302,15 @@ public class CompanySpaceService {
             List<CV> cvs = eligibleCvs(program);
             cvCounts.put(program.getId(), cvs.size());
             Map<UUID, CvDraft> drafts = drafts(cvs);
+            Set<UUID> photoOwners = photoOwners(cvs);
             List<String> programTexts = programTexts(program);
             List<Hit> hits = new ArrayList<>();
             for (CV cv : cvs) {
                 Student s = cv.getStudent();
                 KeySkills skills = keySkills(cv, drafts.get(s.getId()));
                 Candidate card = new Candidate(s.getId(), cardName(s), initials(s), program.displayName(), program.getRhythm(),
-                        program.getAvailability(), zone(s), skills.skills(), skills.declared(), hasGithub(s), hasPortfolio(s));
+                        program.getAvailability(), zone(s), skills.skills(), skills.declared(), hasGithub(s), hasPortfolio(s),
+                        showsPhoto(cv, drafts.get(s.getId()), photoOwners));
                 List<String> cardTexts = new ArrayList<>(programTexts);
                 cardTexts.add(card.rhythm() == null ? "" : card.rhythm());
                 cardTexts.add(card.availability() == null ? "" : card.availability());
@@ -762,6 +781,69 @@ public class CompanySpaceService {
         }
         return cvDraftRepository.findByStudentIdIn(builderStudents).stream()
                 .collect(Collectors.toMap(d -> d.getStudent().getId(), d -> d, (a, b) -> a));
+    }
+
+    // ─── Corrections du 22/12 : photo des cartes ────────────────────────────────────────
+
+    /** Côté de la photo nette (px) et de la version floue envoyée aux entreprises sans offre proposée. */
+    static final int SHARP_SIDE = 192;
+    static final int BLURRED_SIDE = 8;
+
+    /** Étudiants du lot qui ont une photo propre au CV (une requête pour toute la page). */
+    private Set<UUID> photoOwners(List<CV> cvs) {
+        List<UUID> ids = cvs.stream().filter(cv -> cv.getSource() == CvSource.BUILDER)
+                .map(cv -> cv.getStudent().getId()).toList();
+        if (ids.isEmpty()) {
+            return Set.of();
+        }
+        return cvPhotoRepository.findAllById(ids).stream().map(p -> p.getStudentId()).collect(Collectors.toSet());
+    }
+
+    /**
+     * La photo n'apparaît que si l'étudiant l'a choisie pour son CV (case « Afficher ma photo » du générateur) et en a
+     * une (photo du CV ou photo de profil) : jamais une photo qu'il n'a pas décidé de montrer aux entreprises.
+     */
+    static boolean showsPhoto(CV cv, CvDraft draft, Set<UUID> photoOwners) {
+        if (cv.getSource() != CvSource.BUILDER || draft == null || draft.getData() == null
+                || draft.getData().getIdentite() == null
+                || !Boolean.TRUE.equals(draft.getData().getIdentite().getAfficherPhoto())) {
+            return false;
+        }
+        Student s = cv.getStudent();
+        return photoOwners.contains(s.getId()) || (s.getProfilePicture() != null && !s.getProfilePicture().isBlank());
+    }
+
+    /** Une entreprise voit les photos nettes dès qu'elle a proposé au moins une offre (e-mail prouvé). */
+    public boolean seesSharpPhotos(Optional<CompanySpaceCompany> company) {
+        return company.map(c -> offerRepository.existsByCompanyIdAndConfirmedAtIsNotNull(c.getId())).orElse(false);
+    }
+
+    /**
+     * Photo d'une carte. Floue : l'image est réduite côté serveur à {@value #BLURRED_SIDE} pixels de côté, le visage
+     * ne peut donc pas être retrouvé depuis le navigateur. 404 si la photo n'est pas montrée (voir {@link #showsPhoto}).
+     */
+    @Transactional(readOnly = true)
+    public CandidatePhoto candidatePhoto(String slug, UUID studentId, String key, String clientIp, String accessToken) {
+        settingsService.requireAccess(key);
+        if (!rateLimiter.tryAcquire("company-space-photo:ip:" + clientIp, readsPerIp * 4, Duration.ofMinutes(15))) {
+            throw new AppException(HttpStatus.TOO_MANY_REQUESTS, MessageKey.TOO_MANY_REQUESTS);
+        }
+        CompanySpaceProgram program = programRepository.findBySlug(slug)
+                .filter(CompanySpaceProgram::isVisible)
+                .orElseThrow(CompanySpaceSettingsService::notFound);
+        CV cv = eligibleCvs(program).stream().filter(c -> c.getStudent().getId().equals(studentId)).findFirst()
+                .orElseThrow(CompanySpaceSettingsService::notFound);
+        Student s = cv.getStudent();
+        CvDraft draft = cvDraftRepository.findByStudentId(s.getId()).orElse(null);
+        if (!showsPhoto(cv, draft, cvPhotoRepository.existsById(s.getId()) ? Set.of(s.getId()) : Set.of())) {
+            throw CompanySpaceSettingsService.notFound();
+        }
+        byte[] rendered = cvPhotoService.render(s, CvPhotoFormat.SQUARE);
+        if (rendered == null) {
+            throw CompanySpaceSettingsService.notFound();
+        }
+        boolean sharp = seesSharpPhotos(accessService.current(accessToken));
+        return new CandidatePhoto(CandidatePhotos.square(rendered, sharp ? SHARP_SIDE : BLURRED_SIDE), sharp);
     }
 
     private static boolean hasGithub(Student s) {

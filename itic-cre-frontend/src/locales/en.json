@@ -2674,6 +2674,7 @@
       "filtered_count": "{{count}} profile(s) out of {{total}}"
     },
     "card": {
+      "photo_blurred": "Photo visible after your first offer",
       "formation": "Programme",
       "promotion": "Class",
       "rhythm": "Schedule",

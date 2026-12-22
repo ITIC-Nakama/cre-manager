@@ -237,6 +237,8 @@ describe('Lot 15.7 : pop-up d’annonce du forum', () => {
         await settle();
         const announce = screen.getByTestId('forum-announce');
         expect(announce.textContent).toContain('Forum alternance ITIC Paris');
+        // Corrections du 22/12 (Jules) : plus de phrase de description sous le lieu.
+        expect(announce.textContent).not.toMatch(/Rencontrez nos candidats|entrée est gratuite/);
         // Date mise en avant (demande de Jules, 16/12) : « 21 » en grand, mois, jour et année, phrase complète pour les lecteurs d'écran.
         const bigDate = screen.getByTestId('forum-announce-date');
         expect(bigDate.getAttribute('aria-label')).toBe('Mercredi 21 avril 2027');

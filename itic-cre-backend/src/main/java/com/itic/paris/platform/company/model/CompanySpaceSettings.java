@@ -19,7 +19,7 @@ public class CompanySpaceSettings {
     public static final int SINGLETON_ID = 1;
     public static final String DEFAULT_COLOR_BTS = "#06b6d4";
     public static final String DEFAULT_COLOR_BACHELOR = "#3b82f6";
-    public static final String DEFAULT_COLOR_MASTERE = "#8b5cf6";
+    public static final String DEFAULT_COLOR_MASTERE = "#f97316";
     public static final int DEFAULT_ACCESS_LINK_DAYS = 30;
     public static final int DEFAULT_OFFER_DAILY_CAP = 3;
     public static final int DEFAULT_COMPANY_RETENTION_MONTHS = 12;

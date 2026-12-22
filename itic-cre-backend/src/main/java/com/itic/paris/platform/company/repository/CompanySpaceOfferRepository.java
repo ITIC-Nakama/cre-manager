@@ -19,6 +19,9 @@ public interface CompanySpaceOfferRepository extends JpaRepository<CompanySpaceO
 
     List<CompanySpaceOffer> findByCompanyIdOrderByCreatedAtDesc(UUID companyId);
 
+    /** Corrections du 22/12 : l'entreprise a déjà proposé une offre (e-mail prouvé) : photos des cartes nettes. */
+    boolean existsByCompanyIdAndConfirmedAtIsNotNull(UUID companyId);
+
     /** Offres en attente de la preuve de l'e-mail (lien pas encore ouvert). */
     List<CompanySpaceOffer> findByCompanyIdAndConfirmedAtIsNull(UUID companyId);
 

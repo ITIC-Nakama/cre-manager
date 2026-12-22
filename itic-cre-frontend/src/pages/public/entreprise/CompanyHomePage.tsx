@@ -1,7 +1,7 @@
-import { useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useRef } from 'react';
+import { Link } from 'react-router-dom';
 import { motion, useScroll, useTransform } from 'motion/react';
-import { ArrowRight, BadgeCheck, ChevronDown, FileCheck2, Search, ShieldCheck, Sparkles } from 'lucide-react';
+import { ArrowRight, BadgeCheck, ChevronDown, FileCheck2, ShieldCheck, Sparkles } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { LEVEL_LABEL, levelColor } from '../../../components/company/levelColors';
 import { CountUp, DiagonalReveal, Reveal, WordReveal } from '../../../components/company/motionKit';
@@ -21,9 +21,7 @@ const EMPLOYERS = ['Air France', 'SNCF', 'Leroy Merlin', 'McDonald’s France', 
  */
 export default function CompanyHomePage() {
     const { t } = useTranslation();
-    const navigate = useNavigate();
     const { data } = useCompanyDirectory();
-    const [heroQuery, setHeroQuery] = useState('');
     const heroRef = useRef<HTMLElement>(null);
     const { scrollYProgress } = useScroll({ target: heroRef, offset: ['start start', 'end start'] });
     const parallaxY = useTransform(scrollYProgress, [0, 1], ['0%', '16%']);
@@ -69,27 +67,7 @@ export default function CompanyHomePage() {
                                     {data.texts.homeIntro}
                                 </motion.p>
                             )}
-                            {/* « Je cherche… » : la même recherche que l'annuaire, lancée depuis l'affiche. */}
-                            <motion.form className="mt-9 flex w-full max-w-xl items-center gap-2"
-                                initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }}
-                                transition={{ duration: 0.6, ease: EASE, delay: 1 }}
-                                onSubmit={(e) => {
-                                    e.preventDefault();
-                                    tapFeedback();
-                                    navigate(`/entreprise/candidats${heroQuery.trim() ? `?q=${encodeURIComponent(heroQuery.trim())}` : ''}`);
-                                }}>
-                                <label className="relative min-w-0 flex-1">
-                                    <span className="sr-only">{t('company.search.label', 'Je cherche un profil')}</span>
-                                    <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-white/60" aria-hidden="true" />
-                                    <input type="search" value={heroQuery} onChange={(e) => setHeroQuery(e.target.value)} data-testid="hero-search"
-                                        placeholder={t('company.search.placeholder_v2', 'Je cherche… (ex. : commerce, RH, 93, Excel)')}
-                                        className="min-h-[48px] w-full rounded-full border border-white/25 bg-white/10 py-3 pl-12 pr-4 text-[15px] font-medium text-white placeholder:text-white/55 backdrop-blur outline-none transition-colors focus:border-white/60 focus:ring-2 focus:ring-white/30" />
-                                </label>
-                                <button type="submit" className="ee-btn ee-btn-primary !px-5" aria-label={t('company.search.go', 'Chercher')}>
-                                    <Search className="h-4 w-4" aria-hidden="true" />
-                                </button>
-                            </motion.form>
-                            <motion.div className="mt-5 flex flex-wrap items-center gap-3"
+                            <motion.div className="mt-9 flex flex-wrap items-center gap-3"
                                 initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }}
                                 transition={{ duration: 0.6, ease: EASE, delay: 1.1 }}>
                                 <Link to="/entreprise/candidats" viewTransition onClick={tapFeedback} className="ee-btn ee-btn-primary">

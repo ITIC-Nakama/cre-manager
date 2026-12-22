@@ -221,11 +221,11 @@ class CompanySpaceIntegrationTest {
     void levelColors() throws Exception {
         String directory = publicJson(get("/public/entreprise/annuaire"));
         assertThat(JsonPath.<java.util.Map<String, String>>read(directory, "$.data.levelColors"))
-                .containsEntry("BTS", "#06b6d4").containsEntry("BACHELOR", "#3b82f6").containsEntry("MASTERE", "#8b5cf6");
+                .containsEntry("BTS", "#06b6d4").containsEntry("BACHELOR", "#3b82f6").containsEntry("MASTERE", "#f97316");
 
         perform(put("/company-space/settings").contentType(MediaType.APPLICATION_JSON).content("{\"levelColorBts\":\"#FF8800\"}"), admin)
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.levelColorBts").value("#ff8800"))
-                .andExpect(jsonPath("$.data.levelColorMastere").value("#8b5cf6"));
+                .andExpect(jsonPath("$.data.levelColorMastere").value("#f97316"));
         entityManager.flush();
         assertThat(JsonPath.<String>read(publicJson(get("/public/entreprise/annuaire")), "$.data.levelColors.BTS")).isEqualTo("#ff8800");
         assertThat(audited("couleurs des niveaux modifiées (BTS #ff8800)")).isTrue();
@@ -280,7 +280,7 @@ class CompanySpaceIntegrationTest {
         assertThat(cards).hasSize(1);
         // Lot 15.8 (point 4) : « Prénom N. » ; point 2 : nom complet de la formation.
         assertThat(cards.get(0)).containsOnlyKeys("id", "name", "initials", "formation", "rhythm", "availability", "zone", "skills",
-                "skillsDeclared", "hasGithub", "hasPortfolio")
+                "skillsDeclared", "hasGithub", "hasPortfolio", "hasPhoto")
                 .containsEntry("name", "Lina E.").containsEntry("initials", "LE").containsEntry("zone", "Paris (75)")
                 .containsEntry("formation", "Ressources humaines")
                 .containsEntry("rhythm", "2 jours école / 3 jours entreprise").containsEntry("availability", "Septembre 2026");

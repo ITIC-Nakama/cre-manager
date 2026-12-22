@@ -102,9 +102,10 @@ public class CompanyAccessService {
     }
 
     /** Ce que le navigateur sait de son accès (préremplissage de « Ce profil m'intéresse »). */
+    /** photosVisible (corrections du 22/12) : l'entreprise a déjà proposé une offre, les photos des cartes sont nettes. */
     public record AccessInfo(boolean active, String companyName, String contactName, String email, String phone,
-                             Instant expiresAt) {
-        static final AccessInfo NONE = new AccessInfo(false, null, null, null, null, null);
+                             Instant expiresAt, boolean photosVisible) {
+        static final AccessInfo NONE = new AccessInfo(false, null, null, null, null, null, false);
     }
 
     /** Accès ouvert : le jeton brut (pour le cookie) et ce qu'on montre à l'entreprise. */
@@ -491,7 +492,7 @@ public class CompanyAccessService {
     @Transactional
     public AccessInfo me(String rawToken) {
         Instant now = Instant.now();
-        return find(rawToken).filter(t -> t.isUsable(now)).map(CompanyAccessService::info).orElse(AccessInfo.NONE);
+        return find(rawToken).filter(t -> t.isUsable(now)).map(this::info).orElse(AccessInfo.NONE);
     }
 
     /** Profil complet ou CV : l'entreprise doit avoir un accès valable (sinon 403, le formulaire s'ouvre). */
@@ -869,9 +870,10 @@ public class CompanyAccessService {
         return tokenRepository.findByTokenHash(hash(rawToken));
     }
 
-    private static AccessInfo info(CompanySpaceAccessToken t) {
+    private AccessInfo info(CompanySpaceAccessToken t) {
         CompanySpaceCompany c = t.getCompany();
-        return new AccessInfo(true, c.getCompanyName(), c.getContactName(), c.getEmail(), c.getPhone(), t.getExpiresAt());
+        return new AccessInfo(true, c.getCompanyName(), c.getContactName(), c.getEmail(), c.getPhone(), t.getExpiresAt(),
+                offerRepository.existsByCompanyIdAndConfirmedAtIsNotNull(c.getId()));
     }
 
     private CompanySpaceCompany company(UUID id) {

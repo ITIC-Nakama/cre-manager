@@ -148,7 +148,7 @@ class CompanySpaceLot156Step3IntegrationTest {
         List<Map<String, Object>> cards = JsonPath.read(body, "$.data.groups[0].candidates[*]");
         assertThat(cards).hasSize(1);
         assertThat(cards.get(0)).containsOnlyKeys("id", "name", "initials", "formation", "rhythm", "availability", "zone",
-                "skills", "skillsDeclared", "hasGithub", "hasPortfolio").containsEntry("name", "Vera Z.").containsEntry("initials", "VZ");
+                "skills", "skillsDeclared", "hasGithub", "hasPortfolio", "hasPhoto").containsEntry("name", "Vera Z.").containsEntry("initials", "VZ");
         // §27 : jamais un nom de famille, un e-mail ou un téléphone — ni rien des exclus (lot 15.8 : prénom sur la carte).
         assertThat(body).doesNotContain("Zorgvisible", "vera.step3@itic.fr",
                 "Karim", "Zorgcontrat", "Omar", "Zorgmasque", "Nina", "Zorgbrouillon");
