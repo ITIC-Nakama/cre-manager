@@ -51,18 +51,19 @@ public final class ProgramPublicNames {
         bachelor("RH", "Ressources humaines");
         bachelor("FCG", "Finance et contrôle de gestion (FCG)");
         // Mastère · Bac+5
-        mastere("Cyber - M1", "Cybersécurité · M1 (1re année)");
-        mastere("Cyber - M2", "Cybersécurité · M2 (2e année)");
-        mastere("Fullstack - M1", "Développeur full stack · M1");
-        mastere("Fullstack - M2", "Développeur full stack · M2");
-        mastere("MSC - M1", "Commerce · M1");
-        mastere("MSC - M2", "Commerce · M2");
-        mastere("Communication - M1", "Communication · M1");
-        mastere("Communication - M2", "Communication · M2");
-        mastere("MRH - M1", "Ressources humaines · M1");
-        mastere("MRH - M2", "Ressources humaines · M2");
-        mastere("MSFO - M1", "Finance · M1");
-        mastere("MSFO - M2", "Finance · M2");
+        // Corrections du 22/12 (Jules) : l'année en clair comme pour les BTS (« 1re année »), jamais « M1 » ou « M2 ».
+        mastere("Cyber - M1", "Cybersécurité · 1re année");
+        mastere("Cyber - M2", "Cybersécurité · 2e année");
+        mastere("Fullstack - M1", "Développeur full stack · 1re année");
+        mastere("Fullstack - M2", "Développeur full stack · 2e année");
+        mastere("MSC - M1", "Commerce · 1re année");
+        mastere("MSC - M2", "Commerce · 2e année");
+        mastere("Communication - M1", "Communication · 1re année");
+        mastere("Communication - M2", "Communication · 2e année");
+        mastere("MRH - M1", "Ressources humaines · 1re année");
+        mastere("MRH - M2", "Ressources humaines · 2e année");
+        mastere("MSFO - M1", "Finance · 1re année");
+        mastere("MSFO - M2", "Finance · 2e année");
     }
 
     private ProgramPublicNames() {

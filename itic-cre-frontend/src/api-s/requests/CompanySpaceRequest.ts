@@ -44,6 +44,8 @@ export interface CompanyCandidate {
     /** Lot 15.9 : le talent a un GitHub / un portfolio (sans accès : simple indicateur, jamais le lien). */
     hasGithub?: boolean;
     hasPortfolio?: boolean;
+    /** Corrections du 22/12 : l'étudiant a mis sa photo sur son CV (floue tant qu'aucune offre n'est proposée). */
+    hasPhoto?: boolean;
 }
 
 /** Lot 15.2 : profil complet, seulement avec un accès valable (consultation enregistrée côté serveur). */
@@ -76,6 +78,8 @@ export interface CompanyAccess {
     email: string | null;
     phone: string | null;
     expiresAt: string | null;
+    /** Corrections du 22/12 : l'entreprise a déjà proposé une offre, les photos des cartes sont nettes. */
+    photosVisible?: boolean;
 }
 
 /** Lot 15.2 : formulaire à deux choix. offer* : seulement pour « J'ai un poste à pourvoir ». */
@@ -232,6 +236,16 @@ export function fetchCompanyDirectory(): Promise<CompanyDirectory> {
 export function fetchCompanyProgram(slug: string): Promise<CompanyProgramPage> {
     return apiClient.get(`/public/entreprise/formations/${encodeURIComponent(slug)}`, { params: keyParams() })
         .then((r) => unwrap<CompanyProgramPage>(r));
+}
+
+/**
+ * Corrections du 22/12 : photo d'une carte, en mémoire (le cookie d'accès part avec la requête). Le serveur décide
+ * seul de la netteté : sans offre proposée, il n'envoie qu'une image de quelques pixels.
+ */
+export function fetchCandidatePhoto(slug: string, studentId: string): Promise<Blob> {
+    return apiClient.get(`/public/entreprise/formations/${encodeURIComponent(slug)}/candidats/${encodeURIComponent(studentId)}/photo`,
+        { params: keyParams(), responseType: 'blob' })
+        .then((r) => r.data as Blob);
 }
 
 /** Chemin d'API du PDF d'un CV (lien signé valable 15 minutes), lu en mémoire par la visionneuse du CRE. */

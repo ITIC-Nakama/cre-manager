@@ -144,9 +144,6 @@ export default function EeForumAnnounce({ suspended = false }: {
                             <p className="mt-2 flex items-start gap-2 text-sm text-[#6e6e73]">
                                 <MapPin className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />{data.place}
                             </p>
-                            <p className="ee-body mt-3 text-[#6e6e73]">
-                                {t('company.forum.announce_text', 'Rencontrez nos candidats à l’alternance en personne. L’entrée est gratuite pour les entreprises, sur inscription.')}
-                            </p>
                             <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                                 <button type="button" onClick={close} className="ee-btn ee-btn-quiet !text-[15px]">
                                     {t('company.request.close', 'Fermer')}

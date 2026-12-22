@@ -12,6 +12,7 @@ import { COMPANY_ACCESS_KEY, useCompanyAccess } from './useCompanyAccess';
 import { Reveal } from './motionKit';
 import { formationPhoto } from './photos';
 import { Photo } from './Photo';
+import CandidateAvatar from './CandidateAvatar';
 import { tapFeedback } from './feedback';
 import type { CompanyCandidate, CompanyProgramPage } from '../../api-s/requests/CompanySpaceRequest';
 import { FILTER_KEYS, type FilterKey, type ProgramFilters } from './programFilters';
@@ -38,7 +39,8 @@ export default function ProgramView({ page, preview = false, filters: controlled
 }) {
     const { t } = useTranslation();
     const queryClient = useQueryClient();
-    const { data: access } = useCompanyAccess(!preview);
+    // isFetched : la photo attend de savoir si l'entreprise a proposé une offre (une seule requête, nette ou floue).
+    const { data: access, isFetched: accessKnown } = useCompanyAccess(!preview);
     const navigate = useSafeNavigate();
     const [profileOf, setProfileOf] = useState<CompanyCandidate | null>(null);
     const [askAccess, setAskAccess] = useState<CompanyCandidate | null>(null);
@@ -169,6 +171,10 @@ export default function ProgramView({ page, preview = false, filters: controlled
                                         </span>
                                     </div>
                                     <div className="flex flex-1 flex-col p-5">
+                                        {/* Corrections du 22/12 : photo à côté du nom, floue tant qu'aucune offre n'est proposée. */}
+                                        <div className="flex items-center gap-3">
+                                        <CandidateAvatar slug={page.slug} studentId={c.id} initials={c.initials} hasPhoto={c.hasPhoto}
+                                            sharp={!!access?.photosVisible} enabled={!preview && accessKnown} />
                                         {/* Lot 15.8 (point 4) : « Inès B. » ; avec un accès, un clic ouvre la fiche. */}
                                         {hasAccess ? (
                                             <button type="button" onClick={() => { tapFeedback(); setProfileOf(c); }} data-testid="card-name"
@@ -178,6 +184,7 @@ export default function ProgramView({ page, preview = false, filters: controlled
                                         ) : (
                                             <p className="font-bold text-slate-900 dark:text-white leading-tight" data-testid="card-name">{c.name}</p>
                                         )}
+                                        </div>
                                         <dl className="mt-4 space-y-2 text-sm">
                                             <Info icon={<GraduationCap className="h-4 w-4" />} label={t('company.card.formation', 'Formation')} value={c.formation} />
                                             <Info icon={<Repeat className="h-4 w-4" />} label={t('company.card.rhythm', 'Rythme')} value={c.rhythm} />

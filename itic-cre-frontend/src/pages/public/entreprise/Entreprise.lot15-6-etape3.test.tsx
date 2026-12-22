@@ -103,11 +103,6 @@ function mount(initialPath: string) {
 }
 
 const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 25)); });
-/** Recherche de l'annuaire : la saisie attend 450 ms, puis la réponse demande un tour de boucle de plus. */
-const settleSearch = async () => {
-    await act(async () => { await new Promise((r) => setTimeout(r, 600)); });
-    await act(async () => {});
-};
 
 beforeEach(() => {
     vi.clearAllMocks();
@@ -158,59 +153,14 @@ describe('A. Filtres de la page d’une formation (sans serveur)', () => {
     });
 });
 
-describe('B. « Je cherche… » sur tout l’annuaire', () => {
-    it('interroge la recherche après la saisie et affiche les cartes anonymisées groupées par formation', async () => {
-        serve({
-            search: {
-                query: 'excel', total: 2,
-                groups: [{ slug: 'bach-rh', displayName: 'Bachelor RH', level: 'BACHELOR', candidates: [programPage.candidates[0], programPage.candidates[1]] }],
-            },
-        });
-        mount('/entreprise/candidats');
-        await settle();
-        fireEvent.change(screen.getByTestId('candidate-search'), { target: { value: 'excel' } });
-        await settleSearch();
-        const call = api.get.mock.calls.find(([url]) => url === '/public/entreprise/recherche-candidats');
-        expect(call).toBeTruthy();
-        expect(call![1].params.q).toBe('excel');
-        const results = await screen.findByTestId('search-results');
-        expect(results.textContent).toContain('2 profil(s) trouvé(s)');
-        expect(results.textContent).toContain('Bachelor RH');
-        expect(within(results).getAllByTestId('search-card')).toHaveLength(2);
-        expect(results.textContent).toContain('Alice A.');
-        // L'annuaire classique s'efface pendant la recherche.
-        expect(screen.queryByTestId('domain-card')).toBeNull();
-    });
-
-    it('aucun résultat : état vide explicite ; champ vidé : l’annuaire revient', async () => {
-        serve({ search: { query: 'zzz', total: 0, groups: [] } });
-        mount('/entreprise/candidats');
-        await settle();
-        fireEvent.change(screen.getByTestId('candidate-search'), { target: { value: 'zzz' } });
-        await settleSearch();
-        expect(await screen.findByTestId('search-empty')).toBeTruthy();
-        fireEvent.change(screen.getByTestId('candidate-search'), { target: { value: '' } });
-        await settleSearch();
-        expect(screen.queryByTestId('search-empty')).toBeNull();
-        expect(screen.getByTestId('domain-card')).toBeTruthy();
-    });
-
-    it('recherche en erreur (limite atteinte) : message explicite, jamais une roue sans fin', async () => {
+describe('B. Plus de champ « Je cherche… » (corrections du 22/12)', () => {
+    it('le répertoire n’affiche plus de champ de recherche, seulement les formations', async () => {
         serve();
-        api.get.mockImplementation((url: string) => {
-            if (url.startsWith('/public/entreprise/annuaire')) return Promise.resolve({ data: { data: directory } });
-            if (url.startsWith('/public/entreprise/acces/moi')) return Promise.resolve({ data: { data: withAccess } });
-            if (url.startsWith('/public/entreprise/recherche-candidats')) {
-                return Promise.reject(Object.assign(new Error('429'), { response: { status: 429 } }));
-            }
-            return Promise.reject(Object.assign(new Error('404'), { response: { status: 404 } }));
-        });
         mount('/entreprise/candidats');
         await settle();
-        fireEvent.change(screen.getByTestId('candidate-search'), { target: { value: 'excel' } });
-        await settleSearch();
-        expect(await screen.findByTestId('search-error')).toBeTruthy();
-        expect(screen.queryByTestId('search-loading')).toBeNull();
+        expect(screen.getAllByTestId('domain-card').length).toBeGreaterThan(0);
+        expect(screen.queryByTestId('candidate-search')).toBeNull();
+        expect(screen.queryByRole('searchbox')).toBeNull();
     });
 });
 

@@ -48,7 +48,7 @@ describe('Annuaire : couleurs des niveaux', () => {
         const cards = screen.getAllByTestId('domain-card');
         // Barre de couleur à part, jamais une couleur de bordure (le mode sombre l'écrasait : défaut trouvé en recette).
         expect(within(cards[0]).getByTestId('level-accent').style.backgroundColor).toBe(rgb('#ff8800'));
-        expect(within(cards[1]).getByTestId('level-accent').style.backgroundColor).toBe(rgb('#8b5cf6')); // « pas-une-couleur » → violet par défaut
+        expect(within(cards[1]).getByTestId('level-accent').style.backgroundColor).toBe(rgb('#f97316')); // « pas-une-couleur » → orange par défaut
         expect(cards.every((c) => !c.style.borderTopColor)).toBe(true);
         // Titre du domaine : un vrai titre lisible (h3, grand), pas une petite étiquette grise.
         const title = within(cards[0]).getByRole('heading', { level: 3 });
@@ -68,7 +68,7 @@ describe('Annuaire : couleurs des niveaux', () => {
         api.get.mockResolvedValue({ data: { data: directory } });
         wrap(<CompanyHomePage />);
         const cards = await screen.findAllByTestId('level-card');
-        expect(cards.map((c) => within(c).getByTestId('level-accent').style.backgroundColor)).toEqual([rgb('#ff8800'), rgb('#8b5cf6')]);
+        expect(cards.map((c) => within(c).getByTestId('level-accent').style.backgroundColor)).toEqual([rgb('#ff8800'), rgb('#f97316')]);
     });
 });
 

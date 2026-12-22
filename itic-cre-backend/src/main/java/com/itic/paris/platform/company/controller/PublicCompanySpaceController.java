@@ -101,6 +101,22 @@ public class PublicCompanySpaceController {
                 .body(new InputStreamResource(file.content()));
     }
 
+    @GetMapping("/formations/{slug}/candidats/{studentId}/photo")
+    @Operation(summary = "Corrections du 22/12 : photo d'une carte candidat (nette si l'entreprise a proposé une offre, sinon réduite à quelques pixels)")
+    public ResponseEntity<byte[]> candidatePhoto(@PathVariable String slug, @PathVariable UUID studentId,
+                                                 @RequestParam(name = "cle", required = false) String key,
+                                                 HttpServletRequest request) {
+        feature.requirePublicAccess();
+        CompanySpaceService.CandidatePhoto photo = service.candidatePhoto(slug, studentId, key, ClientIpResolver.resolve(request),
+                accessCookie.read(request));
+        return ResponseEntity.ok()
+                .header("X-Robots-Tag", NOINDEX)
+                .header("X-Photo-Sharp", Boolean.toString(photo.sharp()))
+                .cacheControl(CacheControl.noStore())
+                .contentType(MediaType.IMAGE_JPEG)
+                .body(photo.jpeg());
+    }
+
     @PostMapping("/demandes")
     @Operation(summary = "« Ce profil m'intéresse » / « Contactez-nous » : demande d'une entreprise (limitée, avec champ piège)")
     public ResponseEntity<Void> request(@RequestBody RequestForm form, @RequestParam(name = "cle", required = false) String key,
