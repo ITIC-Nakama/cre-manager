@@ -60,6 +60,9 @@ describe('Réunion du 22/12 : menu flottant, heure de Paris et menu plein écran
         expect(links[2].className).toContain('ee-dock-strong');
         expect(links[0].getAttribute('aria-current')).toBe('page');
         expect(links[1].getAttribute('aria-current')).toBeNull();
+        // La bulle de verre marque la page ouverte, et elle seule.
+        expect(screen.getAllByTestId('dock-lens')).toHaveLength(1);
+        expect(links[0].contains(screen.getByTestId('dock-lens'))).toBe(true);
         expect(screen.queryByTestId('ee-rail')).toBeNull();
         expect(screen.queryByText('Défiler')).toBeNull();
         // Heure au format « 14:32 » (fuseau Europe/Paris).
