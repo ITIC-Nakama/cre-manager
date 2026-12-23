@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { todayIso } from '../../../components/company/fieldChecks';
 import CompanyDepositPage from './CompanyDepositPage';
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn(), patch: vi.fn() }));
@@ -28,6 +29,7 @@ const directory = {
 const contractTypes = [
     { id: 'ct-alt', label: 'Alternance', code: null },
     { id: 'ct-stage', label: 'Stage', code: 'STAGE' },
+    { id: 'ct-cdd', label: 'CDD', code: 'CDD' },
 ];
 const withAccess = { active: true, companyName: 'Acme Fictive', contactName: 'Paul Durand', email: 'rh@acme-fictive.test', phone: null, expiresAt: '2027-01-30T10:00:00Z' };
 const noAccess = { active: false, companyName: null, contactName: null, email: null, phone: null, expiresAt: null };
@@ -65,17 +67,18 @@ const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 25
 const settleStep = () => act(async () => { await new Promise((r) => setTimeout(r, 450)); });
 const type = (id: string, value: string) => fireEvent.change(document.getElementById(id)!, { target: { value } });
 
-/** Remplit le formulaire du poste au complet (sans l'adresse de candidature, facultative). */
+/** Remplit le formulaire du poste au complet, sauf l'adresse de candidature (proposée avec un accès, à saisir sinon). */
 async function fillPost() {
     type('depot-titre', 'Alternant(e) assistant(e) RH');
     fireEvent.change(document.getElementById('depot-formations')!, { target: { value: 'bach-rh' } });
     type('depot-contrat', 'ct-alt');
-    type('depot-rythme', '3 semaines / 1 semaine');
+    fireEvent.click(screen.getByLabelText('3 semaines entreprise / 1 semaine école'));
     type('depot-debut', '2027-09-01');
     type('depot-lieu', 'Paris 11e');
-    fireEvent.click(screen.getByLabelText('Télétravail partiel'));
+    fireEvent.click(screen.getByLabelText('Télétravail possible'));
     type('depot-missions', 'Gestion administrative du personnel.');
     type('depot-profil', 'Rigueur et discrétion.');
+    fireEvent.click(screen.getByLabelText(/ITIC Paris présélectionne/));
     await settle();
 }
 
@@ -113,6 +116,7 @@ describe('Étape 2 : dépôt direct avec un accès valable', () => {
         expect(call![1]).toMatchObject({
             title: 'Alternant(e) assistant(e) RH', programSlugs: ['bach-rh'], programsUnknown: false,
             contractTypeId: 'ct-alt', remoteWork: 'HYBRID', missions: 'Gestion administrative du personnel.',
+            rhythm: '3 semaines entreprise / 1 semaine école', candidateRouting: 'SCHOOL', applyEmail: 'rh@acme-fictive.test',
         });
         expect(screen.getByTestId('merci')).toBeTruthy();
     });
@@ -155,12 +159,15 @@ describe('Étape 2 : sans accès, le dépôt passe par la demande d’accès (§
         expect(screen.getByText('J’ai déjà un accès')).toBeTruthy();
 
         await fillPost();
+        type('depot-candidatures', 'candidatures@nova-fictive.test');
         fireEvent.click(screen.getByRole('button', { name: /Continuer/ }));
         await settleStep();
         type('depot-entreprise', 'Nova Fictive');
         fireEvent.click(screen.getByRole('button', { name: /Continuer/ }));
         await settleStep();
         type('depot-nom', 'Iris Lebrun');
+        // L'adresse de candidature est proposée comme e-mail du contact.
+        expect((document.getElementById('depot-email') as HTMLInputElement).value).toBe('candidatures@nova-fictive.test');
         type('depot-email', 'rh@nova-fictive.test');
         fireEvent.click(screen.getByTestId('terms'));
         fireEvent.click(screen.getByRole('button', { name: /Vérifier l’aperçu/ }));
@@ -176,6 +183,7 @@ describe('Étape 2 : sans accès, le dépôt passe par la demande d’accès (§
             choice: 'OFFER', company: 'Nova Fictive', email: 'rh@nova-fictive.test', termsAccepted: true,
             offerTitle: 'Alternant(e) assistant(e) RH', offerProgramSlugs: ['bach-rh'], offerContractTypeId: 'ct-alt',
             offerRemote: 'HYBRID', offerMissions: 'Gestion administrative du personnel.',
+            offerCandidateRouting: 'SCHOOL', offerApplyEmail: 'candidatures@nova-fictive.test',
         });
         // Jamais par le dépôt direct sans accès.
         expect(api.post.mock.calls.some(([url]) => url === '/public/entreprise/offres/deposer')).toBe(false);
@@ -190,7 +198,43 @@ describe('Étape 2 : sans accès, le dépôt passe par la demande d’accès (§
         await settle();
         expect(screen.getByText(/Indiquez l’intitulé du poste/)).toBeTruthy();
         expect(screen.getByText(/Choisissez au moins une formation/)).toBeTruthy();
+        // Réunion du 22/12 : l'adresse et l'envoi des candidatures sont obligatoires.
+        expect(screen.getByText('Indiquez l’adresse e-mail où recevoir les candidatures')).toBeTruthy();
+        expect(screen.getByText('Choisissez comment recevoir les candidatures')).toBeTruthy();
         expect(api.post.mock.calls.some(([url]) => url === '/public/entreprise/acces')).toBe(false);
+    });
+});
+
+describe('Réunion du 22/12 : contrat, rythme, date et lieu de travail', () => {
+    const rhythms = () => [...document.querySelectorAll('#depot-rythme input[type="radio"]')].map((i) => (i as HTMLInputElement).value);
+
+    it('l’alternance et le stage ont chacun deux rythmes, les autres contrats un texte libre ; changer de contrat efface le rythme', async () => {
+        serve(withAccess);
+        mount();
+        await settle();
+        expect((document.getElementById('depot-rythme') as HTMLInputElement).disabled).toBe(true);
+        type('depot-contrat', 'ct-alt');
+        expect(rhythms()).toEqual(['3 semaines entreprise / 1 semaine école', '3 jours entreprise / 2 jours école']);
+        fireEvent.click(screen.getByLabelText('3 jours entreprise / 2 jours école'));
+        type('depot-contrat', 'ct-stage');
+        expect(rhythms()).toEqual(['Stage alterné (en parallèle des cours)', 'Période de stage obligatoire']);
+        expect(document.querySelector('#depot-rythme input:checked')).toBeNull();
+        fireEvent.click(screen.getByLabelText('Période de stage obligatoire'));
+        type('depot-contrat', 'ct-cdd');
+        const free = document.getElementById('depot-rythme') as HTMLInputElement;
+        expect(free.type).toBe('text');
+        expect(free.value).toBe('');
+    });
+
+    it('« Dès aujourd’hui » remplit la date du jour ; deux lieux de travail, sans « Télétravail complet »', async () => {
+        serve(withAccess);
+        mount();
+        await settle();
+        fireEvent.click(screen.getByTestId('start-today'));
+        expect((document.getElementById('depot-debut') as HTMLInputElement).value).toBe(todayIso());
+        expect(screen.getByLabelText('Présentiel')).toBeTruthy();
+        expect(screen.getByLabelText('Télétravail possible')).toBeTruthy();
+        expect(screen.queryByLabelText('Télétravail complet')).toBeNull();
     });
 });
 

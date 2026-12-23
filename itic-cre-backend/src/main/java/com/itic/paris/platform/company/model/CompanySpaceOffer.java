@@ -146,6 +146,19 @@ public class CompanySpaceOffer {
     @Column(name = "apply_email", length = 320)
     private String applyEmail;
 
+    /** Qui reçoit les candidatures (V78) : {@link #ROUTING_SCHOOL} ou {@link #ROUTING_DIRECT} ; null = direct (avant V78). */
+    @Column(name = "candidate_routing", length = 20)
+    private String candidateRouting;
+
+    /** ITIC Paris présélectionne les candidats et transmet les profils : l'adresse de l'entreprise n'est pas publiée. */
+    public static final String ROUTING_SCHOOL = "SCHOOL";
+    /** Les étudiants écrivent directement à l'adresse de candidature de l'entreprise. */
+    public static final String ROUTING_DIRECT = "DIRECT";
+
+    public boolean isSchoolRouted() {
+        return ROUTING_SCHOOL.equals(candidateRouting);
+    }
+
     /** « Je ne sais pas, l'équipe choisira » : l'équipe doit choisir au moins une formation avant la publication. */
     @Column(name = "programs_unknown", nullable = false)
     private boolean programsUnknown;

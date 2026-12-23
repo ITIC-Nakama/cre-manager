@@ -98,7 +98,9 @@ public class CompanyAccessService {
                              String offerRhythm, String offerRemote, String offerMissions, String offerProfile,
                              String offerSalary, String offerApplyEmail,
                              // Lot 15.8 (point 5) : offre déposée depuis un profil (« J'ai un poste à pourvoir »).
-                             UUID offerStudentId) {
+                             UUID offerStudentId,
+                             // Corrections du 22/12 : SCHOOL ou DIRECT (qui reçoit les candidatures).
+                             String offerCandidateRouting) {
     }
 
     /** Ce que le navigateur sait de son accès (préremplissage de « Ce profil m'intéresse »). */
@@ -301,6 +303,7 @@ public class CompanyAccessService {
             o.setCandidateProfile(offer.profile());
             o.setSalary(offer.salary());
             o.setApplyEmail(offer.applyEmail());
+            o.setCandidateRouting(offer.routing());
             // Lot 15.8 (point 5) : l'offre garde le lien vers le profil d'origine, s'il est encore affichable dans
             // l'une des formations visées (sinon l'offre part sans lien, comme un dépôt ordinaire).
             if (form.offerStudentId() != null) {
@@ -805,7 +808,8 @@ public class CompanyAccessService {
     private record OfferDraft(String title, CompanySpaceProgram program, LocalDate startDate, String location,
                               String description, List<CompanySpaceProgram> programs, boolean programsUnknown,
                               com.itic.paris.platform.jobboard.model.ContractType contractType, String rhythm,
-                              String remote, String missions, String profile, String salary, String applyEmail) {
+                              String remote, String missions, String profile, String salary, String applyEmail,
+                              String routing) {
     }
 
     /** Valeurs de télétravail permises (lot 15.6), partagées avec le dépôt direct. */
@@ -843,6 +847,11 @@ public class CompanyAccessService {
                 : form.offerRemote().trim().toUpperCase(Locale.ROOT);
         String applyEmail = form.offerApplyEmail() == null || form.offerApplyEmail().isBlank() ? null
                 : form.offerApplyEmail().trim().toLowerCase(Locale.ROOT);
+        String routing = CompanyOfferService.routing(form.offerCandidateRouting());
+        // Corrections du 22/12 : le formulaire qui demande à qui vont les candidatures demande aussi l'adresse.
+        if (routing != null && applyEmail == null) {
+            throw new AppException(HttpStatus.BAD_REQUEST, MessageKey.COMPANY_SPACE_OFFER_INVALID);
+        }
         if ((remote != null && !REMOTE_VALUES.contains(remote))
                 || (applyEmail != null && (applyEmail.length() > 320 || !EMAIL.matcher(applyEmail).matches()))) {
             throw new AppException(HttpStatus.BAD_REQUEST, MessageKey.COMPANY_SPACE_OFFER_INVALID);
@@ -860,7 +869,7 @@ public class CompanyAccessService {
         }
         return new OfferDraft(title, programs.isEmpty() ? null : programs.iterator().next(), start, location, description,
                 List.copyOf(programs), unknown && programs.isEmpty(), contractType, rhythm, remote, missions, profile,
-                salary, applyEmail);
+                salary, applyEmail, routing);
     }
 
     private Optional<CompanySpaceAccessToken> find(String rawToken) {

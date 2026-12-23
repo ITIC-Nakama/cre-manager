@@ -113,13 +113,18 @@ export interface CompanyAccessForm {
     offerProfile?: string;
     offerSalary?: string;
     offerApplyEmail?: string;
+    offerCandidateRouting?: CandidateRouting;
     /** Lot 15.8 (point 5) : offre déposée depuis ce profil (« J'ai un poste à pourvoir »). */
     offerStudentId?: string;
 }
 
 // ─── Lot 15.6 : dépôt d'offre direct ────────────────────────────────────────────────
 
+/** Présentiel, télétravail possible ; REMOTE (télétravail complet) n'est plus proposé depuis le 22/12, gardé pour les anciennes offres. */
 export type RemoteWork = 'ONSITE' | 'HYBRID' | 'REMOTE';
+
+/** Qui reçoit les candidatures : l'école présélectionne et envoie les profils, ou les étudiants écrivent à l'entreprise. */
+export type CandidateRouting = 'SCHOOL' | 'DIRECT';
 
 /** Dépôt complet par une entreprise qui a un accès valable (aucune info entreprise redemandée). */
 export interface CompanyOfferDeposit {
@@ -135,8 +140,9 @@ export interface CompanyOfferDeposit {
     missions: string;
     candidateProfile: string;
     salary?: string;
-    /** Adresse de candidature (défaut : celle du contact). */
-    applyEmail?: string;
+    /** Adresse de candidature, obligatoire (réunion du 22/12). */
+    applyEmail: string;
+    candidateRouting: CandidateRouting;
 }
 
 export interface ContractTypeOption { id: string; label: string; code: string | null }
@@ -337,6 +343,7 @@ export interface MyCompanyOffer {
     candidateProfile: string | null;
     salary: string | null;
     applyEmail: string | null;
+    candidateRouting?: CandidateRouting | null;
     contractTypeId: string | null;
     contractTypeLabel: string | null;
     programSlugs: string[];
@@ -725,9 +732,14 @@ export interface AdminCompanyOffer {
     salary: string | null;
     applyEmail: string | null;
     filledAt: string | null;
+    candidateRouting?: CandidateRouting | null;
 }
 
-export interface CompanyOfferQueue { content: AdminCompanyOffer[]; pendingCount: number; canDecide: boolean }
+export interface CompanyOfferQueue {
+    content: AdminCompanyOffer[]; pendingCount: number; canDecide: boolean;
+    /** Adresse d'ITIC Paris proposée à la publication quand l'école présélectionne les candidats. */
+    schoolEmail?: string | null;
+}
 
 export interface CompanyOfferEdit {
     title?: string; description?: string; location?: string; startDate?: string; programId?: string;
@@ -774,11 +786,19 @@ export function companyProgramUrl(slug: string, settings?: Pick<CompanySpaceSett
 // ─── Étudiant ───────────────────────────────────────────────────────────────────────
 
 /** keySkills (lot 15.2) : 3 compétences clés au plus, montrées sur la carte anonymisée si le CV vient d'un dépôt. */
-export interface MyCompanySpace { visible: boolean; keySkills: string[] }
+export interface MyCompanySpace {
+    visible: boolean;
+    keySkills: string[];
+    /** Réunion du 22/12 (n° 20) : ma photo se montre-t-elle aux entreprises, et en ai-je une ? */
+    photoVisible?: boolean;
+    hasPhoto?: boolean;
+}
 
 export const fetchMyCompanySpace = () => apiClient.get('/me/company-space').then((r) => unwrap<MyCompanySpace>(r));
 export const updateMyCompanySpace = (visible: boolean) =>
     apiClient.put('/me/company-space', { visible }).then((r) => unwrap<MyCompanySpace>(r));
+export const updateMyCompanyPhoto = (photoVisible: boolean) =>
+    apiClient.put('/me/company-space', { photoVisible }).then((r) => unwrap<MyCompanySpace>(r));
 export const updateMyKeySkills = (keySkills: string[]) =>
     apiClient.put('/me/company-space', { keySkills }).then((r) => unwrap<MyCompanySpace>(r));
 

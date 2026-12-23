@@ -8,7 +8,7 @@
  * Données fictives.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import App from '../../../App';
@@ -100,7 +100,7 @@ describe('Lot 15.7 : anciennes adresses redirigées vers /entreprise (jamais de 
 });
 
 describe('Lot 15.7 : menu final et bandes de l’accueil', () => {
-    it('le menu propose Accueil, Nos candidats, Pourquoi recruter à ITIC, Déposer une offre et Forum alternance — sans les pages supprimées', async () => {
+    it('le menu propose Accueil, Nos candidats, Pourquoi recruter à ITIC, Déposer une offre et Forum de l’alternance — sans les pages supprimées', async () => {
         serve(null);
         mountLayout();
         await settle();
@@ -112,7 +112,7 @@ describe('Lot 15.7 : menu final et bandes de l’accueil', () => {
         expect(labels).toContain('Nos candidats');
         expect(labels).toContain('Pourquoi recruter à ITIC');
         expect(labels).toContain('Déposer une offre');
-        expect(labels).toContain('Forum alternance');
+        expect(labels).toContain('Forum de l’alternance');
         expect(labels).not.toContain('Comment ça marche');
         expect(labels).not.toContain('Questions fréquentes');
     });
@@ -126,7 +126,12 @@ describe('Lot 15.7 : menu final et bandes de l’accueil', () => {
         expect(blueDeep?.textContent).toContain('Voir nos candidats');
         expect(container.querySelector('.ee-band-orange')).toBeNull();
         const forumBand = Array.from(bands.querySelectorAll('a')).find((a) => a.getAttribute('href') === '/entreprise/forum-alternance');
-        expect(forumBand?.textContent).toContain('Forum alternance');
+        expect(forumBand?.textContent).toContain('Forum de l’alternance');
+        // Réunion du 22/12 : trois grands boutons juste sous la photo, plus aucun bouton posé dessus.
+        const hero = screen.getByTestId('home-hero');
+        expect(hero.nextElementSibling).toBe(bands);
+        expect(bands.querySelectorAll('a')).toHaveLength(3);
+        expect(hero.querySelectorAll('a, button')).toHaveLength(0);
     });
 });
 
@@ -137,7 +142,7 @@ describe('Lot 15.7 : page du forum et formulaire d’inscription', () => {
         fireEvent.change(containerEl.querySelector('#forum-email')!, { target: { value: 'rh@banque-hemisphere.test' } });
     };
 
-    it('affiche la date, le lieu, l’intro, et envoie une inscription complète', async () => {
+    it('affiche la date, le lieu, la gratuité et le grand bouton — sans texte de présentation —, et envoie une inscription complète', async () => {
         serve(forumInfo);
         api.post.mockResolvedValue({ data: {} });
         const { container } = mountForumPage();
@@ -145,7 +150,11 @@ describe('Lot 15.7 : page du forum et formulaire d’inscription', () => {
         expect(screen.getByTestId('forum-date').textContent).toContain('21 avril 2027');
         expect(screen.getByTestId('forum-date').textContent).toContain('Mercredi');
         expect(screen.getAllByText(/190 bis boulevard de Charonne/).length).toBeGreaterThan(0);
-        expect(screen.getAllByText(/gratuite pour les entreprises/).length).toBeGreaterThan(0);
+        expect(screen.getByText('Inscription gratuite pour les entreprises')).toBeTruthy();
+        expect(screen.queryByText(/Une journée pour rencontrer nos candidats/)).toBeNull();
+        const cta = screen.getByTestId('forum-cta');
+        expect(cta.textContent).toBe('S’inscrire au forum de l’alternance');
+        expect(cta.getAttribute('href')).toBe('#inscription');
 
         fill(container);
         fireEvent.change(container.querySelector('#forum-attendees')!, { target: { value: '2' } });
@@ -159,13 +168,13 @@ describe('Lot 15.7 : page du forum et formulaire d’inscription', () => {
         expect(screen.getByTestId('forum-sent')).toBeTruthy();
     });
 
-    it('montre les visuels du forum fournis par l’école : six photos et la boucle vidéo muette de l’en-tête', async () => {
+    it('montre les visuels du forum fournis par l’école : quatre photos et la boucle vidéo muette de l’en-tête', async () => {
         serve(forumInfo);
         mountForumPage();
         await settle();
         const gallery = screen.getByTestId('forum-media');
-        expect(gallery.querySelectorAll('figure')).toHaveLength(6);
-        expect(gallery.querySelectorAll('img[src*="forum-"]')).toHaveLength(6);
+        expect(gallery.querySelectorAll('li')).toHaveLength(4);
+        expect(gallery.querySelectorAll('img[src*="forum-"]')).toHaveLength(4);
         const loop = screen.getByTestId('forum-loop') as HTMLVideoElement;
         expect(loop.muted).toBe(true);
         expect(loop.loop).toBe(true);
@@ -281,7 +290,7 @@ describe('Lot 15.7 : pop-up d’annonce du forum', () => {
         // (le layout n'est pas re-monté, l'état du composant doit suivre le sessionStorage).
         fireEvent.click(screen.getByTestId('menu-button'));
         await settle();
-        fireEvent.click(screen.getByText('Accueil'));
+        fireEvent.click(within(screen.getByTestId('ee-menu')).getByText('Accueil'));
         await settle();
         expect(screen.getByTestId('cta-bands')).toBeTruthy();
         expect(screen.queryByTestId('forum-announce')).toBeNull();

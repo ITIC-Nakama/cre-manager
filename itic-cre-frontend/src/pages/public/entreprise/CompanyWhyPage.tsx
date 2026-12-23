@@ -1,6 +1,8 @@
 import { Link } from 'react-router-dom';
 import { ArrowRight, BadgeEuro, CalendarClock, GraduationCap, Handshake } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { StarStrip } from '../../../components/company/EeStars';
+import { STAR_WORDS } from '../../../components/company/starWords';
 import { CountUp, DiagonalReveal, Reveal, WordReveal } from '../../../components/company/motionKit';
 import { photo } from '../../../components/company/photos';
 import { Photo } from '../../../components/company/Photo';
@@ -18,13 +20,13 @@ export default function CompanyWhyPage() {
     const totalCv = programs.reduce((sum, p) => sum + p.cvCount, 0);
     return (
         <>
-            <section className="ee-night relative overflow-hidden px-6 pb-20 pt-32 sm:pb-28 sm:pt-44">
+            <section className="ee-night relative overflow-hidden px-6 pb-12 pt-16 sm:pb-16 sm:pt-28">
                 <div className="absolute inset-0" aria-hidden="true">
-                    <Photo photo={photo('evenement-campus')} eager sizes="100vw" />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/60 to-black/40" />
+                    <Photo photo={photo('forum-echange')} eager sizes="100vw" />
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#05070d]/95 via-[#0b1b3a]/85 to-[#0b1b3a]/70" />
                 </div>
                 <div className="relative mx-auto max-w-5xl">
-                    <Reveal><p className="ee-serif text-lg text-[#8fb0ff]">{t('company.nav.why', 'Pourquoi recruter à ITIC')}</p></Reveal>
+                    <Reveal><p className="ee-serif ee-star text-lg text-[#8fb0ff]">{t('company.nav.why', 'Pourquoi recruter à ITIC')}</p></Reveal>
                     <h1 className="ee-display ee-display-lg mt-3 text-white">
                         <WordReveal text={t('company.why.title', 'L’alternance, c’est notre métier depuis 1986.')} delay={0.15} />
                     </h1>
@@ -35,6 +37,7 @@ export default function CompanyWhyPage() {
                     </Reveal>
                 </div>
             </section>
+            <StarStrip words={STAR_WORDS} />
 
             <section className="bg-white py-16 sm:py-24">
                 <div className="mx-auto grid max-w-6xl gap-6 px-6 md:grid-cols-2">

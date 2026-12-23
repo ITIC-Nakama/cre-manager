@@ -192,3 +192,24 @@ describe('Photo du CV', () => {
     }
   });
 });
+
+describe('Invitation « Les entreprises voient ta carte » (réunion du 22/12)', () => {
+  it('sans photo ni compétences : les deux boutons, et « Ajouter mes compétences » ouvre la section', async () => {
+    serve(draft({ source: 'NONE', profilePhotoAvailable: false, key: null }, false));
+    await renderBuilder();
+    const card = screen.getByTestId('company-invite');
+    expect(within(card).getByRole('button', { name: 'Ajouter ma photo' })).toBeTruthy();
+    const section = document.getElementById('cv-section-competences')!;
+    expect(section.querySelector('[aria-expanded="true"]')).toBeNull();
+    fireEvent.click(within(card).getByRole('button', { name: 'Ajouter mes compétences' }));
+    expect(section.querySelector('[aria-expanded="true"]')).toBeTruthy();
+  });
+
+  it('photo affichée et 3 compétences : l’invitation disparaît', async () => {
+    const full = draft({ source: 'PROFILE', profilePhotoAvailable: true, key: 'p1' }, true);
+    full.data.competences.techniques = ['Excel', 'Paie', 'Sage'];
+    serve(full);
+    await renderBuilder();
+    expect(screen.queryByTestId('company-invite')).toBeNull();
+  });
+});

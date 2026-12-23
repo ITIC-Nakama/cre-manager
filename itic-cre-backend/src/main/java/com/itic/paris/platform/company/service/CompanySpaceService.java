@@ -791,8 +791,7 @@ public class CompanySpaceService {
 
     /** Étudiants du lot qui ont une photo propre au CV (une requête pour toute la page). */
     private Set<UUID> photoOwners(List<CV> cvs) {
-        List<UUID> ids = cvs.stream().filter(cv -> cv.getSource() == CvSource.BUILDER)
-                .map(cv -> cv.getStudent().getId()).toList();
+        List<UUID> ids = cvs.stream().map(cv -> cv.getStudent().getId()).toList();
         if (ids.isEmpty()) {
             return Set.of();
         }
@@ -800,17 +799,26 @@ public class CompanySpaceService {
     }
 
     /**
-     * La photo n'apparaît que si l'étudiant l'a choisie pour son CV (case « Afficher ma photo » du générateur) et en a
-     * une (photo du CV ou photo de profil) : jamais une photo qu'il n'a pas décidé de montrer aux entreprises.
+     * La photo n'apparaît que si l'étudiant l'a décidé et en a une (photo du CV ou photo de profil). Son choix du profil
+     * (« Montrer ma photo aux entreprises », V78) l'emporte et vaut aussi pour un CV déposé en PDF ; sans ce choix, la
+     * case « Afficher ma photo » du générateur de CV décide.
      */
     static boolean showsPhoto(CV cv, CvDraft draft, Set<UUID> photoOwners) {
-        if (cv.getSource() != CvSource.BUILDER || draft == null || draft.getData() == null
-                || draft.getData().getIdentite() == null
-                || !Boolean.TRUE.equals(draft.getData().getIdentite().getAfficherPhoto())) {
+        Student s = cv.getStudent();
+        if (!photoChosen(s, cv, draft)) {
             return false;
         }
-        Student s = cv.getStudent();
         return photoOwners.contains(s.getId()) || (s.getProfilePicture() != null && !s.getProfilePicture().isBlank());
+    }
+
+    /** L'étudiant accepte-t-il de montrer sa photo aux entreprises ? (qu'il en ait une ou non) */
+    static boolean photoChosen(Student s, CV cv, CvDraft draft) {
+        if (s.getCompanySpacePhoto() != null) {
+            return s.getCompanySpacePhoto();
+        }
+        return cv != null && cv.getSource() == CvSource.BUILDER && draft != null && draft.getData() != null
+                && draft.getData().getIdentite() != null
+                && Boolean.TRUE.equals(draft.getData().getIdentite().getAfficherPhoto());
     }
 
     /** Une entreprise voit les photos nettes dès qu'elle a proposé au moins une offre (e-mail prouvé). */

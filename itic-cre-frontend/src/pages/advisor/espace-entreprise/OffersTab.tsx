@@ -102,10 +102,18 @@ export default function OffersTab() {
                             {(o.contractTypeLabel || o.rhythm || o.remoteWork || o.salary) && (
                                 <p className="text-sm text-slate-600 dark:text-slate-300" data-testid="offer-details-156">
                                     {[o.contractTypeLabel, o.rhythm,
-                                        o.remoteWork === 'ONSITE' ? t('company_offers.remote_onsite', 'Sur place')
-                                            : o.remoteWork === 'HYBRID' ? t('company_offers.remote_hybrid', 'Télétravail partiel')
+                                        o.remoteWork === 'ONSITE' ? t('company_offers.remote_onsite', 'Présentiel')
+                                            : o.remoteWork === 'HYBRID' ? t('company_offers.remote_hybrid', 'Télétravail possible')
                                                 : o.remoteWork === 'REMOTE' ? t('company_offers.remote_remote', 'Télétravail complet') : null,
                                         o.salary].filter(Boolean).join(' · ')}
+                                </p>
+                            )}
+                            {o.candidateRouting && (
+                                <p className="text-sm text-slate-600 dark:text-slate-300" data-testid="offer-routing">
+                                    <span className="font-semibold">{t('company_offers.routing', 'Candidatures :')}</span>{' '}
+                                    {o.candidateRouting === 'SCHOOL'
+                                        ? t('company_offers.routing_school', 'ITIC Paris présélectionne, puis envoie les profils à')
+                                        : t('company_offers.routing_direct', 'les étudiants écrivent directement à')} {o.applyEmail ?? o.email}
                                 </p>
                             )}
                             {o.missions && <p className="text-sm text-slate-600 dark:text-[#9aa0a6] whitespace-pre-wrap">{o.missions}</p>}
@@ -142,7 +150,7 @@ export default function OffersTab() {
                     ))}
                 </ul>
             )}
-            {reviewing && <ReviewModal offer={reviewing} onClose={() => setReviewing(null)} />}
+            {reviewing && <ReviewModal offer={reviewing} schoolEmail={data?.schoolEmail} onClose={() => setReviewing(null)} />}
             {refusing && <RefuseModal offer={refusing} onClose={() => setRefusing(null)} />}
         </div>
     );
@@ -158,7 +166,7 @@ function useOfferDecided() {
 }
 
 /** Relecture : corriger l'offre, choisir le type de contrat et l'adresse de candidature, puis valider (ou enregistrer). */
-function ReviewModal({ offer, onClose }: { offer: AdminCompanyOffer; onClose: () => void }) {
+function ReviewModal({ offer, schoolEmail, onClose }: { offer: AdminCompanyOffer; schoolEmail?: string | null; onClose: () => void }) {
     const { t } = useTranslation();
     useModalLayer();
     const decided = useOfferDecided();
@@ -166,7 +174,9 @@ function ReviewModal({ offer, onClose }: { offer: AdminCompanyOffer; onClose: ()
     const [location, setLocation] = useState(offer.location);
     const [startDate, setStartDate] = useState(offer.startDate);
     const [description, setDescription] = useState(offer.description ?? '');
-    const [applyEmail, setApplyEmail] = useState(offer.applyEmail ?? offer.email);
+    // Réunion du 22/12 (n° 19) : si l'école présélectionne, les étudiants écrivent à l'école, pas à l'entreprise.
+    const schoolRouted = offer.candidateRouting === 'SCHOOL';
+    const [applyEmail, setApplyEmail] = useState(schoolRouted ? schoolEmail ?? '' : offer.applyEmail ?? offer.email);
     const [contractTypeId, setContractTypeId] = useState<string | null>(null);
     // Lot 15.6 : formations (ajout/retrait) et nouveaux champs du poste, tous éditables avant la décision.
     const [programIds, setProgramIds] = useState<string[]>(offer.programIds);
@@ -296,8 +306,8 @@ function ReviewModal({ offer, onClose }: { offer: AdminCompanyOffer; onClose: ()
                         <Field label={t('company_offers.field_remote', 'Télétravail')}>
                             <select className={fieldClass(false, false)} value={remoteWork} onChange={(e) => setRemoteWork(e.target.value)} data-testid="offer-remote">
                                 <option value="">{t('company_offers.remote_none', 'Non précisé')}</option>
-                                <option value="ONSITE">{t('company_offers.remote_onsite', 'Sur place')}</option>
-                                <option value="HYBRID">{t('company_offers.remote_hybrid', 'Télétravail partiel')}</option>
+                                <option value="ONSITE">{t('company_offers.remote_onsite', 'Présentiel')}</option>
+                                <option value="HYBRID">{t('company_offers.remote_hybrid', 'Télétravail possible')}</option>
                                 <option value="REMOTE">{t('company_offers.remote_remote', 'Télétravail complet')}</option>
                             </select>
                         </Field>
@@ -320,7 +330,12 @@ function ReviewModal({ offer, onClose }: { offer: AdminCompanyOffer; onClose: ()
                         </Field>
                     </div>
                     <Field label={t('company_offers.field_apply_email', 'Adresse de candidature')}>
-                        <input type="email" className={fieldClass(false, false)} value={applyEmail} maxLength={320} onChange={(e) => setApplyEmail(e.target.value)} />
+                        <input type="email" className={fieldClass(false, false)} value={applyEmail} maxLength={320} onChange={(e) => setApplyEmail(e.target.value)} data-testid="offer-apply-email" />
+                        {schoolRouted && (
+                            <span className="block text-xs text-slate-500 dark:text-slate-400">
+                                {t('company_offers.routing_hint', 'L’entreprise a demandé une présélection par ITIC Paris : les étudiants écrivent à cette adresse de l’école, puis vous envoyez les profils à {{email}}.', { email: offer.applyEmail ?? offer.email })}
+                            </span>
+                        )}
                     </Field>
                 </div>
                 <div className="flex flex-wrap justify-end gap-2 p-5 border-t border-slate-100 dark:border-slate-800">

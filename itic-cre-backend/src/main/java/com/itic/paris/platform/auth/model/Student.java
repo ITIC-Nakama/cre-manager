@@ -82,6 +82,10 @@ public class Student extends User {
     @Column(name = "company_space_visible", nullable = false)
     private boolean companySpaceVisible = true;
 
+    /** Montrer ma photo aux entreprises (V78). null : pas encore choisi, la case du générateur de CV décide. */
+    @Column(name = "company_space_photo")
+    private Boolean companySpacePhoto;
+
     /** Adresse postale (V62) : n° et rue. Obligatoire à l'inscription, jamais montrée aux entreprises ni au public. */
     @JsonIgnore
     @Column(name = "address_line1", length = 120)

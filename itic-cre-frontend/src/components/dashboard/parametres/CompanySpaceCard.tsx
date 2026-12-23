@@ -2,9 +2,9 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import { Building2, Loader2, Sparkles } from 'lucide-react';
+import { Building2, Camera, Loader2, Sparkles } from 'lucide-react';
 import { fieldClass } from '../../basics/fieldStyles';
-import { fetchMyCompanySpace, updateMyCompanySpace, updateMyKeySkills, type MyCompanySpace } from '../../../api-s/requests/CompanySpaceRequest';
+import { fetchMyCompanySpace, updateMyCompanyPhoto, updateMyCompanySpace, updateMyKeySkills, type MyCompanySpace } from '../../../api-s/requests/CompanySpaceRequest';
 import { getApiErrorMessage } from '../../../utils/errorHelper';
 
 const KEY = ['me', 'company-space'] as const;
@@ -48,8 +48,44 @@ export default function CompanySpaceCard() {
                 <input type="checkbox" role="switch" className="h-5 w-5 accent-[#3f74ff] shrink-0 cursor-pointer" checked={checked}
                     disabled={!data || update.isPending} onChange={(e) => update.mutate(e.target.checked)} />
             </label>
+            {data?.photoVisible !== undefined && <PhotoToggle pref={data} />}
             {data && <KeySkillsForm key={data.keySkills.join('\n')} initial={data} />}
         </div>
+    );
+}
+
+/** Réunion du 22/12 (n° 20) : la photo ne dépend plus d'une case cachée du créateur de CV, l'étudiant choisit ici. */
+function PhotoToggle({ pref }: { pref: MyCompanySpace }) {
+    const { t } = useTranslation();
+    const queryClient = useQueryClient();
+    const update = useMutation({
+        mutationFn: updateMyCompanyPhoto,
+        onSuccess: (next) => {
+            queryClient.setQueryData(KEY, next);
+            toast.success(t('student.company_space.saved', 'Préférence enregistrée.'));
+        },
+        onError: () => toast.error(t('student.company_space.error', 'La préférence n’a pas pu être enregistrée.')),
+    });
+    return (
+        <label className="flex items-center justify-between gap-4 p-5 cursor-pointer bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm" data-testid="company-photo">
+            <span className="flex items-center gap-4">
+                <span className="bg-slate-100 dark:bg-slate-800 p-2.5 rounded-xl text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700 shrink-0">
+                    <Camera className="h-5 w-5" />
+                </span>
+                <span className="space-y-0.5">
+                    <span className="block text-sm font-bold text-slate-900 dark:text-white">
+                        {t('student.company_space.photo_toggle', 'Montrer ma photo aux entreprises')}
+                    </span>
+                    <span className="block text-xs text-slate-400 dark:text-slate-500 font-medium">
+                        {pref.hasPhoto
+                            ? t('student.company_space.photo_hint', 'Elle reste floutée tant que l’entreprise n’a pas proposé d’offre à l’école.')
+                            : t('student.company_space.photo_missing', 'Tu n’as pas encore de photo : ajoute-la dans ton profil ou dans le créateur de CV.')}
+                    </span>
+                </span>
+            </span>
+            <input type="checkbox" role="switch" className="h-5 w-5 accent-[#3f74ff] shrink-0 cursor-pointer" checked={!!pref.photoVisible}
+                disabled={update.isPending} onChange={(e) => update.mutate(e.target.checked)} />
+        </label>
     );
 }
 

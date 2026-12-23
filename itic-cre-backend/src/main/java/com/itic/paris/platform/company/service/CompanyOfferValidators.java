@@ -181,15 +181,20 @@ public class CompanyOfferValidators {
         lines.add("Démarrage : " + offer.getStartDate().format(FR_DATE));
         lines.add("Lieu : " + offer.getLocation()
                 + (offer.getRemoteWork() != null ? " · " + remoteLabel(offer.getRemoteWork()) : ""));
+        // Jamais l'adresse elle-même : ce récapitulatif part aussi au candidat à qui l'offre est proposée.
+        if (offer.getCandidateRouting() != null) {
+            lines.add("Candidatures : " + (offer.isSchoolRouted() ? "présélection par ITIC Paris"
+                    : "envoyées directement à l'entreprise"));
+        }
         return lines;
     }
 
     /** Libellé FR du télétravail (ONSITE/HYBRID/REMOTE), pour les e-mails et l'offre publiée. */
     public static String remoteLabel(String code) {
         return switch (code == null ? "" : code) {
-            case "HYBRID" -> "Télétravail partiel";
+            case "HYBRID" -> "Télétravail possible";
             case "REMOTE" -> "Télétravail complet";
-            case "ONSITE" -> "Sur place";
+            case "ONSITE" -> "Présentiel";
             default -> code;
         };
     }

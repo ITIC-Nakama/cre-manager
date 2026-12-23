@@ -33,11 +33,12 @@ export function Reveal({ children, index = 0, y = 26, className, as = 'div' }: {
 
 /** Grand titre qui apparaît mot par mot (ouverture cinématique). */
 export function WordReveal({ text, className, delay = 0 }: { text: string; className?: string; delay?: number }) {
-    const words = text.split(/\s+/).filter(Boolean);
+    // Espaces ordinaires seulement : une espace insécable garde « ? » collé au dernier mot.
+    const words = text.split(/[ \n]+/).filter(Boolean);
     return (
         <span className={className} aria-label={text} role="text">
             {words.map((word, i) => (
-                <span key={`${word}-${i}`} className="inline-block overflow-hidden pb-[0.08em] -mb-[0.08em] align-bottom" aria-hidden="true">
+                <span key={`${word}-${i}`} className="inline-block overflow-hidden pt-[0.16em] -mt-[0.16em] pb-[0.08em] -mb-[0.08em] align-bottom" aria-hidden="true">
                     <motion.span className="inline-block will-change-transform"
                         initial={{ y: '105%', opacity: 0 }}
                         animate={{ y: '0%', opacity: 1 }}

@@ -178,6 +178,8 @@ public class GdprDataExportDto {
     public static class CompanySpaceData {
         /** « Apparaître dans l'Espace entreprise ». */
         private boolean visible;
+        /** « Montrer ma photo aux entreprises » ; null : pas encore choisi. */
+        private Boolean photoVisible;
         private List<CompanySpaceRequestData> requests;
         /** Lot 15.2 : consultations de ton profil complet ou de ton CV par des entreprises. */
         private List<CompanySpaceViewData> consultations;

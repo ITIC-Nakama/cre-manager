@@ -227,6 +227,9 @@ describe('C. Page « Mes offres »', () => {
         expect((document.getElementById('depot-debut') as HTMLInputElement).value).toBe('2027-09-01');
 
         fireEvent.change(document.getElementById('depot-titre')!, { target: { value: 'Alternant(e) RH confirmé(e)' } });
+        // Offre déposée avant la réunion du 22/12 : son rythme reste proposé et coché, le mode d'envoi est à choisir.
+        expect((screen.getByLabelText('3 semaines / 1 semaine') as HTMLInputElement).checked).toBe(true);
+        fireEvent.click(screen.getByLabelText('Les étudiants m’écrivent directement'));
         fireEvent.click(screen.getByRole('button', { name: /Vérifier l’aperçu/ }));
         await settle();
         const preview = screen.getByTestId('deposit-preview');
@@ -234,7 +237,9 @@ describe('C. Page « Mes offres »', () => {
         await settle();
         const call = api.put.mock.calls.find(([url]) => url === '/public/entreprise/mes-offres/o1');
         expect(call).toBeTruthy();
-        expect(call![1]).toMatchObject({ title: 'Alternant(e) RH confirmé(e)', programSlugs: ['bach-rh'] });
+        expect(call![1]).toMatchObject({
+            title: 'Alternant(e) RH confirmé(e)', programSlugs: ['bach-rh'], rhythm: '3 semaines / 1 semaine', candidateRouting: 'DIRECT',
+        });
         // Retour au suivi, pas à la page « Merci » du dépôt.
         expect(screen.getByTestId('my-offers-page')).toBeTruthy();
         expect(screen.queryByTestId('merci')).toBeNull();

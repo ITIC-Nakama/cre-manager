@@ -144,7 +144,8 @@ public class CompanySpaceAdminService {
     }
 
     /** keySkills (lot 15.2) : 3 compétences clés au plus, montrées sur la carte anonymisée si le CV vient d'un dépôt. */
-    public record StudentPreference(boolean visible, List<String> keySkills) {
+    /** photoVisible : photo montrée aux entreprises (V78) ; hasPhoto : il a une photo de profil ou de CV. */
+    public record StudentPreference(boolean visible, List<String> keySkills, boolean photoVisible, boolean hasPhoto) {
     }
 
     private final CompanySpaceService companySpaceService;
@@ -164,6 +165,9 @@ public class CompanySpaceAdminService {
     private final UserRepository userRepository;
     private final AuditLogService auditLogService;
     private final CompanyContactService contactService;
+    private final com.itic.paris.platform.cv.repository.CVRepository cvRepository;
+    private final com.itic.paris.platform.cv.repository.CvDraftRepository cvDraftRepository;
+    private final com.itic.paris.platform.cv.service.CvPhotoService cvPhotoService;
     private final com.itic.paris.platform.shared.notification.NotificationEmailService notificationEmailService;
 
     // ─── Formations ───────────────────────────────────────────────────────────────────
@@ -711,14 +715,23 @@ public class CompanySpaceAdminService {
 
     @Transactional(readOnly = true)
     public StudentPreference preference(UUID studentId) {
-        Student s = student(studentId);
-        return new StudentPreference(s.isCompanySpaceVisible(), CompanySpaceService.splitSkills(s.getKeySkills()));
+        return preference(student(studentId));
     }
 
-    /** visible null : inchangé ; keySkills null : inchangées (liste vide : effacées). */
+    private StudentPreference preference(Student s) {
+        return new StudentPreference(s.isCompanySpaceVisible(), CompanySpaceService.splitSkills(s.getKeySkills()),
+                CompanySpaceService.photoChosen(s, cvRepository.findByStudentId(s.getId()).orElse(null),
+                        cvDraftRepository.findByStudentId(s.getId()).orElse(null)),
+                cvPhotoService.hasPhoto(s));
+    }
+
+    /** visible, photoVisible null : inchangés ; keySkills null : inchangées (liste vide : effacées). */
     @Transactional
-    public StudentPreference updatePreference(UUID studentId, Boolean visible, List<String> keySkills) {
+    public StudentPreference updatePreference(UUID studentId, Boolean visible, List<String> keySkills, Boolean photoVisible) {
         Student s = student(studentId);
+        if (photoVisible != null) {
+            s.setCompanySpacePhoto(photoVisible);
+        }
         if (visible != null) {
             s.setCompanySpaceVisible(visible);
         }
@@ -726,7 +739,7 @@ public class CompanySpaceAdminService {
             s.setKeySkills(keySkills(keySkills));
         }
         studentRepository.save(s);
-        return new StudentPreference(s.isCompanySpaceVisible(), CompanySpaceService.splitSkills(s.getKeySkills()));
+        return preference(s);
     }
 
     /** 3 au plus, 40 caractères chacune, sans retour à la ligne ; vides ignorées ; doublons retirés. */
@@ -751,6 +764,7 @@ public class CompanySpaceAdminService {
                         .build()).toList();
         return GdprDataExportDto.CompanySpaceData.builder()
                 .visible(student.isCompanySpaceVisible())
+                .photoVisible(student.getCompanySpacePhoto())
                 .requests(requests)
                 .consultations(accessService.exportFor(student))
                 .offers(offerService.exportFor(student))
@@ -761,6 +775,7 @@ public class CompanySpaceAdminService {
     @Transactional
     public void deleteAllFor(Student student) {
         student.setCompanySpaceVisible(false);
+        student.setCompanySpacePhoto(null);
         student.setKeySkills(null);
         requestRepository.deleteByStudentId(student.getId());
         contactService.deleteFor(student);

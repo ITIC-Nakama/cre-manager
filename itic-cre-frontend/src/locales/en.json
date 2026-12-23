@@ -77,7 +77,10 @@
       "error": "The preference could not be saved.",
       "title": "Business space",
       "toggle": "Appear in the Business space",
-      "explanation": "Once your CV is approved and as long as you have no contract, partner companies see your first name, last name, programme and CV in the school directory. Never your email or phone: they go through the Business Relations team."
+      "explanation": "Once your CV is approved and as long as you have no contract, partner companies see your first name, last name, programme and CV in the school directory. Never your email or phone: they go through the Business Relations team.",
+      "photo_toggle": "Show my photo to companies",
+      "photo_hint": "It stays blurred until the company has proposed an offer to the school.",
+      "photo_missing": "You have no photo yet: add it in your profile or in the CV builder."
     },
     "my_formation": "My programme page",
     "offers_all": "All offers",
@@ -2575,6 +2578,13 @@
       "zoomOut": "Zoom out",
       "cancel": "Cancel",
       "save": "Save photo"
+    },
+    "invite": {
+      "title": "Companies see your card before your CV",
+      "body": "Your photo and your first 3 technical skills are shown on it. Complete them to make companies want to open your profile.",
+      "photo": "Add my photo",
+      "photo_show": "Show my photo",
+      "skills": "Add my skills"
     }
   },
   "conversation": {
@@ -2699,7 +2709,7 @@
       "cta": "See our candidates",
       "domains": "{{count}} field(s)",
       "total": "{{count}} CVs available right now.",
-      "bands_label": "What next?",
+      "bands_label": "What would you like to do?",
       "cta_deposit": "Post an offer",
       "employers_kicker": "They recruit our students",
       "employers_note": "Employers named by ITIC Paris on its website, among the companies that have recruited its students.",
@@ -2746,7 +2756,8 @@
       "menu": "Menu",
       "my_offers": "My offers",
       "why": "Why recruit at ITIC",
-      "forum": "Work-study forum"
+      "forum": "Work-study forum",
+      "main": "Main menu"
     },
     "unavailable_title": "Page unavailable",
     "unavailable_text": "This link is not valid or has been replaced. Please contact the ITIC Paris Business Relations team.",
@@ -2817,7 +2828,6 @@
     "access_until": "until {{date}}",
     "deposit": {
       "add_program": "Add a programme…",
-      "apply_placeholder": "Your default address",
       "back_to_offers": "Back to my offers",
       "checking": "Checking your access…",
       "choose": "Choose…",
@@ -2831,16 +2841,12 @@
       "err_missions": "Describe the duties involved",
       "err_profile": "Describe the candidate you are looking for",
       "err_programs": "Choose at least one programme, or tick \"I don’t know, the team will choose\"",
-      "err_remote": "Specify the remote working arrangement (on-site, partly or fully remote)",
-      "err_rhythm": "Enter the schedule (for example: 3 weeks in the company / 1 week at school)",
       "err_title": "Enter the job title (at least 5 characters)",
       "error": "Your offer could not be sent. Please try again.",
-      "f_apply": "Application address (optional)",
       "f_contract": "Contract type",
       "f_missions": "Duties",
       "f_profile": "Candidate profile",
       "f_programs": "Target programme(s)",
-      "f_remote": "Remote working",
       "f_rhythm": "Schedule",
       "f_salary": "Pay (optional)",
       "f_title": "Job title",
@@ -2857,12 +2863,11 @@
       "p_unknown": "Programme(s): to be chosen by the Corporate Relations team",
       "preview_text": "Here is your offer as students will see it once the team has reviewed it (announced turnaround: {{delay}}).",
       "preview_title": "Preview of your offer",
-      "remote_hybrid": "Partly remote",
+      "remote_hybrid": "Remote work possible",
       "remote_onsite": "On-site",
       "remote_remote": "Fully remote",
       "remove_program": "Remove {{name}}",
       "review": "Check the preview",
-      "rhythm_placeholder": "3 weeks in the company / 1 week at school",
       "salary_placeholder": "Work-study pay scale, bonus…",
       "sent": "Offer posted",
       "step_post": "The position",
@@ -2877,7 +2882,22 @@
       "switched": "This browser no longer keeps the previous access.",
       "title": "Post an offer",
       "title_edit": "Edit my offer",
-      "unknown": "I don’t know, the team will choose"
+      "unknown": "I don’t know, the team will choose",
+      "err_remote_v2": "Choose: on-site or remote work possible",
+      "err_rhythm_v2": "Enter the schedule",
+      "f_remote_v2": "On-site or remote",
+      "err_apply_required": "Enter the email address where you want to receive applications",
+      "err_routing": "Choose how you want to receive applications",
+      "rhythm_free": "Full time, part time…",
+      "rhythm_first": "Choose the contract type first",
+      "start_today": "From today",
+      "f_routing": "How would you like to receive applications?",
+      "routing_school": "ITIC Paris shortlists the candidates and sends me the profiles",
+      "routing_direct": "Students write to me directly",
+      "f_apply_school": "Email address for the profiles",
+      "f_apply_v2": "Email address for applications",
+      "apply_placeholder_v2": "recruitment@your-company.com",
+      "p_routing": "Applications:"
     },
     "filters": {
       "all": "All",
@@ -3025,7 +3045,29 @@
       "media_5": "All ITIC Paris schools are represented.",
       "media_6": "A busy day, from morning to late afternoon.",
       "video_kicker": "On video",
-      "video_title": "The forum, told by the people who make it."
+      "video_title": "The forum, told by the people who make it.",
+      "register_cta_full": "Register for the work-study forum",
+      "free": "Free registration for companies"
+    },
+    "dock": {
+      "candidates": "Candidates",
+      "forum": "Forum",
+      "why": "Why ITIC"
+    },
+    "legal": {
+      "button": "Legal information",
+      "title": "Legal information",
+      "mentions": "Legal notice",
+      "privacy": "ITIC Paris privacy policy",
+      "complaints": "Complaints",
+      "indicators": "Results indicators",
+      "disability": "Disability and accessibility",
+      "rules": "School rules",
+      "terms": "General terms of enrolment",
+      "new_tab": "(new tab)",
+      "space_privacy": "Your data in the Company space",
+      "qualiopi": "ITIC Paris Qualiopi certificate (opens in a new tab)",
+      "qualiopi_alt": "Qualiopi, certified process. Training and apprenticeship training."
     }
   },
   "company_admin": {

@@ -25,6 +25,7 @@ import { useUserStore } from '../../../store/UserStore';
 import SectionCard from './components/SectionCard';
 import CVPreview from './components/CVPreview';
 import CompletenessPanel from './components/CompletenessPanel';
+import CompanyInviteCard from './components/CompanyInviteCard';
 import CVComments from '../cv/components/CVComments';
 import CVReplaceModal from '../cv/components/CVReplaceModal';
 import IdentiteSection from './components/sections/IdentiteSection';
@@ -489,6 +490,7 @@ function CVBuilderEditor({ initial, onReload, onResetDone, onSubmitted }: {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
           <div className={`${mobileTab === 'form' ? 'flex' : 'hidden'} lg:flex flex-col gap-3 min-w-0`}>
             <CompletenessPanel completeness={completeness} loading={scoreLoading} onOpenSection={openSection} />
+            <CompanyInviteCard onOpenSection={openSection} />
             {comments.length > 0 && <CVComments comments={comments} />}
             {renderSection('identite')}
             {renderSection('accroche')}

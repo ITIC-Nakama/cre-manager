@@ -5,6 +5,7 @@ import {
     BadgeCheck, Briefcase, CalendarDays, CheckCircle2, Copy, Loader2, MailQuestion, MapPin, PenLine, Send, XCircle,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { EePageHeader } from '../../../components/company/EeStars';
 import { EeConfirm } from '../../../components/company/EeModal';
 import { errorFeedback, successFeedback, tapFeedback } from '../../../components/company/feedback';
 import { serverError } from '../../../components/company/fieldChecks';
@@ -52,12 +53,9 @@ export default function CompanyOffersPage() {
     };
 
     return (
-        <section className="bg-white px-5 pb-24 pt-24 sm:px-10 lg:pt-32" data-testid="my-offers-page">
-            <div className="mx-auto w-full max-w-4xl">
-                <p className="ee-serif text-lg text-[#2f63ee]">
-                    {t('company.offers.kicker', 'Votre espace de suivi')}
-                </p>
-                <h1 className="ee-title mt-2 text-4xl sm:text-5xl">{t('company.offers.title', 'Mes offres')}</h1>
+        <section className="bg-white pb-24" data-testid="my-offers-page">
+            <EePageHeader kicker={t('company.offers.kicker', 'Votre espace de suivi')} title={t('company.offers.title', 'Mes offres')} />
+            <div className="mx-auto w-full max-w-4xl px-5 pt-4 sm:px-10">
 
                 {accessLoading || (hasAccess && isLoading) ? (
                     <div className="flex justify-center py-20" aria-busy="true">

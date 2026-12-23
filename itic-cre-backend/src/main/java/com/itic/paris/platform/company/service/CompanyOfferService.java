@@ -92,6 +92,10 @@ public class CompanyOfferService {
     private static final int MAX_SALARY = 150;
     private static final int MAX_LONG_TEXT = 3000;
     private static final Set<String> REMOTE_VALUES = Set.of("ONSITE", "HYBRID", "REMOTE");
+    /** Contrats proposés en premier au dépôt d'offre (Jules, 22/12) ; les autres suivent par ordre alphabétique. */
+    private static final List<String> FIRST_CONTRACTS = List.of("alternance", "stage");
+    /** Type technique de la synchronisation des offres externes (V16) : jamais proposé à une entreprise. */
+    private static final String UNKNOWN_CONTRACT = "inconnu";
 
     public record AdminOffer(UUID id, String status, String title, String description, String location, LocalDate startDate,
                              UUID programId, String programName, UUID companyId, String companyName, String contactName,
@@ -99,11 +103,13 @@ public class CompanyOfferService {
                              Instant createdAt, Instant decidedAt, String decidedBy, String refusalReason, UUID jobOfferId,
                              List<UUID> programIds, List<String> programNames, boolean programsUnknown,
                              UUID contractTypeId, String contractTypeLabel, String rhythm, String remoteWork,
-                             String missions, String candidateProfile, String salary, String applyEmail, Instant filledAt) {
+                             String missions, String candidateProfile, String salary, String applyEmail, Instant filledAt,
+                             String candidateRouting) {
     }
 
     /** File du back-office : les offres d'un statut, et si la personne connectée peut décider. */
-    public record Queue(List<AdminOffer> content, long pendingCount, boolean canDecide) {
+    /** schoolEmail : adresse d'ITIC Paris proposée à la publication quand l'école présélectionne les candidats. */
+    public record Queue(List<AdminOffer> content, long pendingCount, boolean canDecide, String schoolEmail) {
     }
 
     public record EditForm(String title, String description, String location, String startDate, UUID programId,
@@ -123,7 +129,7 @@ public class CompanyOfferService {
      */
     public record DepositForm(String title, List<String> programSlugs, Boolean programsUnknown, UUID contractTypeId,
                               String rhythm, String startDate, String location, String remoteWork, String missions,
-                              String candidateProfile, String salary, String applyEmail) {
+                              String candidateProfile, String salary, String applyEmail, String candidateRouting) {
     }
 
     /** Suggestion de formation (mots-clés §19, sans IA externe) : au plus 3, la plus pertinente d'abord. */
@@ -245,11 +251,12 @@ public class CompanyOfferService {
                 || remote == null || !REMOTE_VALUES.contains(remote) || (programs.isEmpty() && !unknown)) {
             throw new AppException(HttpStatus.BAD_REQUEST, MessageKey.COMPANY_SPACE_OFFER_INVALID);
         }
-        String applyEmail = form.applyEmail() == null || form.applyEmail().isBlank()
-                ? company.getEmail() : form.applyEmail().trim().toLowerCase(Locale.ROOT);
+        // Corrections du 22/12 : adresse de candidature obligatoire (plus de repli muet sur l'adresse du contact).
+        String applyEmail = form.applyEmail() == null ? "" : form.applyEmail().trim().toLowerCase(Locale.ROOT);
         if (applyEmail.length() > 320 || !EMAIL.matcher(applyEmail).matches()) {
             throw new AppException(HttpStatus.BAD_REQUEST, MessageKey.COMPANY_SPACE_OFFER_INVALID);
         }
+        String routing = routing(form.candidateRouting());
         validators.checkDailyCap(company);
 
         Instant now = Instant.now();
@@ -264,6 +271,7 @@ public class CompanyOfferService {
         offer.setCandidateProfile(candidateProfile);
         offer.setSalary(salary);
         offer.setApplyEmail(applyEmail);
+        offer.setCandidateRouting(routing);
         offer.setContractType(contractType);
         offer.setProgramsUnknown(unknown && programs.isEmpty());
         offer.getPrograms().addAll(programs);
@@ -283,6 +291,18 @@ public class CompanyOfferService {
                         CompanyOfferValidators.details(offer), null, null, null));
     }
 
+    /** Qui reçoit les candidatures : SCHOOL ou DIRECT ; absent = null (traité comme direct) ; autre valeur : 400. */
+    static String routing(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        String v = value.trim().toUpperCase(Locale.ROOT);
+        if (!CompanySpaceOffer.ROUTING_SCHOOL.equals(v) && !CompanySpaceOffer.ROUTING_DIRECT.equals(v)) {
+            throw new AppException(HttpStatus.BAD_REQUEST, MessageKey.COMPANY_SPACE_OFFER_INVALID);
+        }
+        return v;
+    }
+
     /** Formations visées : slugs visibles, dédoublonnés, au plus {@link #MAX_PROGRAMS} (slug inconnu : ignoré). */
     private List<CompanySpaceProgram> resolvePrograms(List<String> slugs) {
         if (slugs == null) {
@@ -300,6 +320,11 @@ public class CompanyOfferService {
         return List.copyOf(programs);
     }
 
+    private static int contractRank(ContractType type) {
+        int i = FIRST_CONTRACTS.indexOf(type.getLabel().trim().toLowerCase(Locale.ROOT));
+        return i < 0 ? FIRST_CONTRACTS.size() : i;
+    }
+
     /** Lot 15.6 : types de contrat actifs, proposés au formulaire de dépôt (jamais en dur côté site). */
     public record ContractTypeOption(UUID id, String label, String code) {
     }
@@ -307,7 +332,9 @@ public class CompanyOfferService {
     @Transactional(readOnly = true)
     public List<ContractTypeOption> activeContractTypes() {
         return contractTypeRepository.findByActive(true).stream()
-                .sorted((a, b) -> a.getLabel().compareToIgnoreCase(b.getLabel()))
+                .filter(t -> !UNKNOWN_CONTRACT.equals(t.getLabel().trim().toLowerCase(Locale.ROOT)))
+                .sorted(java.util.Comparator.comparingInt(CompanyOfferService::contractRank)
+                        .thenComparing(ContractType::getLabel, String.CASE_INSENSITIVE_ORDER))
                 .map(t -> new ContractTypeOption(t.getId(), t.getLabel(), t.getCode()))
                 .toList();
     }
@@ -346,7 +373,7 @@ public class CompanyOfferService {
             String remoteWork, String missions, String candidateProfile, String salary, String applyEmail,
             UUID contractTypeId, String contractTypeLabel, List<String> programSlugs, List<String> programNames,
             boolean programsUnknown, Instant createdAt, Instant decidedAt, String refusalReason, Instant filledAt,
-            boolean editable, boolean canMarkFilled) {
+            boolean editable, boolean canMarkFilled, String candidateRouting) {
     }
 
     /** Une demande envoyée par l'entreprise (profil complet ou mise en relation). */
@@ -399,11 +426,12 @@ public class CompanyOfferService {
                 || remote == null || !REMOTE_VALUES.contains(remote) || (programs.isEmpty() && !unknown)) {
             throw new AppException(HttpStatus.BAD_REQUEST, MessageKey.COMPANY_SPACE_OFFER_INVALID);
         }
-        String applyEmail = form.applyEmail() == null || form.applyEmail().isBlank()
-                ? company.getEmail() : form.applyEmail().trim().toLowerCase(Locale.ROOT);
+        // Corrections du 22/12 : adresse de candidature obligatoire (plus de repli muet sur l'adresse du contact).
+        String applyEmail = form.applyEmail() == null ? "" : form.applyEmail().trim().toLowerCase(Locale.ROOT);
         if (applyEmail.length() > 320 || !EMAIL.matcher(applyEmail).matches()) {
             throw new AppException(HttpStatus.BAD_REQUEST, MessageKey.COMPANY_SPACE_OFFER_INVALID);
         }
+        String routing = routing(form.candidateRouting());
         offer.setTitle(title);
         offer.setStartDate(start);
         offer.setLocation(location);
@@ -413,6 +441,7 @@ public class CompanyOfferService {
         offer.setCandidateProfile(candidateProfile);
         offer.setSalary(salary);
         offer.setApplyEmail(applyEmail);
+        offer.setCandidateRouting(routing);
         offer.setContractType(contractType);
         offer.setProgramsUnknown(unknown && programs.isEmpty());
         offer.getPrograms().clear();
@@ -460,7 +489,8 @@ public class CompanyOfferService {
                 programs.stream().map(CompanySpaceProgram::displayName).toList(), o.isProgramsUnknown(),
                 o.getCreatedAt(), o.getDecidedAt(), o.getRefusalReason(), o.getFilledAt(),
                 o.getStatus() == CompanySpaceOffer.Status.PENDING,
-                o.getStatus() == CompanySpaceOffer.Status.APPROVED && o.getJobOffer() != null && o.getFilledAt() == null);
+                o.getStatus() == CompanySpaceOffer.Status.APPROVED && o.getJobOffer() != null && o.getFilledAt() == null,
+                o.getCandidateRouting());
     }
 
     // ─── Back-office : file « Offres à valider » ──────────────────────────────────────
@@ -472,7 +502,14 @@ public class CompanyOfferService {
                 ? PageRequest.of(0, 1000) : PageRequest.of(0, DECIDED_PAGE));
         return new Queue(offers.stream().map(CompanyOfferService::toDto).toList(),
                 offerRepository.countByStatusAndConfirmedAtIsNotNull(CompanySpaceOffer.Status.PENDING),
-                validators.canDecide(currentUser()));
+                validators.canDecide(currentUser()), schoolEmail(currentUser()));
+    }
+
+    /** Adresse d'ITIC Paris qui reçoit les candidatures présélectionnées : celle des Réglages, sinon celle du valideur. */
+    private String schoolEmail(User user) {
+        String configured = settingsService.getOrCreate().getNotificationEmail();
+        return configured != null && !configured.isBlank() ? configured.trim().toLowerCase(Locale.ROOT)
+                : user == null ? null : user.getEmail();
     }
 
     /** Pastille : offres à valider, pour les valideurs seulement (0 pour les autres). */
@@ -509,7 +546,9 @@ public class CompanyOfferService {
         ContractType contractType = offer.getContractType();
         String applyEmail = form.applyEmail() != null && !form.applyEmail().isBlank()
                 ? form.applyEmail().trim().toLowerCase(Locale.ROOT)
-                : offer.getApplyEmail() == null ? "" : offer.getApplyEmail();
+                : offer.isSchoolRouted() ? schoolEmail(actor)
+                : offer.getApplyEmail();
+        applyEmail = applyEmail == null ? "" : applyEmail;
         CompanySpaceCompany company = offer.getCompany();
         String companyName = cut(company.getCompanyName(), 100);
         if (contractType == null || applyEmail.length() > 320 || !EMAIL.matcher(applyEmail).matches()
@@ -523,7 +562,11 @@ public class CompanyOfferService {
         if (programIds.isEmpty()) {
             throw new AppException(HttpStatus.BAD_REQUEST, MessageKey.COMPANY_SPACE_PROGRAM_REQUIRED);
         }
-        offer.setApplyEmail(applyEmail);
+        // Présélection par l'école : l'offre garde l'adresse de l'entreprise, à qui l'équipe enverra les profils ;
+        // seule l'offre publiée porte l'adresse d'ITIC Paris.
+        if (!offer.isSchoolRouted()) {
+            offer.setApplyEmail(applyEmail);
+        }
         Instant now = Instant.now();
 
         JobOffer job = new JobOffer();
@@ -572,6 +615,9 @@ public class CompanyOfferService {
                         List.of("L'équipe du Pôle Entreprises a validé votre offre : elle est maintenant visible des étudiants "
                                         + "d'ITIC Paris" + (offer.getProgram() != null ? " de la formation visée" : "") + ".",
                                 delivered ? "Elle a aussi été transmise au candidat à qui vous l'avez proposée."
+                                        : offer.isSchoolRouted()
+                                        ? "L'équipe présélectionne les candidats et vous envoie les profils retenus à l'adresse "
+                                                + "que vous avez indiquée."
                                         : "Les candidatures arrivent à l'adresse indiquée dans l'offre."),
                         CompanyOfferValidators.details(offer), null, null, null));
         return toDto(offer);
@@ -811,10 +857,13 @@ public class CompanyOfferService {
             sb.append("Rythme : ").append(offer.getRhythm().trim()).append('\n');
         }
         if (offer.getRemoteWork() != null) {
-            sb.append("Télétravail : ").append(CompanyOfferValidators.remoteLabel(offer.getRemoteWork())).append('\n');
+            sb.append("Lieu de travail : ").append(CompanyOfferValidators.remoteLabel(offer.getRemoteWork())).append('\n');
         }
         if (offer.getSalary() != null && !offer.getSalary().isBlank()) {
             sb.append("Rémunération : ").append(offer.getSalary().trim()).append('\n');
+        }
+        if (offer.isSchoolRouted()) {
+            sb.append("Candidatures : présélection par le Pôle Entreprises d'ITIC Paris\n");
         }
         sb.append("Démarrage : ").append(offer.getStartDate().format(FR_DATE));
         if (!offer.getPrograms().isEmpty()) {
@@ -883,7 +932,7 @@ public class CompanyOfferService {
                 o.getContractType() != null ? o.getContractType().getId() : null,
                 o.getContractType() != null ? o.getContractType().getLabel() : null,
                 o.getRhythm(), o.getRemoteWork(), o.getMissions(), o.getCandidateProfile(), o.getSalary(),
-                o.getApplyEmail(), o.getFilledAt());
+                o.getApplyEmail(), o.getFilledAt(), o.getCandidateRouting());
     }
 
     private static StaffMember member(User u) {

@@ -30,9 +30,11 @@ function distinct(values: (string | null | undefined)[]): string[] {
  * sans accès, le formulaire court à deux choix. Lot 15.3 : « Proposer une offre » (avec un accès ; sinon le même
  * formulaire). Sert aussi à l'aperçu du back-office (boutons désactivés, aucun appel).
  */
-export default function ProgramView({ page, preview = false, filters: controlled, onFiltersChange }: {
+export default function ProgramView({ page, preview = false, hideHeading = false, filters: controlled, onFiltersChange }: {
     page: CompanyProgramPage;
     preview?: boolean;
+    /** La page publique affiche elle-même le titre dans l'en-tête étoilé (réunion du 22/12). */
+    hideHeading?: boolean;
     /** Lot 15.6 : filtres contrôlés par le parent (la page publique les garde dans l'adresse) ; sinon état local. */
     filters?: ProgramFilters;
     onFiltersChange?: (next: ProgramFilters) => void;
@@ -100,11 +102,15 @@ export default function ProgramView({ page, preview = false, filters: controlled
     return (
         <div className="space-y-6">
             <div className="space-y-3">
-                <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#3f74ff]">
-                    {LEVEL_LABEL[page.level] ?? page.level} · {page.domain}
-                </p>
-                <h1 className="text-3xl sm:text-5xl font-bold tracking-tight text-slate-900 dark:text-white">{page.displayName}</h1>
-                <p className="max-w-2xl text-[17px] leading-relaxed text-slate-600 dark:text-[#9aa0a6]">{page.intro}</p>
+                {!hideHeading && (
+                    <>
+                        <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#3f74ff]">
+                            {LEVEL_LABEL[page.level] ?? page.level} · {page.domain}
+                        </p>
+                        <h1 className="ee-title text-slate-900 dark:text-white">{page.displayName}</h1>
+                        <p className="max-w-2xl text-[17px] leading-relaxed text-slate-600 dark:text-[#9aa0a6]">{page.intro}</p>
+                    </>
+                )}
                 {page.texts.warningText && (
                     <p className="flex items-start gap-2 text-sm font-medium text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 rounded-xl px-4 py-3">
                         <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />

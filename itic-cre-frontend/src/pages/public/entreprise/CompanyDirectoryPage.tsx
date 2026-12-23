@@ -3,6 +3,7 @@ import { ChevronRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useCompanyDirectory } from './useCompanyDirectory';
 import { LEVEL_LABEL, levelColor, tint } from '../../../components/company/levelColors';
+import { EePageHeader } from '../../../components/company/EeStars';
 import { Reveal } from '../../../components/company/motionKit';
 import { formationPhoto } from '../../../components/company/photos';
 import { Photo } from '../../../components/company/Photo';
@@ -31,19 +32,14 @@ export default function CompanyDirectoryPage() {
         );
     }
     return (
-        <div className="bg-white pb-24 pt-32 sm:pt-44">
-            <div className="mx-auto max-w-6xl space-y-14 px-6">
-                <div className="max-w-3xl space-y-5">
-                    <Reveal>
-                        <h1 className="ee-title text-4xl sm:text-5xl">{t('company.directory.title', 'Répertoire de nos candidats')}</h1>
-                    </Reveal>
-                    <Reveal index={1}>
-                        <p className="ee-subtitle text-[#6e6e73]">
-                            {t('company.directory.subtitle', 'Choisissez une formation pour consulter les CV de nos étudiants.')}
-                        </p>
-                    </Reveal>
+        <div className="bg-white pb-24">
+            <EePageHeader kicker={t('company.nav.candidates', 'Nos candidats')}
+                title={t('company.directory.title', 'Répertoire de nos candidats')}
+                text={t('company.directory.subtitle', 'Choisissez une formation pour consulter les CV de nos étudiants.')} />
+            <div className="mx-auto max-w-6xl space-y-14 px-6 pt-10 sm:pt-14">
+                <div>
                     {data.levels.length > 0 && (
-                        <Reveal index={2}>
+                        <Reveal>
                             <ul className="flex flex-wrap gap-2.5" aria-label={t('company.directory.legend', 'Légende des niveaux')} data-testid="level-legend">
                                 {data.levels.map((level) => (
                                     <li key={level.level}>
@@ -68,7 +64,7 @@ export default function CompanyDirectoryPage() {
                     return (
                         <section key={level.level} id={level.level.toLowerCase()} className="scroll-mt-28 space-y-6" data-level={level.level}>
                             <Reveal>
-                                <h2 className="flex items-center gap-4 text-3xl font-bold tracking-tight text-[#1d1d1f] sm:text-4xl">
+                                <h2 className="ee-title flex items-center gap-4 text-[#1d1d1f]">
                                     <span aria-hidden="true" className="h-9 w-2 rounded-full" style={{ backgroundColor: color }} />
                                     {LEVEL_LABEL[level.level]}
                                 </h2>

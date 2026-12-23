@@ -59,8 +59,8 @@ public class CompanySpaceController {
     public record HandledRequest(boolean handled) {
     }
 
-    /** visible ou keySkills absents (null) : inchangés. */
-    public record PreferenceRequest(Boolean visible, List<String> keySkills) {
+    /** visible, keySkills ou photoVisible absents (null) : inchangés. */
+    public record PreferenceRequest(Boolean visible, List<String> keySkills, Boolean photoVisible) {
     }
 
     @GetMapping("/company-space/programs")
@@ -379,6 +379,7 @@ public class CompanySpaceController {
     @PreAuthorize("hasRole('STUDENT')")
     @Operation(summary = "Modifier mon choix : apparaître dans l'Espace entreprise")
     public ResponseEntity<StudentPreference> updateMyPreference(@RequestBody PreferenceRequest body) {
-        return ResponseEntity.ok(adminService.updatePreference(SecurityContextHelper.currentUserId(), body.visible(), body.keySkills()));
+        return ResponseEntity.ok(adminService.updatePreference(SecurityContextHelper.currentUserId(), body.visible(),
+                body.keySkills(), body.photoVisible()));
     }
 }
