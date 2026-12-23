@@ -15,6 +15,7 @@ import {
     checkCompany, checkContactName, checkEmail, checkPhone, checkSiret, checkStartDate, checkTerms,
     errorId, serverError, todayIso, useFieldErrors, type FieldErrors,
 } from '../../../components/company/fieldChecks';
+import { rhythmChoices } from '../../../components/company/offerChoices';
 import { errorFeedback, successFeedback, tapFeedback } from '../../../components/company/feedback';
 import { EASE } from '../../../components/company/motion';
 import { useCompanyAccess, COMPANY_ACCESS_KEY } from '../../../components/company/useCompanyAccess';
@@ -25,17 +26,17 @@ import { useFormDraft } from '../../../hooks/useFormDraft';
 import {
     depositCompanyOffer, fetchContractTypes, leaveCompanyAccess, submitCompanyAccess, suggestOfferPrograms,
     updateMyOffer, type CompanyAccessForm, type CompanyMatch, type MyCompanyOffer, type ProgramSuggestion,
-    type RemoteWork,
+    type CandidateRouting, type RemoteWork,
 } from '../../../api-s/requests/CompanySpaceRequest';
 
 type Key = 'title' | 'programs' | 'contractTypeId' | 'rhythm' | 'startDate' | 'location' | 'remoteWork'
-    | 'missions' | 'candidateProfile' | 'applyEmail'
+    | 'missions' | 'candidateProfile' | 'candidateRouting' | 'applyEmail'
     | 'company' | 'siret' | 'contactName' | 'email' | 'phone' | 'terms';
 
 const ID: Record<Key, string> = {
     title: 'depot-titre', programs: 'depot-formations', contractTypeId: 'depot-contrat', rhythm: 'depot-rythme',
     startDate: 'depot-debut', location: 'depot-lieu', remoteWork: 'depot-teletravail', missions: 'depot-missions',
-    candidateProfile: 'depot-profil', applyEmail: 'depot-candidatures', company: 'depot-entreprise',
+    candidateProfile: 'depot-profil', candidateRouting: 'depot-envoi', applyEmail: 'depot-candidatures', company: 'depot-entreprise',
     siret: 'depot-siret', contactName: 'depot-nom', email: 'depot-email', phone: 'depot-telephone', terms: 'depot-conditions',
 };
 
@@ -43,11 +44,13 @@ const ID: Record<Key, string> = {
 interface PostDraft {
     title: string; programSlugs: string[]; programsUnknown: boolean; contractTypeId: string; rhythm: string;
     startDate: string; location: string; remoteWork: RemoteWork | ''; missions: string; candidateProfile: string;
-    salary: string; applyEmail: string;
+    salary: string; candidateRouting: CandidateRouting | '';
+    /** null : jamais touchée, l'adresse de l'accès est proposée. */
+    applyEmail: string | null;
 }
 const EMPTY_POST: PostDraft = {
     title: '', programSlugs: [], programsUnknown: false, contractTypeId: '', rhythm: '', startDate: '', location: '',
-    remoteWork: '', missions: '', candidateProfile: '', salary: '', applyEmail: '',
+    remoteWork: '', missions: '', candidateProfile: '', salary: '', candidateRouting: '', applyEmail: null,
 };
 
 /** Lot 15.6 (étape 3) : préremplissage depuis « Mes offres » (Modifier garde la date, Dupliquer la vide). */
@@ -64,7 +67,8 @@ function fromOffer(o: MyCompanyOffer, keepStartDate: boolean): PostDraft {
         missions: o.missions ?? '',
         candidateProfile: o.candidateProfile ?? '',
         salary: o.salary ?? '',
-        applyEmail: o.applyEmail ?? '',
+        candidateRouting: o.candidateRouting ?? '',
+        applyEmail: o.applyEmail,
     };
 }
 
@@ -119,6 +123,13 @@ export default function CompanyDepositPage() {
     }, []);
     const { errors, summaryCount, touch, submitCheck, reset } = useFieldErrors<Key>();
 
+    // Une erreur affichée s'efface dès la saisie, pas à la sortie du champ : sinon la page bouge au moment où l'on
+    // appuie sur le choix d'en dessous, et l'appui est perdu.
+    const typed = (key: Key, p: Partial<PostDraft>) => {
+        patch(p);
+        if (errors[key]) touch(key, null);
+    };
+
     // ─── Brouillon navigateur (§16) : poste + entreprise, effacé à l'envoi ─────────
     const draftValue = useMemo(() => ({ post, company, siret, contactName, email, phone }), [post, company, siret, contactName, email, phone]);
     const draftInitial = useMemo(() => ({ post: EMPTY_POST, company: '', siret: '', contactName: '', email: '', phone: '' }), []);
@@ -158,20 +169,44 @@ export default function CompanyDepositPage() {
         touch('programs', null);
     };
 
+    // ─── Contrat et rythme (n° 13 à 15) : deux choix en alternance, deux en stage, texte libre ailleurs ─────
+    const contractLabel = contractTypes?.find((c) => c.id === post.contractTypeId)?.label ?? '';
+    const reference = editOffer ?? duplicateOffer;
+    const rhythmsFor = (contractId: string, label: string): readonly string[] | null => {
+        const choices = rhythmChoices(label);
+        // Offre déposée avant ces choix : son rythme reste proposé, pour ne pas forcer l'entreprise à le changer.
+        const former = reference?.contractTypeId === contractId ? reference.rhythm?.trim() : undefined;
+        return choices && former && !choices.includes(former) ? [...choices, former] : choices;
+    };
+    const rhythms = rhythmsFor(post.contractTypeId, contractLabel);
+    const chooseContract = (id: string) => {
+        const next = rhythmsFor(id, contractTypes?.find((c) => c.id === id)?.label ?? '');
+        // Passer d'une liste à une autre (ou d'une liste au texte libre) efface un rythme qui n'y a pas de sens.
+        const keep = next ? next.includes(post.rhythm) : !rhythms;
+        patch({ contractTypeId: id, ...(keep ? {} : { rhythm: '' }) });
+        touch('contractTypeId', null);
+        touch('rhythm', null);
+    };
+    const applyEmail = (post.applyEmail ?? access?.email ?? '').trim();
+    const applyEmailError = !applyEmail ? t('company.deposit.err_apply_required', 'Indiquez l’adresse e-mail où recevoir les candidatures')
+        : /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(applyEmail) ? null
+            : t('company.deposit.err_apply', 'L’adresse de candidature n’est pas une adresse e-mail valable');
+
     // ─── Vérifications ─────────────────────────────────────────────────────────────
     const postErrors = (): FieldErrors<Key> => ({
         title: post.title.trim().length >= 5 ? undefined : t('company.deposit.err_title', 'Indiquez l’intitulé du poste (5 caractères au moins)'),
         programs: post.programSlugs.length > 0 || post.programsUnknown ? undefined
             : t('company.deposit.err_programs', 'Choisissez au moins une formation, ou cochez « Je ne sais pas, l’équipe choisira »'),
         contractTypeId: post.contractTypeId ? undefined : t('company.deposit.err_contract', 'Choisissez le type de contrat'),
-        rhythm: post.rhythm.trim() ? undefined : t('company.deposit.err_rhythm', 'Indiquez le rythme (exemple : 3 semaines entreprise / 1 semaine école)'),
+        rhythm: (rhythms ? rhythms.includes(post.rhythm) : post.rhythm.trim()) ? undefined : t('company.deposit.err_rhythm_v2', 'Indiquez le rythme'),
         startDate: checkStartDate(post.startDate) ?? undefined,
         location: post.location.trim() ? undefined : t('company.deposit.err_location', 'Indiquez la ville ou le code postal du poste'),
-        remoteWork: post.remoteWork ? undefined : t('company.deposit.err_remote', 'Précisez le télétravail (sur place, partiel ou complet)'),
+        remoteWork: post.remoteWork ? undefined : t('company.deposit.err_remote_v2', 'Choisissez : présentiel ou télétravail possible'),
         missions: post.missions.trim() ? undefined : t('company.deposit.err_missions', 'Décrivez les missions confiées'),
         candidateProfile: post.candidateProfile.trim() ? undefined : t('company.deposit.err_profile', 'Décrivez le profil recherché'),
-        applyEmail: !post.applyEmail.trim() || /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(post.applyEmail.trim()) ? undefined
-            : t('company.deposit.err_apply', 'L’adresse de candidature n’est pas une adresse e-mail valable'),
+        candidateRouting: post.candidateRouting ? undefined
+            : t('company.deposit.err_routing', 'Choisissez comment recevoir les candidatures'),
+        applyEmail: applyEmailError ?? undefined,
     });
     const companyErrors = (): FieldErrors<Key> => ({
         company: checkCompany(company) ?? undefined,
@@ -189,7 +224,7 @@ export default function CompanyDepositPage() {
         tapFeedback();
         const all = current === 1 ? postErrors() : current === 2 ? companyErrors() : contactErrors();
         const order: Key[] = current === 1
-            ? ['title', 'programs', 'contractTypeId', 'rhythm', 'startDate', 'location', 'remoteWork', 'missions', 'candidateProfile', 'applyEmail']
+            ? ['title', 'programs', 'contractTypeId', 'rhythm', 'startDate', 'location', 'remoteWork', 'missions', 'candidateProfile', 'candidateRouting', 'applyEmail']
             : current === 2 ? ['company', 'siret'] : ['contactName', 'email', 'phone', 'terms'];
         if (!submitCheck(all, order, (f) => ID[f])) {
             errorFeedback();
@@ -197,6 +232,8 @@ export default function CompanyDepositPage() {
         }
         if (current < steps) {
             reset();
+            // Sans accès : l'adresse de candidature est proposée comme e-mail du contact, à corriger au besoin.
+            if (current === 1 && !email.trim()) setEmail(applyEmail);
             setStep(current + 1);
         } else {
             setPreviewOpen(true);
@@ -222,11 +259,16 @@ export default function CompanyDepositPage() {
 
     const reviewDelay = directory?.texts.offerReviewDelay
         ?? t('company.deposit.delay_default', '2 jours ouvrés');
-    const contractLabel = contractTypes?.find((c) => c.id === post.contractTypeId)?.label ?? '';
     const remoteLabels: Record<RemoteWork, string> = {
-        ONSITE: t('company.deposit.remote_onsite', 'Sur place'),
-        HYBRID: t('company.deposit.remote_hybrid', 'Télétravail partiel'),
+        ONSITE: t('company.deposit.remote_onsite', 'Présentiel'),
+        HYBRID: t('company.deposit.remote_hybrid', 'Télétravail possible'),
         REMOTE: t('company.deposit.remote_remote', 'Télétravail complet'),
+    };
+    // Deux choix (n° 17) ; « Télétravail complet » ne reste que sur une ancienne offre qui le portait.
+    const remoteChoices: RemoteWork[] = reference?.remoteWork === 'REMOTE' ? ['ONSITE', 'HYBRID', 'REMOTE'] : ['ONSITE', 'HYBRID'];
+    const routingLabels: Record<CandidateRouting, string> = {
+        SCHOOL: t('company.deposit.routing_school', 'ITIC Paris présélectionne les candidats et m’envoie les profils'),
+        DIRECT: t('company.deposit.routing_direct', 'Les étudiants m’écrivent directement'),
     };
 
     // ─── Envoi ─────────────────────────────────────────────────────────────────────
@@ -246,7 +288,8 @@ export default function CompanyDepositPage() {
             missions: post.missions.trim(),
             candidateProfile: post.candidateProfile.trim(),
             salary: post.salary.trim() || undefined,
-            applyEmail: post.applyEmail.trim() || undefined,
+            applyEmail,
+            candidateRouting: post.candidateRouting as CandidateRouting,
         };
         try {
             if (editOffer) {
@@ -276,6 +319,7 @@ export default function CompanyDepositPage() {
                     offerContractTypeId: base.contractTypeId, offerRhythm: base.rhythm, offerRemote: base.remoteWork,
                     offerMissions: base.missions, offerProfile: base.candidateProfile, offerSalary: base.salary,
                     offerApplyEmail: base.applyEmail,
+                    offerCandidateRouting: base.candidateRouting,
                     offerStudentId: fromProfile?.studentId,
                 };
                 await submitCompanyAccess(form);
@@ -301,9 +345,9 @@ export default function CompanyDepositPage() {
     ];
 
     return (
-        <section className="ee-navy min-h-svh px-5 pb-24 pt-24 sm:px-10 lg:pt-32" data-testid="deposit-page">
+        <section className="ee-navy min-h-svh px-5 pb-24 pt-14 sm:px-10 sm:pt-28" data-testid="deposit-page">
             <div className="mx-auto w-full max-w-3xl">
-                <p className="ee-serif text-lg" style={{ color: 'var(--ee-accent-soft)' }}>
+                <p className="ee-serif ee-star text-lg" style={{ color: 'var(--ee-accent-soft)' }}>
                     {t('company.deposit.kicker', 'Relu par l’équipe sous {{delay}}', { delay: reviewDelay })}
                 </p>
                 <h1 className="ee-display ee-display-lg mt-2" style={{ color: 'var(--ee-sand)' }}>
@@ -333,7 +377,7 @@ export default function CompanyDepositPage() {
                 ) : hasAccess ? (
                     <div className="mt-6 flex flex-wrap items-center gap-3 border border-white/15 p-4" data-testid="deposit-identity">
                         <Building2 className="h-5 w-5 shrink-0" style={{ color: 'var(--ee-accent-soft)' }} aria-hidden="true" />
-                        <p className="min-w-0 flex-1 text-sm" style={{ color: 'var(--ee-sand)' }}>
+                        <p className="min-w-[12rem] flex-1 text-sm" style={{ color: 'var(--ee-sand)' }}>
                             {t('company.deposit.on_behalf', 'Offre déposée au nom de')}{' '}
                             <strong>{access?.companyName}</strong> · {access?.contactName}
                         </p>
@@ -401,7 +445,7 @@ export default function CompanyDepositPage() {
                                         <IconField icon={<Briefcase className="h-4 w-4" />}>
                                             <input id={ID.title} className={fieldClass(!!errors.title)} value={post.title} maxLength={150}
                                                 aria-invalid={!!errors.title} aria-describedby={errors.title ? errorId(ID.title) : undefined}
-                                                onChange={(e) => patch({ title: e.target.value })}
+                                                onChange={(e) => typed('title', { title: e.target.value })}
                                                 onBlur={() => touch('title', post.title.trim().length >= 5 ? null : t('company.deposit.err_title', 'Indiquez l’intitulé du poste (5 caractères au moins)'))} />
                                         </IconField>
                                     </Field>
@@ -455,85 +499,99 @@ export default function CompanyDepositPage() {
                                         </label>
                                     </Field>
 
-                                    <div className="grid gap-4 sm:grid-cols-2">
-                                        <Field id={ID.contractTypeId} label={t('company.deposit.f_contract', 'Type de contrat')} required error={errors.contractTypeId}>
-                                            <select id={ID.contractTypeId} className={fieldClass(!!errors.contractTypeId, false)} value={post.contractTypeId}
-                                                aria-invalid={!!errors.contractTypeId} aria-describedby={errors.contractTypeId ? errorId(ID.contractTypeId) : undefined}
-                                                onChange={(e) => { patch({ contractTypeId: e.target.value }); touch('contractTypeId', null); }}>
-                                                <option value="">{t('company.deposit.choose', 'Choisir…')}</option>
-                                                {(contractTypes ?? []).map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
-                                            </select>
-                                        </Field>
-                                        <Field id={ID.rhythm} label={t('company.deposit.f_rhythm', 'Rythme')} required error={errors.rhythm}>
+                                    <Field id={ID.contractTypeId} label={t('company.deposit.f_contract', 'Type de contrat')} required error={errors.contractTypeId}>
+                                        <select id={ID.contractTypeId} className={fieldClass(!!errors.contractTypeId, false)} value={post.contractTypeId}
+                                            aria-invalid={!!errors.contractTypeId} aria-describedby={errors.contractTypeId ? errorId(ID.contractTypeId) : undefined}
+                                            onChange={(e) => chooseContract(e.target.value)}>
+                                            <option value="">{t('company.deposit.choose', 'Choisir…')}</option>
+                                            {(contractTypes ?? []).map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+                                        </select>
+                                    </Field>
+                                    <Field id={ID.rhythm} label={t('company.deposit.f_rhythm', 'Rythme')} required error={errors.rhythm}>
+                                        {rhythms ? (
+                                            <ChoiceCards id={ID.rhythm} name="depot-rythme" label={t('company.deposit.f_rhythm', 'Rythme')} value={post.rhythm}
+                                                options={rhythms.map((r) => ({ value: r, label: r }))}
+                                                onPick={(rhythm) => { patch({ rhythm }); touch('rhythm', null); }} />
+                                        ) : (
                                             <input id={ID.rhythm} className={fieldClass(!!errors.rhythm, false)} value={post.rhythm} maxLength={300}
-                                                placeholder={t('company.deposit.rhythm_placeholder', '3 semaines entreprise / 1 semaine école')}
+                                                disabled={!post.contractTypeId}
+                                                placeholder={post.contractTypeId ? t('company.deposit.rhythm_free', 'Temps plein, temps partiel…')
+                                                    : t('company.deposit.rhythm_first', 'Choisissez d’abord le type de contrat')}
                                                 aria-invalid={!!errors.rhythm} aria-describedby={errors.rhythm ? errorId(ID.rhythm) : undefined}
-                                                onChange={(e) => patch({ rhythm: e.target.value })}
-                                                onBlur={() => touch('rhythm', post.rhythm.trim() ? null : t('company.deposit.err_rhythm', 'Indiquez le rythme (exemple : 3 semaines entreprise / 1 semaine école)'))} />
-                                        </Field>
-                                    </div>
+                                                onChange={(e) => typed('rhythm', { rhythm: e.target.value })}
+                                                onBlur={() => touch('rhythm', post.rhythm.trim() ? null : t('company.deposit.err_rhythm_v2', 'Indiquez le rythme'))} />
+                                        )}
+                                    </Field>
 
                                     <div className="grid gap-4 sm:grid-cols-2">
                                         <Field id={ID.startDate} label={t('company.access.offer_start', 'Date de démarrage')} required error={errors.startDate}>
                                             <IconField icon={<CalendarDays className="h-4 w-4" />}>
                                                 <input id={ID.startDate} type="date" className={fieldClass(!!errors.startDate)} min={todayIso()} value={post.startDate}
                                                     aria-invalid={!!errors.startDate} aria-describedby={errors.startDate ? errorId(ID.startDate) : undefined}
-                                                    onChange={(e) => patch({ startDate: e.target.value })}
+                                                    onChange={(e) => typed('startDate', { startDate: e.target.value })}
                                                     onBlur={() => touch('startDate', checkStartDate(post.startDate))} />
                                             </IconField>
+                                            <button type="button" data-testid="start-today" onMouseDown={(e) => e.preventDefault()}
+                                                onClick={() => { patch({ startDate: todayIso() }); touch('startDate', null); }}
+                                                aria-pressed={post.startDate === todayIso()}
+                                                className={`mt-2 px-3 py-2 text-[13px] font-semibold ${post.startDate === todayIso() ? 'bg-[#2f63ee]/10 text-[#2f63ee] shadow-[inset_0_0_0_2px_#2f63ee]' : 'bg-[#f5f5f7] text-[#1d1d1f] hover:bg-[#e8e8ed]'}`}>
+                                                {t('company.deposit.start_today', 'Dès aujourd’hui')}
+                                            </button>
                                         </Field>
                                         <Field id={ID.location} label={t('company.access.offer_location', 'Lieu')} required error={errors.location}>
                                             <IconField icon={<MapPin className="h-4 w-4" />}>
                                                 <input id={ID.location} className={fieldClass(!!errors.location)} value={post.location} maxLength={150}
                                                     placeholder={t('company.access.offer_location_placeholder', 'Ville ou code postal')}
                                                     aria-invalid={!!errors.location} aria-describedby={errors.location ? errorId(ID.location) : undefined}
-                                                    onChange={(e) => patch({ location: e.target.value })}
+                                                    onChange={(e) => typed('location', { location: e.target.value })}
                                                     onBlur={() => touch('location', post.location.trim() ? null : t('company.deposit.err_location', 'Indiquez la ville ou le code postal du poste'))} />
                                             </IconField>
                                         </Field>
                                     </div>
 
-                                    <Field id={ID.remoteWork} label={t('company.deposit.f_remote', 'Télétravail')} required error={errors.remoteWork}>
-                                        <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" id={ID.remoteWork}>
-                                            {(Object.keys(remoteLabels) as RemoteWork[]).map((value) => (
-                                                <label key={value} className={`flex cursor-pointer items-center gap-2 px-3 py-2.5 text-sm font-semibold ${post.remoteWork === value ? 'bg-[#2f63ee]/10 text-[#2f63ee] shadow-[inset_0_0_0_2px_#2f63ee]' : 'bg-[#f5f5f7] text-[#1d1d1f]'}`}>
-                                                    <input type="radio" name="depot-remote" className="accent-[#2f63ee]" value={value}
-                                                        checked={post.remoteWork === value}
-                                                        onChange={() => { patch({ remoteWork: value }); touch('remoteWork', null); }} />
-                                                    {remoteLabels[value]}
-                                                </label>
-                                            ))}
-                                        </div>
+                                    <Field id={ID.remoteWork} label={t('company.deposit.f_remote_v2', 'Présentiel ou télétravail')} required error={errors.remoteWork}>
+                                        <ChoiceCards id={ID.remoteWork} name="depot-remote" label={t('company.deposit.f_remote_v2', 'Présentiel ou télétravail')}
+                                            value={post.remoteWork} options={remoteChoices.map((value) => ({ value, label: remoteLabels[value] }))}
+                                            onPick={(remoteWork) => { patch({ remoteWork }); touch('remoteWork', null); }} />
                                     </Field>
 
                                     <Field id={ID.missions} label={t('company.deposit.f_missions', 'Missions confiées')} required error={errors.missions}>
                                         <textarea id={ID.missions} className={`${fieldClass(!!errors.missions, false)} min-h-[110px]`} value={post.missions} maxLength={3000}
                                             aria-invalid={!!errors.missions} aria-describedby={errors.missions ? errorId(ID.missions) : undefined}
-                                            onChange={(e) => patch({ missions: e.target.value })}
+                                            onChange={(e) => typed('missions', { missions: e.target.value })}
                                             onBlur={() => touch('missions', post.missions.trim() ? null : t('company.deposit.err_missions', 'Décrivez les missions confiées'))} />
                                     </Field>
                                     <Field id={ID.candidateProfile} label={t('company.deposit.f_profile', 'Profil recherché')} required error={errors.candidateProfile}>
                                         <textarea id={ID.candidateProfile} className={`${fieldClass(!!errors.candidateProfile, false)} min-h-[90px]`} value={post.candidateProfile} maxLength={3000}
                                             aria-invalid={!!errors.candidateProfile} aria-describedby={errors.candidateProfile ? errorId(ID.candidateProfile) : undefined}
-                                            onChange={(e) => patch({ candidateProfile: e.target.value })}
+                                            onChange={(e) => typed('candidateProfile', { candidateProfile: e.target.value })}
                                             onBlur={() => touch('candidateProfile', post.candidateProfile.trim() ? null : t('company.deposit.err_profile', 'Décrivez le profil recherché'))} />
                                     </Field>
 
-                                    <div className="grid gap-4 sm:grid-cols-2">
-                                        <Field id="depot-salaire" label={t('company.deposit.f_salary', 'Rémunération (facultatif)')}>
-                                            <input id="depot-salaire" className={fieldClass(false, false)} value={post.salary} maxLength={150}
-                                                placeholder={t('company.deposit.salary_placeholder', 'Grille alternance, prime…')}
-                                                onChange={(e) => patch({ salary: e.target.value })} />
-                                        </Field>
-                                        <Field id={ID.applyEmail} label={t('company.deposit.f_apply', 'Adresse de candidature (facultatif)')} error={errors.applyEmail}>
-                                            <IconField icon={<Mail className="h-4 w-4" />}>
-                                                <input id={ID.applyEmail} type="email" className={fieldClass(!!errors.applyEmail)} value={post.applyEmail} maxLength={320}
-                                                    placeholder={hasAccess ? (access?.email ?? '') : t('company.deposit.apply_placeholder', 'Votre adresse par défaut')}
-                                                    aria-invalid={!!errors.applyEmail} aria-describedby={errors.applyEmail ? errorId(ID.applyEmail) : undefined}
-                                                    onChange={(e) => patch({ applyEmail: e.target.value })} />
-                                            </IconField>
-                                        </Field>
-                                    </div>
+                                    <Field id="depot-salaire" label={t('company.deposit.f_salary', 'Rémunération (facultatif)')}>
+                                        <input id="depot-salaire" className={fieldClass(false, false)} value={post.salary} maxLength={150}
+                                            placeholder={t('company.deposit.salary_placeholder', 'Grille alternance, prime…')}
+                                            onChange={(e) => patch({ salary: e.target.value })} />
+                                    </Field>
+
+                                    {/* n° 18 et 19 : l'école présélectionne, ou les étudiants écrivent ; l'adresse est obligatoire dans les deux cas. */}
+                                    <Field id={ID.candidateRouting} label={t('company.deposit.f_routing', 'Comment voulez-vous recevoir les candidatures ?')} required error={errors.candidateRouting}>
+                                        <ChoiceCards id={ID.candidateRouting} name="depot-envoi" value={post.candidateRouting}
+                                            label={t('company.deposit.f_routing', 'Comment voulez-vous recevoir les candidatures ?')}
+                                            options={(['SCHOOL', 'DIRECT'] as const).map((value) => ({ value, label: routingLabels[value] }))}
+                                            onPick={(candidateRouting) => { patch({ candidateRouting }); touch('candidateRouting', null); }} />
+                                    </Field>
+                                    <Field id={ID.applyEmail} required error={errors.applyEmail}
+                                        label={post.candidateRouting === 'SCHOOL' ? t('company.deposit.f_apply_school', 'Adresse e-mail où recevoir les profils')
+                                            : t('company.deposit.f_apply_v2', 'Adresse e-mail où recevoir les candidatures')}>
+                                        <IconField icon={<Mail className="h-4 w-4" />}>
+                                            <input id={ID.applyEmail} type="email" className={fieldClass(!!errors.applyEmail)} value={post.applyEmail ?? access?.email ?? ''} maxLength={320}
+                                                placeholder={t('company.deposit.apply_placeholder_v2', 'recrutement@votre-entreprise.fr')} autoComplete="email"
+                                                aria-invalid={!!errors.applyEmail} aria-describedby={errors.applyEmail ? errorId(ID.applyEmail) : undefined}
+                                                onChange={(e) => typed('applyEmail', { applyEmail: e.target.value })}
+                                                onBlur={() => touch('applyEmail', applyEmailError)} />
+                                        </IconField>
+                                    </Field>
 
                                     <StepNav nextLabel={hasAccess ? t('company.deposit.review', 'Vérifier l’aperçu') : t('company.access.next', 'Continuer')} />
                                 </motion.div>
@@ -650,12 +708,15 @@ export default function CompanyDepositPage() {
                         <p className="text-[13px] text-[#6e6e73]">
                             {t('company.deposit.p_rhythm', 'Rythme :')} {post.rhythm.trim()}
                             {post.salary.trim() ? ` · ${t('company.deposit.p_salary', 'Rémunération :')} ${post.salary.trim()}` : ''}
-                            {` · ${t('company.deposit.p_start', 'Démarrage :')} ${post.startDate}`}
+                            {` · ${t('company.deposit.p_start', 'Démarrage :')} ${post.startDate.split('-').reverse().join('/')}`}
                         </p>
                         <p className="text-[13px] text-[#6e6e73]">
                             {post.programsUnknown
                                 ? t('company.deposit.p_unknown', 'Formation(s) : au choix de l’équipe du Pôle Entreprises')
                                 : `${t('company.deposit.p_programs', 'Formation(s) visée(s) :')} ${post.programSlugs.map(programName).join(', ')}`}
+                        </p>
+                        <p className="text-[13px] text-[#6e6e73]" data-testid="preview-routing">
+                            {t('company.deposit.p_routing', 'Candidatures :')} {post.candidateRouting ? routingLabels[post.candidateRouting] : ''} ({applyEmail})
                         </p>
                     </div>
                     {sending && <p className="mt-3 flex items-center gap-2 text-sm text-[#6e6e73]"><Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />{t('company.access.sending', 'Envoi…')}</p>}
@@ -676,6 +737,26 @@ function StepNav({ onBack, backLabel, nextLabel }: { onBack?: () => void; backLa
             <button type="submit" className="ee-btn ee-btn-primary !text-[15px]">
                 {nextLabel} <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </button>
+        </div>
+    );
+}
+
+/**
+ * Choix unique en cartes : un appui, tout est lisible d'un coup d'œil (téléphone compris). onMouseDown : le champ
+ * précédent ne se vérifie qu'après l'appui, la page ne bouge donc pas sous le doigt.
+ */
+function ChoiceCards<T extends string>({ id, name, label, value, options, onPick }: {
+    id: string; name: string; label: string; value: T | ''; options: { value: T; label: string }[]; onPick: (value: T) => void;
+}) {
+    return (
+        <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" id={id} aria-label={label} tabIndex={-1}>
+            {options.map((o) => (
+                <label key={o.value} onMouseDown={(e) => e.preventDefault()} className={`flex cursor-pointer items-center gap-2.5 px-3 py-3 text-sm font-semibold ${value === o.value ? 'bg-[#2f63ee]/10 text-[#2f63ee] shadow-[inset_0_0_0_2px_#2f63ee]' : 'bg-[#f5f5f7] text-[#1d1d1f]'}`}>
+                    <input type="radio" name={name} className="shrink-0 accent-[#2f63ee]" value={o.value} checked={value === o.value}
+                        onChange={(e) => { e.currentTarget.focus({ preventScroll: true }); onPick(o.value); }} />
+                    {o.label}
+                </label>
+            ))}
         </div>
     );
 }

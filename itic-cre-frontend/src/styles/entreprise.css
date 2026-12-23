@@ -92,11 +92,15 @@
   font-weight: 750;
 }
 
+/* Réunion du 22/12 (n° 7) : les titres de section prennent la police d'affiche de l'accueil, sur toutes les pages. */
 .ee-title {
-  font-size: clamp(1.9rem, 1rem + 3.4vw, 3.5rem);
-  line-height: 1.06;
-  letter-spacing: -0.025em;
-  font-weight: 720;
+  font-family: 'AnybodyVariable', 'InterVariable', system-ui, sans-serif;
+  font-variation-settings: 'wdth' 64;
+  font-size: clamp(1.9rem, 1rem + 3vw, 3.4rem);
+  line-height: 0.98;
+  letter-spacing: -0.012em;
+  font-weight: 760;
+  text-transform: uppercase;
 }
 
 .ee-subtitle {
@@ -112,6 +116,14 @@
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--ee-blue);
+}
+
+/* L'étoile de l'accueil devant chaque accroche (le « / '' » : muette pour les lecteurs d'écran). */
+.ee-kicker::before,
+.ee-star::before {
+  content: '✶';
+  content: '✶' / '';
+  margin-right: 0.55em;
 }
 
 .ee-body {
@@ -441,16 +453,249 @@
   background-size: 100% 1px;
 }
 
-/* ─── Rail vertical fixe (ordinateur) et barre haute (téléphone) ───────────── */
+/* ─── Barre haute (téléphone) et menu flottant (réunion du 22/12, n° 5) ───── */
 
 .ee-rail {
   background: var(--ee-rail);
   color: #fff;
 }
 
-.ee-vertical {
-  writing-mode: vertical-rl;
-  text-orientation: mixed;
+/* Menu en verre façon Apple. Deux teintes selon le fond (data-tone) : verre clair et texte sombre sur page blanche,
+   verre fumé et texte blanc sur marine ou photo. */
+.ee-dock {
+  --ee-glass: rgba(255, 255, 255, 0.46);
+  --ee-glass-text: #0b1b3a;
+  --ee-glass-edge: rgba(255, 255, 255, 0.95);
+  --ee-glass-edge-soft: rgba(255, 255, 255, 0.35);
+  --ee-lens: rgba(11, 27, 58, 0.09);
+  --ee-light: 50%;
+  isolation: auto;
+  left: 0.75rem;
+  right: 0.75rem;
+  bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
+  margin-inline: auto;
+  display: flex;
+  justify-content: space-between;
+  gap: 0.125rem;
+  max-width: 30rem;
+  padding: 0.375rem;
+  border-radius: 1.75rem;
+  color: var(--ee-glass-text);
+  transform-origin: 50% 100%;
+  transition: color 0.35s var(--ee-ease);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ee-dock[data-tone='mixed'] {
+  --ee-glass: rgba(255, 255, 255, 0.76);
+}
+
+.ee-dock[data-tone='dark'] {
+  --ee-glass: rgba(44, 72, 140, 0.42);
+  --ee-glass-text: #fff;
+  --ee-glass-edge: rgba(255, 255, 255, 0.7);
+  --ee-glass-edge-soft: rgba(255, 255, 255, 0.12);
+  --ee-lens: rgba(255, 255, 255, 0.2);
+}
+
+.ee-dock-glass,
+.ee-dock-rim {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+/* Le corps : la page derrière est floutée et ses couleurs ravivées, un reflet doux suit le curseur. */
+.ee-dock-glass {
+  background:
+    radial-gradient(9rem 5rem at var(--ee-light) 0%, rgba(255, 255, 255, 0.38), transparent 70%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.22), transparent 45%, rgba(255, 255, 255, 0.08)),
+    var(--ee-glass);
+  -webkit-backdrop-filter: blur(18px) saturate(190%);
+  backdrop-filter: blur(18px) saturate(190%);
+  box-shadow:
+    0 1px 2px rgba(5, 12, 30, 0.08),
+    0 12px 32px -8px rgba(5, 12, 30, 0.28),
+    0 28px 60px -20px rgba(5, 12, 30, 0.35);
+  transition: background-color 0.35s var(--ee-ease);
+}
+
+/* Le bord : une fine épaisseur de verre qui accroche la lumière en haut à gauche et en bas à droite. */
+.ee-dock-rim {
+  padding: 1.25px;
+  background: linear-gradient(135deg, var(--ee-glass-edge), var(--ee-glass-edge-soft) 32%, var(--ee-glass-edge-soft) 66%, var(--ee-glass-edge));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+
+.ee-dock-item {
+  position: relative;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2rem;
+  min-width: 0;
+  min-height: 3.1rem;
+  padding: 0.3rem 0.45rem;
+  border-radius: 1.4rem;
+  font-size: 0.72rem;
+  font-weight: 650;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  text-align: center;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+/* La bulle : une goutte de verre plus épaisse, posée sur la page ouverte. */
+.ee-dock-lens {
+  position: absolute;
+  inset: 0;
+  border-radius: 1.4rem;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0.06)), var(--ee-lens);
+  box-shadow:
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.75),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.28),
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.35),
+    0 3px 10px -2px rgba(5, 12, 30, 0.22);
+}
+
+/* « Déposer une offre » : le même verre, teinté de bleu, assez dense pour un texte blanc lisible. */
+.ee-dock-strong {
+  color: #fff;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.28), transparent 48%),
+    color-mix(in srgb, var(--ee-blue-press) 92%, transparent);
+  box-shadow:
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.65),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.22),
+    0 6px 18px -4px color-mix(in srgb, var(--ee-blue) 70%, transparent);
+}
+
+.ee-dock-strong[aria-current='page'] {
+  box-shadow:
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.65),
+    0 0 0 2px rgba(255, 255, 255, 0.75),
+    0 6px 18px -4px color-mix(in srgb, var(--ee-blue) 70%, transparent);
+}
+
+@media (max-width: 359px) {
+  .ee-dock-item {
+    padding-inline: 0.3rem;
+    white-space: normal;
+  }
+}
+
+@media (min-width: 1024px) {
+  .ee-dock {
+    bottom: 1.25rem;
+    width: max-content;
+    max-width: none;
+    justify-content: center;
+    gap: 0.25rem;
+    border-radius: 999px;
+  }
+
+  .ee-dock-item {
+    flex-direction: row;
+    gap: 0.5rem;
+    min-height: 2.9rem;
+    padding: 0.55rem 1.05rem;
+    border-radius: 999px;
+    font-size: 0.9375rem;
+    white-space: nowrap;
+  }
+
+  .ee-dock-lens {
+    border-radius: 999px;
+  }
+}
+
+/* Sans flou possible, ou si le système demande moins de transparence : un fond plein, toujours lisible. */
+@media (prefers-reduced-transparency: reduce) {
+  .ee-dock,
+  .ee-dock[data-tone='mixed'] {
+    --ee-glass: rgba(255, 255, 255, 0.96);
+  }
+
+  .ee-dock[data-tone='dark'] {
+    --ee-glass: #14264d;
+  }
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .ee-dock,
+  .ee-dock[data-tone='mixed'] {
+    --ee-glass: rgba(255, 255, 255, 0.96);
+  }
+
+  .ee-dock[data-tone='dark'] {
+    --ee-glass: #14264d;
+  }
+}
+
+/* Le bandeau cookies et les notifications se posent au-dessus du menu flottant, jamais dessus. */
+body:has(.ee-dock) [data-pwa-yield] {
+  bottom: 6rem;
+}
+
+body:has(.ee-dock) [data-sonner-toaster][data-y-position='bottom'] {
+  bottom: 6rem !important;
+}
+
+/* ─── Bande étoilée ─────────────────────────────────────────────────────────── */
+
+.ee-stars-night {
+  background: color-mix(in srgb, var(--ee-blue) 16%, var(--ee-navy));
+  color: var(--ee-sand);
+}
+
+.ee-stars-paper {
+  background: var(--ee-paper);
+  color: var(--ee-navy);
+}
+
+.ee-star-glyph {
+  color: var(--ee-accent-soft);
+}
+
+.ee-stars-paper .ee-star-glyph {
+  color: var(--ee-blue);
+}
+
+/* ─── Bouton vedette du forum : un reflet passe au survol, sans clignoter ──── */
+
+.ee-btn-glow {
+  position: relative;
+  text-align: center;
+  overflow: hidden;
+  font-size: clamp(1.1rem, 0.95rem + 0.7vw, 1.45rem);
+  padding: 1.15rem 2.2rem;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.14), 0 10px 40px -8px color-mix(in srgb, var(--ee-blue) 75%, transparent);
+}
+
+.ee-btn-glow::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, 0.45) 50%, transparent 70%);
+  transform: translateX(-110%);
+  transition: transform 0.75s var(--ee-ease);
+  pointer-events: none;
+}
+
+.ee-btn-glow:hover,
+.ee-btn-glow:focus-visible {
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.3), 0 14px 60px -6px var(--ee-blue);
+}
+
+.ee-btn-glow:hover::after,
+.ee-btn-glow:focus-visible::after {
+  transform: translateX(110%);
 }
 
 /* Heure de Paris, en serif, comme le repère vivant de Monument. */
@@ -470,6 +715,11 @@
   width: 100%;
   padding: clamp(1.1rem, 3.5vw, 2.4rem) clamp(1.25rem, 5vw, 4rem);
   transition: padding 0.35s var(--ee-ease-hover);
+}
+
+/* Sous la photo de l'accueil (n° 3) : assez basses pour tenir toutes les trois dans l'écran d'arrivée. */
+.ee-band-compact {
+  padding-block: clamp(0.85rem, 2.1svh, 1.5rem);
 }
 
 .ee-band:hover {
@@ -570,5 +820,9 @@
   .ee-band,
   .ee-underline {
     transition: none;
+  }
+
+  .ee-btn-glow::after {
+    display: none;
   }
 }

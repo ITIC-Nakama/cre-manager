@@ -361,6 +361,7 @@ class CompanySpaceLot156Step3IntegrationTest {
         form.put("remoteWork", "HYBRID");
         form.put("missions", "Missions fictives de démonstration.");
         form.put("candidateProfile", "Profil fictif de démonstration.");
+        form.put("applyEmail", "candidatures@fiche-fictive.test");
         return form;
     }
 

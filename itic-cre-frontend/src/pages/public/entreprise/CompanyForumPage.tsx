@@ -6,6 +6,8 @@ import { useQuery } from '@tanstack/react-query';
 import { Building2, CalendarDays, Check, Handshake, Loader2, Mail, MapPin, Phone, User, Users } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { fieldClass } from '../../../components/basics/fieldStyles';
+import { StarStrip } from '../../../components/company/EeStars';
+import { STAR_WORDS } from '../../../components/company/starWords';
 import { DiagonalReveal, Reveal, WordReveal } from '../../../components/company/motionKit';
 import { photo } from '../../../components/company/photos';
 import { Photo } from '../../../components/company/Photo';
@@ -30,15 +32,13 @@ const FR_LONG_DATE = (iso: string) => {
 
 /**
  * Visuels de l'édition de février 2025, fournis par le Pôle Entreprises (Jules, 16/12/2026) :
- * six photos et une boucle muette de 8 s tirée des rushes vidéo (voir CREDITS-PHOTOS.md).
+ * quatre photos et une boucle muette de 8 s tirée des rushes vidéo (voir CREDITS-PHOTOS.md).
  */
 const FORUM_MEDIA: { photo: EePhoto; captionKey: string; caption: string }[] = [
     { photo: photo('forum-stands'), captionKey: 'company.forum.media_1', caption: 'Les échanges se font sur place, stand par stand.' },
     { photo: photo('forum-entretien'), captionKey: 'company.forum.media_2', caption: 'Des candidats du BTS au Mastère, CV en main.' },
     { photo: photo('forum-offres'), captionKey: 'company.forum.media_3', caption: 'Un mur d’offres que les candidats consultent avant de venir vous voir.' },
     { photo: photo('forum-echange'), captionKey: 'company.forum.media_4', caption: 'Quelques minutes suffisent pour repérer les bons profils.' },
-    { photo: photo('forum-ecoles'), captionKey: 'company.forum.media_5', caption: 'Toutes les écoles d’ITIC Paris sont représentées.' },
-    { photo: photo('forum-affluence'), captionKey: 'company.forum.media_6', caption: 'Une journée dense, du matin à la fin d’après-midi.' },
 ];
 
 /**
@@ -82,14 +82,15 @@ export default function CompanyForumPage() {
     return (
         <>
             {/* ─── En-tête : date, lieu, promesse ─────────────────────────────────── */}
-            <section className="ee-night relative overflow-hidden px-6 pb-20 pt-32 sm:pb-28 sm:pt-44">
+            <section className="ee-night relative overflow-hidden px-6 pb-12 pt-14 sm:pb-16 sm:pt-28">
                 <div className="absolute inset-0" aria-hidden="true">
                     <Photo photo={photo('forum-affluence')} eager sizes="100vw" />
                     <ForumLoop />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/60 to-black/40" />
+                    {/* n° 10 : la vidéo reste, mais assombrie — la date et le bouton passent d'abord. */}
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#05070d]/95 via-[#0b1b3a]/85 to-[#0b1b3a]/75" />
                 </div>
                 <div className="relative mx-auto max-w-5xl">
-                    <Reveal><p className="ee-serif text-lg text-[#8fb0ff]">{t('company.forum.kicker', 'Événement')}</p></Reveal>
+                    <Reveal><p className="ee-serif ee-star text-lg text-[#8fb0ff]">{t('company.forum.kicker', 'Événement')}</p></Reveal>
                     {/* La date d'abord, en très grand (demande de Jules) : c'est ce que l'entreprise doit retenir. */}
                     <Reveal index={1}>
                         <ForumBigDate iso={data.date} />
@@ -102,18 +103,20 @@ export default function CompanyForumPage() {
                             <MapPin className="h-5 w-5 text-[#8fb0ff]" aria-hidden="true" />{data.place}
                         </p>
                     </Reveal>
-                    <Reveal index={3}>
-                        <p className="ee-subtitle mt-6 max-w-2xl text-[#d6d6db]">{data.intro}</p>
-                    </Reveal>
+                    {/* n° 8 et 9 : plus de texte de présentation, un gros bouton et la gratuité. */}
                     {data.registrationOpen && (
-                        <Reveal index={4} className="mt-8">
-                            <a href="#inscription" onClick={tapFeedback} className="ee-btn ee-btn-primary">
-                                {t('company.forum.register_cta', 'S’inscrire')}
+                        <Reveal index={3} className="mt-7">
+                            <a href="#inscription" onClick={tapFeedback} className="ee-btn ee-btn-primary ee-btn-glow" data-testid="forum-cta">
+                                {t('company.forum.register_cta_full', 'S’inscrire au forum de l’alternance')}
                             </a>
+                            <p className="mt-4 text-lg font-semibold text-white">
+                                {t('company.forum.free', 'Inscription gratuite pour les entreprises')}
+                            </p>
                         </Reveal>
                     )}
                 </div>
             </section>
+            <StarStrip words={STAR_WORDS} />
 
             {/* ─── Pourquoi venir ─────────────────────────────────────────────────── */}
             <section className="bg-white py-16 sm:py-24">
@@ -136,22 +139,20 @@ export default function CompanyForumPage() {
 
             {/* ─── Visuels (photos / vidéos fournies par l'école ; rien si vide) ──── */}
             {FORUM_MEDIA.length > 0 && (
-                <section className="bg-[#f5f5f7] py-16 sm:py-24" data-testid="forum-media">
+                <section className="bg-[#f5f5f7] py-12 sm:py-16" data-testid="forum-media">
                     <div className="mx-auto max-w-6xl px-6">
                         <Reveal><p className="ee-kicker">{t('company.forum.media_kicker', 'Sur place')}</p></Reveal>
                         <Reveal index={1}><h2 className="ee-title mt-3">{t('company.forum.media_title', 'Le forum, en images.')}</h2></Reveal>
-                        <div className="mt-10 grid gap-8 md:grid-cols-2">
-                            {FORUM_MEDIA.map((m, i) => (
-                                <figure key={m.photo.name}>
-                                    <DiagonalReveal panelClassName="bg-[#f5f5f7]" className="aspect-[4/3] rounded-[2rem]">
-                                        <Photo photo={m.photo} sizes="(min-width: 768px) 50vw, 100vw" />
+                        {/* n° 11 : quatre petites photos sur une seule ligne (sur téléphone, la ligne se fait glisser). */}
+                        <ul className="mt-8 flex snap-x gap-4 overflow-x-auto pb-2 sm:grid sm:grid-cols-4 sm:overflow-visible sm:pb-0">
+                            {FORUM_MEDIA.map((m) => (
+                                <li key={m.photo.name} className="w-[62%] shrink-0 snap-start sm:w-auto">
+                                    <DiagonalReveal panelClassName="bg-[#f5f5f7]" className="aspect-[4/3] rounded-2xl">
+                                        <Photo photo={m.photo} alt={t(m.captionKey, m.caption)} sizes="(min-width: 640px) 25vw, 62vw" />
                                     </DiagonalReveal>
-                                    <Reveal index={i}>
-                                        <figcaption className="ee-body mt-3 text-[#6e6e73]">{t(m.captionKey, m.caption)}</figcaption>
-                                    </Reveal>
-                                </figure>
+                                </li>
                             ))}
-                        </div>
+                        </ul>
                     </div>
                 </section>
             )}
@@ -296,7 +297,7 @@ function ForumForm({ forumDate, place }: { forumDate: string; place: string }) {
 
     return (
         <>
-            <Reveal><p className="ee-kicker">{t('company.forum.register_cta', 'S’inscrire')}</p></Reveal>
+            <Reveal><p className="ee-kicker">{t('company.forum.register_cta_full', 'S’inscrire au forum de l’alternance')}</p></Reveal>
             <Reveal index={1}><h2 className="ee-title mt-3">{t('company.forum.form_title', 'Réservez votre stand.')}</h2></Reveal>
             <Reveal index={2}>
                 <p className="ee-body mt-3 text-[#6e6e73]">

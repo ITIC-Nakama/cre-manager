@@ -131,6 +131,13 @@ class CompanySpaceLot156IntegrationTest {
         Map<String, Object> badRemote = depositForm();
         badRemote.put("remoteWork", "SUR_LA_LUNE");
         deposit(cookie, badRemote).andExpect(status().isBadRequest());
+        // Corrections du 22/12 : adresse de candidature obligatoire.
+        Map<String, Object> noApplyEmail = depositForm();
+        noApplyEmail.remove("applyEmail");
+        deposit(cookie, noApplyEmail).andExpect(status().isBadRequest());
+        Map<String, Object> badRouting = depositForm();
+        badRouting.put("candidateRouting", "PIGEON");
+        deposit(cookie, badRouting).andExpect(status().isBadRequest());
         assertThat(offerRepository.findAll()).isEmpty();
 
         deposit(cookie, depositForm()).andExpect(status().isAccepted());
@@ -144,8 +151,9 @@ class CompanySpaceLot156IntegrationTest {
         assertThat(offer.getMissions()).contains("Gestion administrative");
         assertThat(offer.getCandidateProfile()).contains("Rigueur");
         assertThat(offer.getSalary()).isEqualTo("Grille alternance + tickets restaurant");
-        // Adresse de candidature absente : celle du contact par défaut.
-        assertThat(offer.getApplyEmail()).isEqualTo("rh@monument-fictive.test");
+        assertThat(offer.getApplyEmail()).isEqualTo("candidatures@monument-fictive.test");
+        // Choix absent (ancienne version du site) : traité comme un envoi direct à l'entreprise.
+        assertThat(offer.getCandidateRouting()).isNull();
         assertThat(offer.getContractType().getLabel()).isEqualTo("Alternance");
         assertThat(offer.getPrograms()).extracting(CompanySpaceProgram::getSlug)
                 .containsExactlyInAnyOrder("bach-rh", "bts-gpme1a");
@@ -201,9 +209,68 @@ class CompanySpaceLot156IntegrationTest {
         // La description publiée reprend les nouveaux champs du poste.
         assertThat(job.getDescription()).contains("Gestion administrative")
                 .contains("Profil recherché :").contains("Rythme : 3 semaines entreprise / 1 semaine école")
-                .contains("Télétravail : Télétravail partiel").contains("Rémunération : ")
+                .contains("Lieu de travail : Télétravail possible").contains("Rémunération : ")
                 .contains("Formation(s) visée(s) : ");
         assertThat(job.getEmailCandidature()).isEqualTo("candidatures@nuit-fictive.test");
+    }
+
+    @Test
+    @DisplayName("Présélection par ITIC Paris : l'offre publiée porte l'adresse de l'école, jamais celle de l'entreprise, qui reste connue de l'équipe ; e-mail de publication adapté")
+    void schoolRoutingPublishesSchoolAddress() throws Exception {
+        Cookie cookie = access("rh@relais-fictive.test", "Relais Fictive", "Hugo Marchand");
+        Map<String, Object> form = depositForm();
+        form.put("candidateRouting", "SCHOOL");
+        form.put("applyEmail", "profils@relais-fictive.test");
+        deposit(cookie, form).andExpect(status().isAccepted());
+        CompanySpaceOffer offer = offerRepository.findAll().get(0);
+        assertThat(offer.isSchoolRouted()).isTrue();
+        // La file du back-office propose l'adresse de l'école : celle des Réglages, sinon celle du valideur connecté.
+        String queue = perform(get("/company-space/offers"), advisor).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].candidateRouting").value("SCHOOL"))
+                .andReturn().getResponse().getContentAsString();
+        String school = com.jayway.jsonpath.JsonPath.read(queue, "$.data.schoolEmail");
+        assertThat(school).isNotBlank().doesNotContain("relais-fictive");
+        clearInvocations(emailService);
+
+        perform(post("/company-space/offers/" + offer.getId() + "/approve").contentType(MediaType.APPLICATION_JSON)
+                .content("{}"), advisor).andExpect(status().isOk());
+        entityManager.flush();
+        entityManager.clear();
+        CompanySpaceOffer approved = offerRepository.findById(offer.getId()).orElseThrow();
+        assertThat(approved.getApplyEmail()).isEqualTo("profils@relais-fictive.test");
+        JobOffer job = jobOfferRepository.findById(approved.getJobOffer().getId()).orElseThrow();
+        assertThat(job.getEmailCandidature()).isEqualTo(school);
+        assertThat(job.getDescription()).contains("présélection par le Pôle Entreprises").doesNotContain("relais-fictive");
+        verify(emailService).sendCompanySpaceOfferMail(eq("rh@relais-fictive.test"),
+                eq("Votre offre est publiée : Alternant(e) assistant(e) RH"),
+                argThat(m -> m.paragraphs().stream().anyMatch(p -> p.contains("présélectionne les candidats"))));
+    }
+
+    @Test
+    @DisplayName("Envoi direct choisi : l'offre publiée porte l'adresse de candidature de l'entreprise")
+    void directRoutingPublishesCompanyAddress() throws Exception {
+        Cookie cookie = access("rh@direct-fictive.test", "Direct Fictive", "Hugo Marchand");
+        Map<String, Object> form = depositForm();
+        form.put("candidateRouting", "DIRECT");
+        deposit(cookie, form).andExpect(status().isAccepted());
+        CompanySpaceOffer offer = offerRepository.findAll().get(0);
+        perform(post("/company-space/offers/" + offer.getId() + "/approve").contentType(MediaType.APPLICATION_JSON)
+                .content("{}"), advisor).andExpect(status().isOk());
+        entityManager.flush();
+        entityManager.clear();
+        CompanySpaceOffer approved = offerRepository.findById(offer.getId()).orElseThrow();
+        assertThat(jobOfferRepository.findById(approved.getJobOffer().getId()).orElseThrow().getEmailCandidature())
+                .isEqualTo("candidatures@monument-fictive.test");
+    }
+
+    @Test
+    @DisplayName("Types de contrat proposés : Alternance, puis Stage, puis les autres ; jamais « Inconnu »")
+    void contractTypesOrder() throws Exception {
+        String body = publicCall(get("/public/entreprise/types-de-contrat")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        List<String> labels = com.jayway.jsonpath.JsonPath.read(body, "$.data[*].label");
+        assertThat(labels).startsWith("Alternance", "Stage").doesNotContain("Inconnu").hasSizeGreaterThan(2);
+        assertThat(labels.subList(2, labels.size())).isSortedAccordingTo(String.CASE_INSENSITIVE_ORDER);
     }
 
     @Test
@@ -326,6 +393,7 @@ class CompanySpaceLot156IntegrationTest {
         form.put("missions", "Gestion administrative du personnel et appui au recrutement.");
         form.put("candidateProfile", "Rigueur, discrétion, aisance rédactionnelle.");
         form.put("salary", "Grille alternance + tickets restaurant");
+        form.put("applyEmail", "Candidatures@monument-fictive.test");
         return form;
     }
 

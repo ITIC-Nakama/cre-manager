@@ -7,6 +7,8 @@ import { ArrowRight, BadgeCheck, Check, Loader2, Mail, MailCheck, XCircle } from
 import { useTranslation } from 'react-i18next';
 import { openCompanyAccess, resendCompanyAccess } from '../../../api-s/requests/CompanySpaceRequest';
 import { COMPANY_ACCESS_KEY, useCompanyAccess } from '../../../components/company/useCompanyAccess';
+import { StarStrip } from '../../../components/company/EeStars';
+import { STAR_WORDS } from '../../../components/company/starWords';
 import { EASE } from '../../../components/company/motion';
 import { errorFeedback, successFeedback, tapFeedback } from '../../../components/company/feedback';
 import { fieldClass } from '../../../components/basics/fieldStyles';
@@ -65,7 +67,8 @@ export default function CompanyAccessPage() {
     useEffect(() => () => clearTimeout(redirect.current), []);
 
     return (
-        <div className="flex min-h-[88svh] items-center bg-[#f5f5f7] px-6 py-32">
+        <>
+        <div className="flex min-h-[80svh] items-center bg-[#f5f5f7] px-6 pb-20 pt-16 sm:pt-28">
             <div className="mx-auto w-full max-w-xl text-center">
                 {state === 'opening' && (
                     <div className="space-y-4">
@@ -152,6 +155,8 @@ export default function CompanyAccessPage() {
                 )}
             </div>
         </div>
+        <StarStrip words={STAR_WORDS} />
+        </>
     );
 }
 

@@ -4,7 +4,7 @@ import { useScrollTopOnNavigate } from '../../../components/company/useScrollTop
 import { useWindowScroll } from '../../../components/company/useWindowScroll';
 import { useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
-import { BadgeCheck, CalendarDays, MapPin, Menu, Phone, Send, Sparkles } from 'lucide-react';
+import { BadgeCheck, CalendarDays, MapPin, Phone, Scale, Send, Sparkles } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import logoWhite from '../../../assets/itic-paris-logo-white.svg';
 import CompanyRequestModal from '../../../components/company/CompanyRequestModal';
@@ -12,8 +12,9 @@ import { EeConfirm } from '../../../components/company/EeModal';
 import EeIntro from '../../../components/company/EeIntro';
 import { introWanted } from '../../../components/company/introGate';
 import EeMenu from '../../../components/company/EeMenu';
-import EeFloatingDeposit from '../../../components/company/EeFloatingDeposit';
+import EeDock from '../../../components/company/EeDock';
 import EeForumAnnounce from '../../../components/company/EeForumAnnounce';
+import QualiopiLogo from '../../../components/company/QualiopiLogo';
 import { useParisClock } from '../../../components/company/useParisClock';
 import { infoFeedback } from '../../../components/company/feedback';
 import { leaveCompanyAccess, rememberCompanySpaceKey } from '../../../api-s/requests/CompanySpaceRequest';
@@ -60,10 +61,10 @@ function useEeTheme() {
 const FR_DATE = (iso: string) => new Date(iso).toLocaleDateString('fr-FR');
 
 /**
- * Espace entreprise (public, sans connexion, vouvoiement). Lot 15.6 « Monument » : rail vertical fixe à
- * gauche sur ordinateur (logo, menu, « Défiler »), heure de Paris en haut à droite, barre fixe en haut sur
- * téléphone, menu plein écran. Le contrôle d'accès reste côté serveur : cette coquille n'affiche jamais plus
- * que l'API ne rend.
+ * Espace entreprise (public, sans connexion, vouvoiement). Réunion du 22/12 : menu flottant en bas de l'écran
+ * (EeDock) à la place du rail de gauche ; logo en haut à gauche, heure de Paris en haut à droite sur ordinateur,
+ * barre fixe en haut sur téléphone. Le contrôle d'accès reste côté serveur : cette coquille n'affiche jamais
+ * plus que l'API ne rend.
  */
 export default function CompanyLayout() {
     const { t, i18n } = useTranslation();
@@ -89,6 +90,7 @@ export default function CompanyLayout() {
     // repartent de zero a chaque re-rendu du layout (requetes, horloge) : intro qui se relance, focus qui saute.
     const introDone = useCallback(() => setIntro(false), []);
     const closeMenu = useCallback(() => setMenuOpen(false), []);
+    const openMenu = useCallback(() => setMenuOpen(true), []);
     const clock = useParisClock();
     const texts = data?.texts;
     const queryClient = useQueryClient();
@@ -122,7 +124,8 @@ export default function CompanyLayout() {
         ...(access?.active ? [{ to: '/entreprise/mes-offres', label: t('company.nav.my_offers', 'Mes offres') }] : []),
         { to: '/entreprise/pourquoi-itic', label: t('company.nav.why', 'Pourquoi recruter à ITIC') },
         { to: '/entreprise/deposer-une-offre', label: t('company.nav.deposit', 'Déposer une offre'), strong: true },
-        { to: '/entreprise/forum-alternance', label: t('company.nav.forum', 'Forum alternance') },
+        { to: '/entreprise/forum-alternance', label: t('company.nav.forum', 'Forum de l’alternance') },
+        { to: '/entreprise/mentions', label: t('company.legal.button', 'Mentions légales') },
     ];
 
     const accessPill = showAccess && (
@@ -143,22 +146,12 @@ export default function CompanyLayout() {
             <div className="ee min-h-dvh bg-white">
                 <AnimatePresence>{intro && <EeIntro onDone={introDone} />}</AnimatePresence>
 
-                {/* ─── Rail vertical fixe (ordinateur) ───────────────────────────────── */}
-                <div className="ee-rail fixed inset-y-0 left-0 z-50 hidden w-16 flex-col items-center justify-between py-4 lg:flex"
-                    data-testid="ee-rail">
-                    <Link to="/entreprise" viewTransition aria-label="ITIC Paris — accueil de l’Espace entreprise">
-                        <img src={logoWhite} alt="" className="h-9 w-auto" />
-                    </Link>
-                    <button type="button" onClick={() => setMenuOpen(true)} data-testid="menu-button"
-                        aria-haspopup="dialog" aria-expanded={menuOpen} aria-label={t('company.nav.menu', 'Menu')}
-                        className="flex h-12 w-12 flex-col items-center justify-center gap-[7px] rounded-full hover:bg-white/15">
-                        <span className="h-[2px] w-6 bg-white" aria-hidden="true" />
-                        <span className="h-[2px] w-6 bg-white" aria-hidden="true" />
-                    </button>
-                    <span className="ee-vertical rotate-180 text-[11px] font-semibold uppercase tracking-[0.22em] text-white/80">
-                        {t('company.rail.scroll', 'Défiler')}
-                    </span>
-                </div>
+                {/* ─── Logo (ordinateur, en haut à gauche) ──────────────────────────── */}
+                <Link to="/entreprise" viewTransition data-testid="ee-logo"
+                    className="ee-rail fixed left-4 top-4 z-50 hidden items-center rounded-full px-4 py-2.5 lg:flex"
+                    aria-label="ITIC Paris — accueil de l’Espace entreprise">
+                    <img src={logoWhite} alt="" className="h-6 w-auto" />
+                </Link>
 
                 {/* ─── Heure de Paris, accès et langue (ordinateur, en haut à droite) ── */}
                 <div className="fixed right-4 top-4 z-50 hidden items-center gap-2 lg:flex">
@@ -192,11 +185,6 @@ export default function CompanyLayout() {
                             className="rounded-full bg-white/15 px-2.5 py-1.5 text-xs font-bold text-white"
                             aria-label={t('company.lang', 'Changer de langue')}>
                             {lang}
-                        </button>
-                        <button type="button" onClick={() => setMenuOpen(true)} data-testid="menu-button-mobile"
-                            aria-haspopup="dialog" aria-expanded={menuOpen} aria-label={t('company.nav.menu', 'Menu')}
-                            className="flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-white">
-                            <Menu className="h-5 w-5" aria-hidden="true" />
                         </button>
                     </div>
                 </header>
@@ -259,7 +247,7 @@ export default function CompanyLayout() {
                 )}
 
                 {/* ─── Contenu ──────────────────────────────────────────────────────── */}
-                <main className="pt-14 lg:pl-16 lg:pt-0">
+                <main className="pt-11 lg:pt-0">
                     {ready && isError ? (
                         <div className="mx-auto max-w-lg px-6 pb-24 pt-28 text-center sm:pt-40">
                             <p className="ee-display ee-display-md">{t('company.unavailable_title', 'Page indisponible')}</p>
@@ -275,7 +263,7 @@ export default function CompanyLayout() {
 
                 {/* ─── Contact (pied de page) ───────────────────────────────────────── */}
                 {texts && !isError && (
-                    <footer id="contact" className="ee-night ee-zigzag mt-0 scroll-mt-24 lg:pl-16">
+                    <footer id="contact" className="ee-night ee-zigzag mt-0 scroll-mt-24">
                         <div className="mx-auto grid max-w-6xl gap-10 px-6 pb-20 pt-24 md:grid-cols-[1.4fr_1fr] md:items-center">
                             <div>
                                 <p className="ee-kicker !text-[var(--ee-accent-soft)]">{t('company.nav.contact', 'Contact')}</p>
@@ -291,35 +279,38 @@ export default function CompanyLayout() {
                             </div>
                             {/* « Contactez-nous » = le numéro affiché (lot 8) ; le formulaire reste proposé juste en dessous. */}
                             <div className="flex flex-col items-stretch gap-3">
-                                <a href={`tel:${(texts.phone || CONTACT_PHONE).replace(/\s+/g, '')}`} className="ee-btn ee-btn-primary">
-                                    <Phone className="h-4 w-4" aria-hidden="true" /> {t('company.contact_us', 'Contactez-nous')} · {texts.phone || CONTACT_PHONE}
+                                <a href={`tel:${(texts.phone || CONTACT_PHONE).replace(/\s+/g, '')}`} className="ee-btn ee-btn-primary !px-4">
+                                    <Phone className="h-4 w-4" aria-hidden="true" /> {t('company.contact_us', 'Contactez-nous')} · {(texts.phone || CONTACT_PHONE).replace(/ /g, '\u00a0')}
                                 </a>
                                 <button type="button" onClick={() => setContactOpen(true)} className="ee-btn ee-btn-quiet">
                                     <Send className="h-4 w-4" aria-hidden="true" /> {t('company.contact_form', 'Ou écrivez-nous')}
                                 </button>
                                 <Link to="/entreprise/forum-alternance" viewTransition className="ee-btn ee-btn-quiet">
-                                    <CalendarDays className="h-4 w-4" aria-hidden="true" /> {t('company.nav.forum', 'Forum alternance')}
+                                    <CalendarDays className="h-4 w-4" aria-hidden="true" /> {t('company.nav.forum', 'Forum de l’alternance')}
                                 </Link>
                                 <Link to="/entreprise/pourquoi-itic" viewTransition className="ee-btn ee-btn-quiet">
                                     <Sparkles className="h-4 w-4" aria-hidden="true" /> {t('company.nav.why', 'Pourquoi recruter à ITIC')}
                                 </Link>
                             </div>
                         </div>
+                        {/* Bas de page (n° 22 et 23) : logo Qualiopi vers le certificat, un seul bouton pour toutes les mentions.
+                            Marge basse : le menu flottant ne recouvre jamais ces liens. */}
                         <div className="border-t border-white/10">
-                            <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-6 py-6 text-[13px] text-[#8b96ab]">
+                            <div className="mx-auto flex max-w-6xl flex-col gap-6 px-6 pb-28 pt-8 text-[13px] text-[#a9b4c7] sm:flex-row sm:items-center sm:justify-between">
                                 <span className="flex items-center gap-2">
                                     <img src={logoWhite} alt="ITIC Paris" className="h-5 w-auto" />
                                     <span>· {t('company.title', 'Espace Entreprise')}</span>
                                 </span>
-                                <Link to="/privacy" target="_blank" className="hover:text-white">
-                                    {t('company.access.privacy_link', 'Politique de confidentialité')}
+                                <QualiopiLogo />
+                                <Link to="/entreprise/mentions" viewTransition className="ee-btn ee-btn-quiet !px-5 !py-2.5 !text-[14px]" data-testid="legal-button">
+                                    <Scale className="h-4 w-4" aria-hidden="true" /> {t('company.legal.button', 'Mentions légales')}
                                 </Link>
                             </div>
                         </div>
                     </footer>
                 )}
-                {/* Lot 15.6 : « Déposer une offre » toujours à portée de main, en bas à droite. */}
-                {ready && !isError && <EeFloatingDeposit hidden={menuOpen} />}
+                {/* Menu flottant (n° 5) : chaque page à portée de clic, « Déposer une offre » mise en avant. */}
+                {ready && !isError && <EeDock hasAccess={!!access?.active} menuOpen={menuOpen} onOpenMenu={openMenu} />}
                 {/* Lot 15.7 : annonce du forum, une fois par visite, jamais sur la page du forum. */}
                 {ready && !isError && <EeForumAnnounce suspended={menuOpen || intro} />}
                 {contactOpen && <CompanyRequestModal onClose={() => setContactOpen(false)} />}

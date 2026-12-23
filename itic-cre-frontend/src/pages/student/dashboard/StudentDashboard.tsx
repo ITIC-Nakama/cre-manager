@@ -1,4 +1,5 @@
 import AddressBanner from '../../../components/student/AddressBanner';
+import CompanyPhotoBanner from '../../../components/student/CompanyPhotoBanner';
 import CvCorrectionBanner from '../../../components/student/CvCorrectionBanner';
 import { MyFormationBlock } from '../../../components/student/MyFormationButton';
 import { useUserStore } from '../../../store/UserStore';
@@ -95,6 +96,7 @@ export default function StudentDashboard() {
 
       {/* Lot 15.9 : correction de CV (plus urgente) au-dessus du bandeau adresse (lot 10). */}
       <CvCorrectionBanner />
+      <CompanyPhotoBanner />
       <AddressBanner />
 
       {/* Stats grid */}

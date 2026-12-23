@@ -30,9 +30,11 @@ function distinct(values: (string | null | undefined)[]): string[] {
  * sans accès, le formulaire court à deux choix. Lot 15.3 : « Proposer une offre » (avec un accès ; sinon le même
  * formulaire). Sert aussi à l'aperçu du back-office (boutons désactivés, aucun appel).
  */
-export default function ProgramView({ page, preview = false, filters: controlled, onFiltersChange }: {
+export default function ProgramView({ page, preview = false, hideHeading = false, filters: controlled, onFiltersChange }: {
     page: CompanyProgramPage;
     preview?: boolean;
+    /** La page publique affiche elle-même le titre dans l'en-tête étoilé (réunion du 22/12). */
+    hideHeading?: boolean;
     /** Lot 15.6 : filtres contrôlés par le parent (la page publique les garde dans l'adresse) ; sinon état local. */
     filters?: ProgramFilters;
     onFiltersChange?: (next: ProgramFilters) => void;
@@ -100,11 +102,15 @@ export default function ProgramView({ page, preview = false, filters: controlled
     return (
         <div className="space-y-6">
             <div className="space-y-3">
-                <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#3f74ff]">
-                    {LEVEL_LABEL[page.level] ?? page.level} · {page.domain}
-                </p>
-                <h1 className="text-3xl sm:text-5xl font-bold tracking-tight text-slate-900 dark:text-white">{page.displayName}</h1>
-                <p className="max-w-2xl text-[17px] leading-relaxed text-slate-600 dark:text-[#9aa0a6]">{page.intro}</p>
+                {!hideHeading && (
+                    <>
+                        <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#3f74ff]">
+                            {LEVEL_LABEL[page.level] ?? page.level} · {page.domain}
+                        </p>
+                        <h1 className="ee-title text-slate-900 dark:text-white">{page.displayName}</h1>
+                        <p className="max-w-2xl text-[17px] leading-relaxed text-slate-600 dark:text-[#9aa0a6]">{page.intro}</p>
+                    </>
+                )}
                 {page.texts.warningText && (
                     <p className="flex items-start gap-2 text-sm font-medium text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 rounded-xl px-4 py-3">
                         <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />
@@ -166,25 +172,23 @@ export default function ProgramView({ page, preview = false, filters: controlled
                                     <div className="relative h-28 overflow-hidden" aria-hidden="true">
                                         <Photo photo={formationPhoto(page.domain, c.formation)} sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw" className="h-full" />
                                         <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/15 to-transparent" />
-                                        <span className="absolute bottom-3 left-5 text-4xl font-bold leading-none text-white drop-shadow-sm">
+                                        <span className={`absolute bottom-3 text-4xl font-bold leading-none text-white drop-shadow-sm ${c.hasPhoto && !preview ? 'right-5' : 'left-5'}`}>
                                             {c.initials}
                                         </span>
                                     </div>
                                     <div className="flex flex-1 flex-col p-5">
-                                        {/* Corrections du 22/12 : photo à côté du nom, floue tant qu'aucune offre n'est proposée. */}
-                                        <div className="flex items-center gap-3">
-                                        <CandidateAvatar slug={page.slug} studentId={c.id} initials={c.initials} hasPhoto={c.hasPhoto}
-                                            sharp={!!access?.photosVisible} enabled={!preview && accessKnown} />
+                                        {/* Photo en grand, à cheval sur la tuile ; floue tant qu'aucune offre n'est proposée. */}
+                                        <CandidateAvatar slug={page.slug} studentId={c.id} initials={c.initials} hasPhoto={c.hasPhoto && !preview}
+                                            sharp={!!access?.photosVisible} enabled={accessKnown} />
                                         {/* Lot 15.8 (point 4) : « Inès B. » ; avec un accès, un clic ouvre la fiche. */}
                                         {hasAccess ? (
                                             <button type="button" onClick={() => { tapFeedback(); setProfileOf(c); }} data-testid="card-name"
-                                                className="-mx-1 cursor-pointer rounded-md px-1 text-left font-bold leading-tight text-slate-900 hover:text-[#2f63ee] dark:text-white">
+                                                className="-mx-1 cursor-pointer self-start rounded-md px-1 text-left font-bold leading-tight text-slate-900 hover:text-[#2f63ee] dark:text-white">
                                                 {c.name}
                                             </button>
                                         ) : (
                                             <p className="font-bold text-slate-900 dark:text-white leading-tight" data-testid="card-name">{c.name}</p>
                                         )}
-                                        </div>
                                         <dl className="mt-4 space-y-2 text-sm">
                                             <Info icon={<GraduationCap className="h-4 w-4" />} label={t('company.card.formation', 'Formation')} value={c.formation} />
                                             <Info icon={<Repeat className="h-4 w-4" />} label={t('company.card.rhythm', 'Rythme')} value={c.rhythm} />

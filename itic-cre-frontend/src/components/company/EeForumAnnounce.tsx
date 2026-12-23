@@ -150,7 +150,7 @@ export default function EeForumAnnounce({ suspended = false }: {
                                 </button>
                                 <Link to={FORUM_PATH} viewTransition onClick={() => { tapFeedback(); close(); }}
                                     className="ee-btn ee-btn-primary !text-[15px]" data-testid="forum-announce-cta">
-                                    {t('company.forum.register_cta', 'S’inscrire')}
+                                    {t('company.forum.register_cta_full', 'S’inscrire au forum de l’alternance')}
                                 </Link>
                             </div>
                         </div>

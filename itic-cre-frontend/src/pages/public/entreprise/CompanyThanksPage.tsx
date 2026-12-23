@@ -3,6 +3,8 @@ import { motion } from 'motion/react';
 import { ArrowRight, BriefcaseBusiness, Check, Inbox, MailQuestion, ShieldCheck } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Reveal } from '../../../components/company/motionKit';
+import { StarStrip } from '../../../components/company/EeStars';
+import { STAR_WORDS } from '../../../components/company/starWords';
 import { EASE } from '../../../components/company/motion';
 
 /** Ce que le formulaire d'accès ou le dépôt d'offre transmet à la page de confirmation. */
@@ -41,7 +43,8 @@ export default function CompanyThanksPage() {
     ];
 
     return (
-        <section className="flex min-h-[88svh] items-center bg-[#f5f5f7] px-6 py-32">
+        <>
+        <section className="flex min-h-[80svh] items-center bg-[#f5f5f7] px-6 pb-20 pt-16 sm:pt-28">
             <div className="mx-auto w-full max-w-xl text-center" data-testid="thanks-page">
                 <motion.span className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-[#3f74ff] text-white shadow-lg shadow-[#3f74ff]/30"
                     initial={{ scale: 0, rotate: -20 }} animate={{ scale: 1, rotate: 0 }}
@@ -69,5 +72,7 @@ export default function CompanyThanksPage() {
                 </Reveal>
             </div>
         </section>
+        <StarStrip words={STAR_WORDS} />
+        </>
     );
 }

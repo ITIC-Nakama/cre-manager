@@ -218,6 +218,40 @@ class CompanySpacePhotosIntegrationTest {
     }
 
     @Test
+    @DisplayName("Choix du profil « Montrer ma photo aux entreprises » : vaut aussi pour un CV déposé en PDF, et l'emporte sur la case du générateur de CV")
+    void profileChoiceShowsOrHidesPhoto() throws Exception {
+        // CV déposé en PDF et photo de profil : rien ne s'affiche tant que l'étudiant ne l'a pas demandé.
+        Student lea = student("lea.photos@itic.fr", "Léa", "Fzorg", promo, true);
+        lea.setProfilePicture("profiles/" + lea.getId() + ".jpg");
+        studentRepository.save(lea);
+        entityManager.flush();
+        perform(get("/me/company-space"), lea).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.photoVisible").value(false)).andExpect(jsonPath("$.data.hasPhoto").value(true))
+                .andExpect(jsonPath("$.data.photoAsked").value(false));
+        publicCall(get(photo(lea))).andExpect(status().isNotFound());
+
+        choosePhoto(lea, true);
+        assertThat(side(publicCall(get(photo(lea))).andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray()))
+                .isEqualTo(8);
+        // Le choix d'apparaître et les compétences ne bougent pas.
+        perform(get("/me/company-space"), lea).andExpect(jsonPath("$.data.visible").value(true));
+
+        // Case cochée dans le générateur, mais refus dans le profil : la photo disparaît.
+        Student ines = builderStudent("ines4.photos@itic.fr", "Inès", "Gzorg", true);
+        entityManager.flush();
+        perform(get("/me/company-space"), ines).andExpect(jsonPath("$.data.photoVisible").value(true));
+        choosePhoto(ines, false);
+        publicCall(get(photo(ines))).andExpect(status().isNotFound());
+    }
+
+    private void choosePhoto(Student s, boolean shown) throws Exception {
+        perform(put("/me/company-space").contentType(MediaType.APPLICATION_JSON).content("{\"photoVisible\":" + shown + "}"), s)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.photoVisible").value(shown))
+                .andExpect(jsonPath("$.data.photoAsked").value(true));
+        entityManager.flush();
+    }
+
+    @Test
     @DisplayName("Étudiant hors de la formation demandée : 404, aucune photo")
     void photoOnlyForVisibleCandidate() throws Exception {
         Student ines = builderStudent("ines3.photos@itic.fr", "Inès", "Ezorg", true);

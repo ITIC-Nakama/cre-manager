@@ -101,6 +101,20 @@ describe('Lot 15.3 : onglet « Offres à valider »', () => {
         expect(screen.getByRole('button', { name: 'À valider · 1' })).toBeTruthy();
     });
 
+    it('présélection demandée : la relecture propose l’adresse de l’école, pas celle de l’entreprise (réunion du 22/12)', async () => {
+        const school: AdminCompanyOffer = { ...offer, applyEmail: 'candidatures@acme-fictive.test', candidateRouting: 'SCHOOL' };
+        serve({
+            '/company-space/offers': { content: [school], pendingCount: 1, canDecide: true, schoolEmail: 'pole@ecole-fictive.test' },
+            '/jobboard/contract-types/active/list': contractTypes,
+        });
+        wrap(<OffersTab />);
+        await settle();
+        expect(screen.getByTestId('offer-routing').textContent).toContain('candidatures@acme-fictive.test');
+        fireEvent.click(screen.getByRole('button', { name: /Relire et valider/ }));
+        await settle();
+        expect((screen.getByTestId('offer-apply-email') as HTMLInputElement).value).toBe('pole@ecole-fictive.test');
+    });
+
     it('valideur : relecture préremplie (Alternance, adresse de l’entreprise), seules les corrections partent avec la validation', async () => {
         serve({ '/company-space/offers': queue(true), '/jobboard/contract-types/active/list': contractTypes });
         api.post.mockResolvedValue({ data: { data: { ...offer, status: 'APPROVED' } } });

@@ -6,9 +6,10 @@
  * Données fictives.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { LEGAL_LINKS, QUALIOPI_CERTIFICATE_URL } from '../../../components/company/legalLinks';
 import CompanyLayout from './CompanyLayout';
 import { INTRO_SEEN_KEY, introWanted } from '../../../components/company/introGate';
 
@@ -48,18 +49,27 @@ beforeEach(() => {
     sessionStorage.clear();
 });
 
-describe('Étape 1 : rail, heure de Paris et menu plein écran', () => {
-    it('le rail porte le logo, le bouton menu et « Défiler » ; l’heure de Paris s’affiche', async () => {
+describe('Réunion du 22/12 : menu flottant, heure de Paris et menu plein écran', () => {
+    it('le menu flottant écrit le nom de chaque page, met « Déposer une offre » en avant et marque la page ouverte ; plus de rail ni de « Défiler »', async () => {
         serve({ active: false });
         mount();
         await settle();
-        expect(screen.getByTestId('ee-rail')).toBeTruthy();
-        expect(screen.getByText('Défiler')).toBeTruthy();
+        const dock = screen.getByTestId('ee-dock');
+        const links = within(dock).getAllByRole('link');
+        expect(links.map((l) => l.textContent)).toEqual(['Accueil', 'Candidats', 'Déposer une offre', 'Forum', 'Pourquoi ITIC']);
+        expect(links[2].className).toContain('ee-dock-strong');
+        expect(links[0].getAttribute('aria-current')).toBe('page');
+        expect(links[1].getAttribute('aria-current')).toBeNull();
+        // La bulle de verre marque la page ouverte, et elle seule.
+        expect(screen.getAllByTestId('dock-lens')).toHaveLength(1);
+        expect(links[0].contains(screen.getByTestId('dock-lens'))).toBe(true);
+        expect(screen.queryByTestId('ee-rail')).toBeNull();
+        expect(screen.queryByText('Défiler')).toBeNull();
         // Heure au format « 14:32 » (fuseau Europe/Paris).
         expect(screen.getByTestId('paris-clock').textContent).toMatch(/\d{2}:\d{2}/);
     });
 
-    it('le menu s’ouvre, piège Tab, se ferme avec Échap et rend le focus au bouton du rail', async () => {
+    it('le menu s’ouvre, piège Tab, se ferme avec Échap et rend le focus au bouton du menu', async () => {
         serve({ active: false });
         mount();
         await settle();
@@ -74,7 +84,7 @@ describe('Étape 1 : rail, heure de Paris et menu plein écran', () => {
         // Tab arrière depuis le premier élément focusé boucle sur le dernier : le focus reste dans le menu.
         fireEvent.keyDown(window, { key: 'Tab', shiftKey: true });
         expect(menu.contains(document.activeElement)).toBe(true);
-        // Échap ferme (l'animation de sortie dure 0,25 s) et rend le focus au bouton du rail.
+        // Échap ferme (l'animation de sortie dure 0,25 s) et rend le focus au bouton du menu.
         fireEvent.keyDown(window, { key: 'Escape' });
         await act(async () => { await new Promise((r) => setTimeout(r, 450)); });
         expect(screen.queryByTestId('ee-menu')).toBeNull();
@@ -87,8 +97,10 @@ describe('Étape 1 : rail, heure de Paris et menu plein écran', () => {
         await settle();
         fireEvent.click(screen.getByTestId('menu-button'));
         await settle();
-        expect(screen.getByText('Mes offres')).toBeTruthy();
-        expect(screen.getByText('Déposer une offre')).toBeTruthy();
+        for (const zone of ['ee-menu', 'ee-dock']) {
+            expect(within(screen.getByTestId(zone)).getByText('Mes offres')).toBeTruthy();
+            expect(within(screen.getByTestId(zone)).getByText('Déposer une offre')).toBeTruthy();
+        }
         fireEvent.keyDown(window, { key: 'Escape' });
         await settle();
 
@@ -103,7 +115,19 @@ describe('Étape 1 : rail, heure de Paris et menu plein écran', () => {
         fireEvent.click(screen.getByTestId('menu-button'));
         await settle();
         expect(screen.queryByText('Mes offres')).toBeNull();
-        expect(screen.getByText('Déposer une offre')).toBeTruthy();
+        expect(within(screen.getByTestId('ee-menu')).getByText('Déposer une offre')).toBeTruthy();
+    });
+
+    it('bas de page : le logo Qualiopi ouvre le certificat, un seul bouton mène à toutes les mentions', async () => {
+        serve({ active: false });
+        mount();
+        await settle();
+        const qualiopi = screen.getByTestId('qualiopi');
+        expect(qualiopi.getAttribute('href')).toBe(QUALIOPI_CERTIFICATE_URL);
+        expect(qualiopi.getAttribute('target')).toBe('_blank');
+        expect(screen.getByTestId('legal-button').getAttribute('href')).toBe('/entreprise/mentions');
+        const footer = document.querySelector('footer')!;
+        for (const link of LEGAL_LINKS) expect(footer.querySelector(`a[href="${link.url}"]`)).toBeNull();
     });
 });
 
