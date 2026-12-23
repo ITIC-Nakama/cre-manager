@@ -172,25 +172,23 @@ export default function ProgramView({ page, preview = false, hideHeading = false
                                     <div className="relative h-28 overflow-hidden" aria-hidden="true">
                                         <Photo photo={formationPhoto(page.domain, c.formation)} sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw" className="h-full" />
                                         <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/15 to-transparent" />
-                                        <span className="absolute bottom-3 left-5 text-4xl font-bold leading-none text-white drop-shadow-sm">
+                                        <span className={`absolute bottom-3 text-4xl font-bold leading-none text-white drop-shadow-sm ${c.hasPhoto && !preview ? 'right-5' : 'left-5'}`}>
                                             {c.initials}
                                         </span>
                                     </div>
                                     <div className="flex flex-1 flex-col p-5">
-                                        {/* Corrections du 22/12 : photo à côté du nom, floue tant qu'aucune offre n'est proposée. */}
-                                        <div className="flex items-center gap-3">
-                                        <CandidateAvatar slug={page.slug} studentId={c.id} initials={c.initials} hasPhoto={c.hasPhoto}
-                                            sharp={!!access?.photosVisible} enabled={!preview && accessKnown} />
+                                        {/* Photo en grand, à cheval sur la tuile ; floue tant qu'aucune offre n'est proposée. */}
+                                        <CandidateAvatar slug={page.slug} studentId={c.id} initials={c.initials} hasPhoto={c.hasPhoto && !preview}
+                                            sharp={!!access?.photosVisible} enabled={accessKnown} />
                                         {/* Lot 15.8 (point 4) : « Inès B. » ; avec un accès, un clic ouvre la fiche. */}
                                         {hasAccess ? (
                                             <button type="button" onClick={() => { tapFeedback(); setProfileOf(c); }} data-testid="card-name"
-                                                className="-mx-1 cursor-pointer rounded-md px-1 text-left font-bold leading-tight text-slate-900 hover:text-[#2f63ee] dark:text-white">
+                                                className="-mx-1 cursor-pointer self-start rounded-md px-1 text-left font-bold leading-tight text-slate-900 hover:text-[#2f63ee] dark:text-white">
                                                 {c.name}
                                             </button>
                                         ) : (
                                             <p className="font-bold text-slate-900 dark:text-white leading-tight" data-testid="card-name">{c.name}</p>
                                         )}
-                                        </div>
                                         <dl className="mt-4 space-y-2 text-sm">
                                             <Info icon={<GraduationCap className="h-4 w-4" />} label={t('company.card.formation', 'Formation')} value={c.formation} />
                                             <Info icon={<Repeat className="h-4 w-4" />} label={t('company.card.rhythm', 'Rythme')} value={c.rhythm} />

@@ -792,6 +792,8 @@ export interface MyCompanySpace {
     /** Réunion du 22/12 (n° 20) : ma photo se montre-t-elle aux entreprises, et en ai-je une ? */
     photoVisible?: boolean;
     hasPhoto?: boolean;
+    /** Il a déjà répondu oui ou non : on ne lui repose pas la question. */
+    photoAsked?: boolean;
 }
 
 export const fetchMyCompanySpace = () => apiClient.get('/me/company-space').then((r) => unwrap<MyCompanySpace>(r));

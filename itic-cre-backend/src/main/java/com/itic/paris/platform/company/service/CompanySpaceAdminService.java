@@ -144,8 +144,12 @@ public class CompanySpaceAdminService {
     }
 
     /** keySkills (lot 15.2) : 3 compétences clés au plus, montrées sur la carte anonymisée si le CV vient d'un dépôt. */
-    /** photoVisible : photo montrée aux entreprises (V78) ; hasPhoto : il a une photo de profil ou de CV. */
-    public record StudentPreference(boolean visible, List<String> keySkills, boolean photoVisible, boolean hasPhoto) {
+    /**
+     * photoVisible : photo montrée aux entreprises (V78) ; hasPhoto : il a une photo de profil ou de CV ; photoAsked :
+     * il a déjà répondu (oui ou non) — sinon son tableau de bord lui pose la question.
+     */
+    public record StudentPreference(boolean visible, List<String> keySkills, boolean photoVisible, boolean hasPhoto,
+                                    boolean photoAsked) {
     }
 
     private final CompanySpaceService companySpaceService;
@@ -719,10 +723,10 @@ public class CompanySpaceAdminService {
     }
 
     private StudentPreference preference(Student s) {
+        boolean photoVisible = CompanySpaceService.photoChosen(s, cvRepository.findByStudentId(s.getId()).orElse(null),
+                cvDraftRepository.findByStudentId(s.getId()).orElse(null));
         return new StudentPreference(s.isCompanySpaceVisible(), CompanySpaceService.splitSkills(s.getKeySkills()),
-                CompanySpaceService.photoChosen(s, cvRepository.findByStudentId(s.getId()).orElse(null),
-                        cvDraftRepository.findByStudentId(s.getId()).orElse(null)),
-                cvPhotoService.hasPhoto(s));
+                photoVisible, cvPhotoService.hasPhoto(s), photoVisible || s.getCompanySpacePhoto() != null);
     }
 
     /** visible, photoVisible null : inchangés ; keySkills null : inchangées (liste vide : effacées). */

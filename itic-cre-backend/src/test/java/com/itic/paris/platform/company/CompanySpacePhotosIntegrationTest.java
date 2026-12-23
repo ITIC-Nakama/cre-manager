@@ -226,7 +226,8 @@ class CompanySpacePhotosIntegrationTest {
         studentRepository.save(lea);
         entityManager.flush();
         perform(get("/me/company-space"), lea).andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.photoVisible").value(false)).andExpect(jsonPath("$.data.hasPhoto").value(true));
+                .andExpect(jsonPath("$.data.photoVisible").value(false)).andExpect(jsonPath("$.data.hasPhoto").value(true))
+                .andExpect(jsonPath("$.data.photoAsked").value(false));
         publicCall(get(photo(lea))).andExpect(status().isNotFound());
 
         choosePhoto(lea, true);
@@ -245,7 +246,8 @@ class CompanySpacePhotosIntegrationTest {
 
     private void choosePhoto(Student s, boolean shown) throws Exception {
         perform(put("/me/company-space").contentType(MediaType.APPLICATION_JSON).content("{\"photoVisible\":" + shown + "}"), s)
-                .andExpect(status().isOk()).andExpect(jsonPath("$.data.photoVisible").value(shown));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.photoVisible").value(shown))
+                .andExpect(jsonPath("$.data.photoAsked").value(true));
         entityManager.flush();
     }
 

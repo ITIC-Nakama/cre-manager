@@ -80,7 +80,13 @@
       "photo_toggle": "Show my photo to companies",
       "photo_hint": "It stays blurred until the company has proposed an offer to the school.",
       "photo_missing": "You have no photo yet: add it in your profile or in the CV builder.",
-      "explanation_v3": "Once your CV is approved and as long as you are not on a work-study placement or contract (a current internship does not hide you, unless the school decides otherwise), partner companies see your card: your first name and last initial, your programme, your department, 3 skills and, if you choose, your photo. Your full name and CV are only shown to companies that have requested access from the school, and every view is recorded. Never your email or phone: they go through the Corporate Relations team."
+      "explanation_v3": "Once your CV is approved and as long as you are not on a work-study placement or contract (a current internship does not hide you, unless the school decides otherwise), partner companies see your card: your first name and last initial, your programme, your department, 3 skills and, if you choose, your photo. Your full name and CV are only shown to companies that have requested access from the school, and every view is recorded. Never your email or phone: they go through the Corporate Relations team.",
+      "photo_ask": "Show your photo to companies?",
+      "photo_ask_body": "It will appear on your card, blurred until the company has proposed an offer. You can change your mind in your settings.",
+      "photo_yes": "Yes, show it",
+      "photo_no": "No",
+      "photo_yes_done": "Your photo now appears on your card.",
+      "photo_no_done": "OK, your photo stays hidden."
     },
     "my_formation": "My programme page",
     "offers_all": "All offers",
