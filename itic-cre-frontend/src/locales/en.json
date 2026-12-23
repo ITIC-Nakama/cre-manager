@@ -77,10 +77,10 @@
       "error": "The preference could not be saved.",
       "title": "Business space",
       "toggle": "Appear in the Business space",
-      "explanation": "Once your CV is approved and as long as you have no contract, partner companies see your first name, last name, programme and CV in the school directory. Never your email or phone: they go through the Business Relations team.",
       "photo_toggle": "Show my photo to companies",
       "photo_hint": "It stays blurred until the company has proposed an offer to the school.",
-      "photo_missing": "You have no photo yet: add it in your profile or in the CV builder."
+      "photo_missing": "You have no photo yet: add it in your profile or in the CV builder.",
+      "explanation_v3": "Once your CV is approved and as long as you are not on a work-study placement or contract (a current internship does not hide you, unless the school decides otherwise), partner companies see your card: your first name and last initial, your programme, your department, 3 skills and, if you choose, your photo. Your full name and CV are only shown to companies that have requested access from the school, and every view is recorded. Never your email or phone: they go through the Corporate Relations team."
     },
     "my_formation": "My programme page",
     "offers_all": "All offers",

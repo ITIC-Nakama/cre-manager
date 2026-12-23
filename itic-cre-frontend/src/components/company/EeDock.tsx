@@ -12,14 +12,14 @@ interface DockItem {
     icon: LucideIcon;
     /** « Déposer une offre » : l'action mise en avant. */
     strong?: boolean;
-    /** Absent de la barre du téléphone (la place manque) : dans le menu complet, bouton « Menu ». */
+    /** Absent de la barre du téléphone et de la tablette (la place manque) : dans le menu complet, bouton « Menu ». */
     desktopOnly?: boolean;
 }
 
 /**
  * Menu flottant de l'Espace entreprise (réunion du 22/12, n° 5) : une barre en bas de l'écran, toujours visible, où
  * le nom de chaque page est écrit. Elle remplace le rail de gauche (personne n'y voyait un menu) et l'ancien bouton
- * flottant « Déposer une offre », qui y est mis en avant. Sur téléphone, « Menu » ouvre les autres pages.
+ * flottant « Déposer une offre », qui y est mis en avant. sur téléphone et tablette, « Menu » ouvre les autres pages.
  */
 export default function EeDock({ hasAccess, menuOpen, onOpenMenu }: {
     hasAccess: boolean;
@@ -40,21 +40,21 @@ export default function EeDock({ hasAccess, menuOpen, onOpenMenu }: {
 
     return (
         <motion.nav data-testid="ee-dock" aria-label={t('company.nav.main', 'Menu principal')}
-            className="ee-dock fixed inset-x-0 bottom-0 z-50 mx-auto flex w-full justify-around gap-0.5 px-1.5 pt-1.5 sm:bottom-5 sm:w-max sm:justify-center sm:gap-1 sm:rounded-full sm:p-1.5"
+            className="ee-dock fixed inset-x-0 bottom-0 z-50 mx-auto flex w-full justify-around gap-0.5 px-1.5 pt-1.5 lg:bottom-5 lg:w-max lg:justify-center lg:gap-1 lg:rounded-full lg:p-1.5"
             initial={{ y: 90, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ duration: 0.5, ease: EASE, delay: 0.2 }}>
             {items.map((item) => {
                 const current = isCurrent(item.to);
                 return (
                     <Link key={item.to} to={item.to} viewTransition onClick={tapFeedback}
                         aria-current={current ? 'page' : undefined}
-                        className={`ee-dock-item ${item.strong ? 'ee-dock-strong' : ''} ${item.desktopOnly ? 'hidden sm:flex' : 'flex'}`}>
-                        <item.icon className="h-5 w-5 shrink-0 sm:h-4 sm:w-4" aria-hidden="true" />
+                        className={`ee-dock-item ${item.strong ? 'ee-dock-strong' : ''} ${item.desktopOnly ? 'hidden lg:flex' : 'flex'}`}>
+                        <item.icon className="h-5 w-5 shrink-0 lg:h-4 lg:w-4" aria-hidden="true" />
                         <span>{item.label}</span>
                     </Link>
                 );
             })}
             <button type="button" onClick={onOpenMenu} data-testid="menu-button" aria-haspopup="dialog" aria-expanded={menuOpen}
-                className="ee-dock-item flex sm:hidden">
+                className="ee-dock-item flex lg:hidden">
                 <Menu className="h-5 w-5 shrink-0" aria-hidden="true" />
                 <span>{t('company.nav.menu', 'Menu')}</span>
             </button>

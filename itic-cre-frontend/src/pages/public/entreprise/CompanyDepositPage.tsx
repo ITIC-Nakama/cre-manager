@@ -123,6 +123,13 @@ export default function CompanyDepositPage() {
     }, []);
     const { errors, summaryCount, touch, submitCheck, reset } = useFieldErrors<Key>();
 
+    // Une erreur affichée s'efface dès la saisie, pas à la sortie du champ : sinon la page bouge au moment où l'on
+    // appuie sur le choix d'en dessous, et l'appui est perdu.
+    const typed = (key: Key, p: Partial<PostDraft>) => {
+        patch(p);
+        if (errors[key]) touch(key, null);
+    };
+
     // ─── Brouillon navigateur (§16) : poste + entreprise, effacé à l'envoi ─────────
     const draftValue = useMemo(() => ({ post, company, siret, contactName, email, phone }), [post, company, siret, contactName, email, phone]);
     const draftInitial = useMemo(() => ({ post: EMPTY_POST, company: '', siret: '', contactName: '', email: '', phone: '' }), []);
@@ -438,7 +445,7 @@ export default function CompanyDepositPage() {
                                         <IconField icon={<Briefcase className="h-4 w-4" />}>
                                             <input id={ID.title} className={fieldClass(!!errors.title)} value={post.title} maxLength={150}
                                                 aria-invalid={!!errors.title} aria-describedby={errors.title ? errorId(ID.title) : undefined}
-                                                onChange={(e) => patch({ title: e.target.value })}
+                                                onChange={(e) => typed('title', { title: e.target.value })}
                                                 onBlur={() => touch('title', post.title.trim().length >= 5 ? null : t('company.deposit.err_title', 'Indiquez l’intitulé du poste (5 caractères au moins)'))} />
                                         </IconField>
                                     </Field>
@@ -511,7 +518,7 @@ export default function CompanyDepositPage() {
                                                 placeholder={post.contractTypeId ? t('company.deposit.rhythm_free', 'Temps plein, temps partiel…')
                                                     : t('company.deposit.rhythm_first', 'Choisissez d’abord le type de contrat')}
                                                 aria-invalid={!!errors.rhythm} aria-describedby={errors.rhythm ? errorId(ID.rhythm) : undefined}
-                                                onChange={(e) => patch({ rhythm: e.target.value })}
+                                                onChange={(e) => typed('rhythm', { rhythm: e.target.value })}
                                                 onBlur={() => touch('rhythm', post.rhythm.trim() ? null : t('company.deposit.err_rhythm_v2', 'Indiquez le rythme'))} />
                                         )}
                                     </Field>
@@ -521,10 +528,10 @@ export default function CompanyDepositPage() {
                                             <IconField icon={<CalendarDays className="h-4 w-4" />}>
                                                 <input id={ID.startDate} type="date" className={fieldClass(!!errors.startDate)} min={todayIso()} value={post.startDate}
                                                     aria-invalid={!!errors.startDate} aria-describedby={errors.startDate ? errorId(ID.startDate) : undefined}
-                                                    onChange={(e) => patch({ startDate: e.target.value })}
+                                                    onChange={(e) => typed('startDate', { startDate: e.target.value })}
                                                     onBlur={() => touch('startDate', checkStartDate(post.startDate))} />
                                             </IconField>
-                                            <button type="button" data-testid="start-today"
+                                            <button type="button" data-testid="start-today" onMouseDown={(e) => e.preventDefault()}
                                                 onClick={() => { patch({ startDate: todayIso() }); touch('startDate', null); }}
                                                 aria-pressed={post.startDate === todayIso()}
                                                 className={`mt-2 px-3 py-2 text-[13px] font-semibold ${post.startDate === todayIso() ? 'bg-[#2f63ee]/10 text-[#2f63ee] shadow-[inset_0_0_0_2px_#2f63ee]' : 'bg-[#f5f5f7] text-[#1d1d1f] hover:bg-[#e8e8ed]'}`}>
@@ -536,7 +543,7 @@ export default function CompanyDepositPage() {
                                                 <input id={ID.location} className={fieldClass(!!errors.location)} value={post.location} maxLength={150}
                                                     placeholder={t('company.access.offer_location_placeholder', 'Ville ou code postal')}
                                                     aria-invalid={!!errors.location} aria-describedby={errors.location ? errorId(ID.location) : undefined}
-                                                    onChange={(e) => patch({ location: e.target.value })}
+                                                    onChange={(e) => typed('location', { location: e.target.value })}
                                                     onBlur={() => touch('location', post.location.trim() ? null : t('company.deposit.err_location', 'Indiquez la ville ou le code postal du poste'))} />
                                             </IconField>
                                         </Field>
@@ -551,13 +558,13 @@ export default function CompanyDepositPage() {
                                     <Field id={ID.missions} label={t('company.deposit.f_missions', 'Missions confiées')} required error={errors.missions}>
                                         <textarea id={ID.missions} className={`${fieldClass(!!errors.missions, false)} min-h-[110px]`} value={post.missions} maxLength={3000}
                                             aria-invalid={!!errors.missions} aria-describedby={errors.missions ? errorId(ID.missions) : undefined}
-                                            onChange={(e) => patch({ missions: e.target.value })}
+                                            onChange={(e) => typed('missions', { missions: e.target.value })}
                                             onBlur={() => touch('missions', post.missions.trim() ? null : t('company.deposit.err_missions', 'Décrivez les missions confiées'))} />
                                     </Field>
                                     <Field id={ID.candidateProfile} label={t('company.deposit.f_profile', 'Profil recherché')} required error={errors.candidateProfile}>
                                         <textarea id={ID.candidateProfile} className={`${fieldClass(!!errors.candidateProfile, false)} min-h-[90px]`} value={post.candidateProfile} maxLength={3000}
                                             aria-invalid={!!errors.candidateProfile} aria-describedby={errors.candidateProfile ? errorId(ID.candidateProfile) : undefined}
-                                            onChange={(e) => patch({ candidateProfile: e.target.value })}
+                                            onChange={(e) => typed('candidateProfile', { candidateProfile: e.target.value })}
                                             onBlur={() => touch('candidateProfile', post.candidateProfile.trim() ? null : t('company.deposit.err_profile', 'Décrivez le profil recherché'))} />
                                     </Field>
 
@@ -581,7 +588,7 @@ export default function CompanyDepositPage() {
                                             <input id={ID.applyEmail} type="email" className={fieldClass(!!errors.applyEmail)} value={post.applyEmail ?? access?.email ?? ''} maxLength={320}
                                                 placeholder={t('company.deposit.apply_placeholder_v2', 'recrutement@votre-entreprise.fr')} autoComplete="email"
                                                 aria-invalid={!!errors.applyEmail} aria-describedby={errors.applyEmail ? errorId(ID.applyEmail) : undefined}
-                                                onChange={(e) => patch({ applyEmail: e.target.value })}
+                                                onChange={(e) => typed('applyEmail', { applyEmail: e.target.value })}
                                                 onBlur={() => touch('applyEmail', applyEmailError)} />
                                         </IconField>
                                     </Field>
@@ -701,7 +708,7 @@ export default function CompanyDepositPage() {
                         <p className="text-[13px] text-[#6e6e73]">
                             {t('company.deposit.p_rhythm', 'Rythme :')} {post.rhythm.trim()}
                             {post.salary.trim() ? ` · ${t('company.deposit.p_salary', 'Rémunération :')} ${post.salary.trim()}` : ''}
-                            {` · ${t('company.deposit.p_start', 'Démarrage :')} ${post.startDate}`}
+                            {` · ${t('company.deposit.p_start', 'Démarrage :')} ${post.startDate.split('-').reverse().join('/')}`}
                         </p>
                         <p className="text-[13px] text-[#6e6e73]">
                             {post.programsUnknown
@@ -734,15 +741,19 @@ function StepNav({ onBack, backLabel, nextLabel }: { onBack?: () => void; backLa
     );
 }
 
-/** Choix unique en cartes : un appui, tout est lisible d'un coup d'œil (téléphone compris). */
+/**
+ * Choix unique en cartes : un appui, tout est lisible d'un coup d'œil (téléphone compris). onMouseDown : le champ
+ * précédent ne se vérifie qu'après l'appui, la page ne bouge donc pas sous le doigt.
+ */
 function ChoiceCards<T extends string>({ id, name, label, value, options, onPick }: {
     id: string; name: string; label: string; value: T | ''; options: { value: T; label: string }[]; onPick: (value: T) => void;
 }) {
     return (
         <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" id={id} aria-label={label} tabIndex={-1}>
             {options.map((o) => (
-                <label key={o.value} className={`flex cursor-pointer items-center gap-2.5 px-3 py-3 text-sm font-semibold ${value === o.value ? 'bg-[#2f63ee]/10 text-[#2f63ee] shadow-[inset_0_0_0_2px_#2f63ee]' : 'bg-[#f5f5f7] text-[#1d1d1f]'}`}>
-                    <input type="radio" name={name} className="shrink-0 accent-[#2f63ee]" value={o.value} checked={value === o.value} onChange={() => onPick(o.value)} />
+                <label key={o.value} onMouseDown={(e) => e.preventDefault()} className={`flex cursor-pointer items-center gap-2.5 px-3 py-3 text-sm font-semibold ${value === o.value ? 'bg-[#2f63ee]/10 text-[#2f63ee] shadow-[inset_0_0_0_2px_#2f63ee]' : 'bg-[#f5f5f7] text-[#1d1d1f]'}`}>
+                    <input type="radio" name={name} className="shrink-0 accent-[#2f63ee]" value={o.value} checked={value === o.value}
+                        onChange={(e) => { e.currentTarget.focus({ preventScroll: true }); onPick(o.value); }} />
                     {o.label}
                 </label>
             ))}

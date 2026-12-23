@@ -202,6 +202,9 @@ describe('Étape 2 : sans accès, le dépôt passe par la demande d’accès (§
         expect(screen.getByText('Indiquez l’adresse e-mail où recevoir les candidatures')).toBeTruthy();
         expect(screen.getByText('Choisissez comment recevoir les candidatures')).toBeTruthy();
         expect(api.post.mock.calls.some(([url]) => url === '/public/entreprise/acces')).toBe(false);
+        // L'erreur s'efface dès la saisie, sans attendre la sortie du champ.
+        type('depot-missions', 'M');
+        expect(screen.queryByText('Décrivez les missions confiées')).toBeNull();
     });
 });
 
