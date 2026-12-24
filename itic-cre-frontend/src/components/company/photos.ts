@@ -19,7 +19,9 @@ export type PhotoName =
     | 'assistanat' | 'finance' | 'banque-assurance' | 'immobilier' | 'business-management'
     | 'gestion-pme' | 'logistique'
     // Lot 15.7 : photos du Forum alternance (édition de février 2025), fournies par le Pôle Entreprises.
-    | 'forum-stands' | 'forum-echange' | 'forum-offres' | 'forum-entretien' | 'forum-ecoles' | 'forum-affluence';
+    | 'forum-stands' | 'forum-echange' | 'forum-offres' | 'forum-entretien' | 'forum-ecoles' | 'forum-affluence'
+    // Lot 19 : visuels choisis par Jules et Manu (24/12/2026), pour l'accueil et le forum.
+    | 'accueil-etudiants' | 'forum-accueil-badge' | 'forum-accueil-itic' | 'forum-badge' | 'forum-participante' | 'forum-arrivee';
 
 export interface EePhoto {
     /** Nom du jeu de fichiers (repère pour les tests). */

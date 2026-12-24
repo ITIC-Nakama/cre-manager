@@ -175,6 +175,10 @@ describe('Lot 15.7 : page du forum et formulaire d’inscription', () => {
         const gallery = screen.getByTestId('forum-media');
         expect(gallery.querySelectorAll('li')).toHaveLength(4);
         expect(gallery.querySelectorAll('img[src*="forum-"]')).toHaveLength(4);
+        // Lot 19 (n° 12) : les visuels choisis par Jules et Manu, plus les photos de la seule édition 2025.
+        for (const name of ['forum-accueil-itic', 'forum-badge', 'forum-participante', 'forum-arrivee']) {
+            expect(gallery.querySelector(`img[src*="${name}"]`), name).toBeTruthy();
+        }
         const loop = screen.getByTestId('forum-loop') as HTMLVideoElement;
         expect(loop.muted).toBe(true);
         expect(loop.loop).toBe(true);
@@ -253,7 +257,7 @@ describe('Lot 15.7 : pop-up d’annonce du forum', () => {
         expect(bigDate.getAttribute('aria-label')).toBe('Mercredi 21 avril 2027');
         expect(bigDate.textContent).toContain('21');
         expect(bigDate.textContent).toContain('avril');
-        expect(announce.querySelector('img[src*="forum-stands"]')).toBeTruthy();
+        expect(announce.querySelector('img[src*="forum-accueil-badge"]')).toBeTruthy();
         // « S'inscrire » mène à la page du forum.
         expect(screen.getByTestId('forum-announce-cta').getAttribute('href')).toBe('/entreprise/forum-alternance');
         // Fermer marque l'annonce comme vue pour la session.

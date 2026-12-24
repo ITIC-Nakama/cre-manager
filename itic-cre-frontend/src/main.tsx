@@ -36,8 +36,8 @@ if (window.location.pathname.startsWith('/entreprise')) {
       lien.as = 'image';
       lien.type = 'image/avif'; // sans AVIF, le navigateur ignore le preload au lieu de telecharger pour rien
       lien.setAttribute('fetchpriority', 'high');
-      lien.imageSrcset = photo('forum-entretien').avifSrcSet;
-      lien.imageSizes = '100vw';
+      lien.imageSrcset = photo('accueil-etudiants').avifSrcSet;
+      lien.imageSizes = '(min-width: 1024px) 50vw, (min-width: 640px) 62vw, 100vw';
       document.head.appendChild(lien);
     });
   }
