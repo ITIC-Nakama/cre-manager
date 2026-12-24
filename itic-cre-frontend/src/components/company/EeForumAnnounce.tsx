@@ -134,7 +134,7 @@ export default function EeForumAnnounce({ suspended = false }: {
                         </button>
                         {/* Photo du forum et date en très grand : l'information qu'on doit retenir d'un coup d'œil. */}
                         <div className="relative h-56 overflow-hidden sm:h-60">
-                            <Photo photo={photo('forum-stands')} sizes="(min-width: 640px) 32rem, 100vw" />
+                            <Photo photo={photo('forum-accueil-badge')} sizes="(min-width: 640px) 32rem, 100vw" />
                             <div className="absolute inset-0 bg-gradient-to-t from-[#0b1f5c]/95 via-[#0b1f5c]/55 to-black/10" />
                             <AnnounceDate iso={data.date} />
                         </div>

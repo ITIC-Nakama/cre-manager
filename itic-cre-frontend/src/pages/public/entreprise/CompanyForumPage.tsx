@@ -31,14 +31,14 @@ const FR_LONG_DATE = (iso: string) => {
 };
 
 /**
- * Visuels de l'édition de février 2025, fournis par le Pôle Entreprises (Jules, 16/12/2026) :
- * quatre photos et une boucle muette de 8 s tirée des rushes vidéo (voir CREDITS-PHOTOS.md).
+ * n° 12 : visuels choisis par Jules et Manu (24/12/2026) à la place des photos d'une seule édition.
+ * La boucle muette de 8 s de l'en-tête reste celle des rushes du forum (voir CREDITS-PHOTOS.md).
  */
-const FORUM_MEDIA: { photo: EePhoto; captionKey: string; caption: string }[] = [
-    { photo: photo('forum-stands'), captionKey: 'company.forum.media_1', caption: 'Les échanges se font sur place, stand par stand.' },
-    { photo: photo('forum-entretien'), captionKey: 'company.forum.media_2', caption: 'Des candidats du BTS au Mastère, CV en main.' },
-    { photo: photo('forum-offres'), captionKey: 'company.forum.media_3', caption: 'Un mur d’offres que les candidats consultent avant de venir vous voir.' },
-    { photo: photo('forum-echange'), captionKey: 'company.forum.media_4', caption: 'Quelques minutes suffisent pour repérer les bons profils.' },
+const FORUM_MEDIA: { photo: EePhoto; captionKey: string; caption: string; crop?: string }[] = [
+    { photo: photo('forum-accueil-itic'), captionKey: 'company.forum.media_1', caption: 'À l’accueil, chaque entreprise reçoit son badge.', crop: 'object-left' },
+    { photo: photo('forum-badge'), captionKey: 'company.forum.media_2', caption: 'Le badge du Forum de l’alternance ITIC Paris.' },
+    { photo: photo('forum-participante'), captionKey: 'company.forum.media_3', caption: 'Une participante montre son badge du forum.' },
+    { photo: photo('forum-arrivee'), captionKey: 'company.forum.media_4', caption: 'Une participante récupère son badge à son arrivée.', crop: 'object-left' },
 ];
 
 /**
@@ -148,7 +148,7 @@ export default function CompanyForumPage() {
                             {FORUM_MEDIA.map((m) => (
                                 <li key={m.photo.name} className="w-[62%] shrink-0 snap-start sm:w-auto">
                                     <DiagonalReveal panelClassName="bg-[#f5f5f7]" className="aspect-[4/3] rounded-2xl">
-                                        <Photo photo={m.photo} alt={t(m.captionKey, m.caption)} sizes="(min-width: 640px) 25vw, 62vw" />
+                                        <Photo photo={m.photo} alt={t(m.captionKey, m.caption)} sizes="(min-width: 640px) 25vw, 62vw" className={m.crop} />
                                     </DiagonalReveal>
                                 </li>
                             ))}

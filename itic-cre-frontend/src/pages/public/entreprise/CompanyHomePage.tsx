@@ -40,9 +40,14 @@ export default function CompanyHomePage() {
             <section ref={heroRef} aria-busy={data ? undefined : true} data-testid="home-hero"
                 className="ee-navy relative flex min-h-[38svh] items-end overflow-hidden sm:min-h-[46svh]">
                 <motion.div className="absolute inset-0 will-change-transform" style={{ y: parallaxY }} aria-hidden="true">
-                    {/* En filigrane sur le marine : le texte se lit d'abord. En attendant les visuels choisis par l'école. */}
-                    <Photo photo={photo('forum-entretien')} eager sizes="100vw" className="scale-105 object-[50%_30%] opacity-40" />
-                    <div className="absolute inset-0 bg-gradient-to-t from-[#0b1b3a] via-[#0b1b3a]/55 to-[#0b1b3a]/35" />
+                    {/* n° 2 : visuel choisi par l'école. Téléphone : en filigrane au-dessus du titre. Ordinateur : à droite,
+                        fondu dans le marine, pour que le titre reste sur un fond uni. */}
+                    <div className="absolute inset-0 sm:left-auto sm:w-[62%] lg:w-[50%]">
+                        <Photo photo={photo('accueil-etudiants')} eager sizes="(min-width: 1024px) 50vw, (min-width: 640px) 62vw, 100vw"
+                            className="object-[50%_32%] opacity-55 sm:object-[50%_32%] sm:opacity-80" />
+                        <div className="absolute inset-0 hidden bg-gradient-to-r from-[#0b1b3a] via-[#0b1b3a]/45 via-45% to-transparent to-75% sm:block" />
+                    </div>
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#0b1b3a] via-[#0b1b3a]/50 to-[#0b1b3a]/30 sm:via-[#0b1b3a]/20 sm:to-[#0b1b3a]/25" />
                 </motion.div>
 
                 <div className="relative mx-auto w-full max-w-6xl px-6 pb-7 pt-9 sm:pb-10 sm:pt-20">

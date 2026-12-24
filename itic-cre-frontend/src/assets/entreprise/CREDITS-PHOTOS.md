@@ -50,3 +50,18 @@ Photos et vidéos de l'édition de février 2025 du Forum alternance, **fournies
 
 La vidéo de présentation « ITIC Paris – Forum de l'alternance 2026 » (3 min 46, 360 Mo) n'est pas servie par le site :
 elle sera intégrée depuis une plateforme vidéo (constante `FORUM_VIDEO_EMBED_URL` de `CompanyForumPage.tsx`).
+
+## Accueil et forum (lot 19)
+
+Visuels **fournis par ITIC Paris** (Jules et Manu, reçus le 24/12/2026), seulement redimensionnés et compressés.
+Ce sont des visuels d'illustration, pas des photos d'une édition précise du forum. Licence d'utilisation à faire
+confirmer par l'école.
+
+| Fichiers | Contenu | Où |
+|---|---|---|
+| `accueil-etudiants-*` | Groupe d'étudiants autour d'une table | Photo du haut de l'accueil |
+| `forum-accueil-badge-*` | Remise d'un badge à une table d'accueil | Fenêtre d'annonce du forum |
+| `forum-accueil-itic-*` | Accueil ITIC Paris, remise d'un badge | Page du forum |
+| `forum-badge-*` | Badge « Forum de l'alternance » | Page du forum |
+| `forum-participante-*` | Participante avec son badge | Page du forum |
+| `forum-arrivee-*` | Arrivée d'une participante | Page du forum |
