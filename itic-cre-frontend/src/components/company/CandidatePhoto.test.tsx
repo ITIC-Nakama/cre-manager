@@ -55,7 +55,7 @@ describe('Photo des cartes candidats (corrections du 22/12)', () => {
     it('sans offre proposée : photo floutée, avec l’explication au survol', async () => {
         serve({ ...base, photosVisible: false });
         await renderView();
-        const avatar = screen.getByTestId('candidate-avatar');
+        const avatar = await screen.findByTestId('candidate-avatar');
         expect(avatar.dataset.sharp).toBe('false');
         expect(avatar.getAttribute('title')).toMatch(/première offre/);
         expect(screen.getByTestId('candidate-photo').className).toContain('blur');
@@ -64,14 +64,14 @@ describe('Photo des cartes candidats (corrections du 22/12)', () => {
     it('après une offre : photo nette, sans flou', async () => {
         serve({ ...base, photosVisible: true });
         await renderView();
-        expect(screen.getByTestId('candidate-avatar').dataset.sharp).toBe('true');
+        expect((await screen.findByTestId('candidate-avatar')).dataset.sharp).toBe('true');
         expect(screen.getByTestId('candidate-photo').className).not.toContain('blur');
     });
 
     it('étudiant sans photo sur son CV : aucune requête, aucune pastille de photo', async () => {
         serve({ ...base, photosVisible: true });
         await renderView();
-        expect(screen.getAllByTestId('candidate-avatar')).toHaveLength(1);
+        expect(await screen.findAllByTestId('candidate-avatar')).toHaveLength(1);
         const photoCalls = api.get.mock.calls.filter(([url]) => String(url).endsWith('/photo'));
         expect(photoCalls.map(([url]) => url)).toEqual(['/public/entreprise/formations/bach-rh/candidats/s1/photo']);
     });

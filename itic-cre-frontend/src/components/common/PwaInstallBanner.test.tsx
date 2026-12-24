@@ -32,8 +32,7 @@ describe('Bannière « Installer l’application »', () => {
     const dialog = document.createElement('div');
     dialog.className = 'fixed inset-0 z-50';
     act(() => { document.body.appendChild(dialog); });
-    await waitFor(() => expect(installButton()).toBeNull());
-    expect(space()).toBe('0px');
+    await waitFor(() => { expect(installButton()).toBeNull(); expect(space()).toBe('0px'); });
 
     act(() => { dialog.remove(); });
     await waitFor(() => expect(installButton()).not.toBeNull());
