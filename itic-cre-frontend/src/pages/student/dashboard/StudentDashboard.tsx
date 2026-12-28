@@ -1,5 +1,6 @@
 import AddressBanner from '../../../components/student/AddressBanner';
 import CompanyPhotoBanner from '../../../components/student/CompanyPhotoBanner';
+import CompanyCardPanel from '../../../components/student/CompanyCardPanel';
 import CvCorrectionBanner from '../../../components/student/CvCorrectionBanner';
 import { MyFormationBlock } from '../../../components/student/MyFormationButton';
 import { useUserStore } from '../../../store/UserStore';
@@ -98,6 +99,7 @@ export default function StudentDashboard() {
       <CvCorrectionBanner />
       <CompanyPhotoBanner />
       <AddressBanner />
+      <CompanyCardPanel />
 
       {/* Stats grid */}
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
