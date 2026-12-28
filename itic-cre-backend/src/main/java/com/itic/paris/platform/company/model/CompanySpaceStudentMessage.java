@@ -45,6 +45,14 @@ public class CompanySpaceStudentMessage {
     @Column(nullable = false, length = 4000)
     private String body;
 
+    /** Lot 20 : format du rendez-vous proposé par l'entreprise dans ce message (VISIO, ONSITE), sinon null. */
+    @Column(name = "meeting_format", length = 20)
+    private String meetingFormat;
+
+    /** Lot 20 : 1 à 3 créneaux proposés (« 2027-01-06 10:00-12:00 », un par ligne), sinon null. */
+    @Column(name = "meeting_slots", length = 300)
+    private String meetingSlots;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 }

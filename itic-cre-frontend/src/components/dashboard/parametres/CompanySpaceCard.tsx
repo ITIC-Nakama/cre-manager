@@ -55,7 +55,7 @@ export default function CompanySpaceCard() {
 }
 
 /** Réunion du 22/12 (n° 20) : la photo ne dépend plus d'une case cachée du créateur de CV, l'étudiant choisit ici. */
-function PhotoToggle({ pref }: { pref: MyCompanySpace }) {
+export function PhotoToggle({ pref }: { pref: MyCompanySpace }) {
     const { t } = useTranslation();
     const queryClient = useQueryClient();
     const update = useMutation({
@@ -89,7 +89,7 @@ function PhotoToggle({ pref }: { pref: MyCompanySpace }) {
     );
 }
 
-function KeySkillsForm({ initial }: { initial: MyCompanySpace }) {
+export function KeySkillsForm({ initial }: { initial: MyCompanySpace }) {
     const { t } = useTranslation();
     const queryClient = useQueryClient();
     const [skills, setSkills] = useState<string[]>([0, 1, 2].map((i) => initial.keySkills[i] ?? ''));

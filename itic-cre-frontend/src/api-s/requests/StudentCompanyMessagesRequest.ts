@@ -2,10 +2,17 @@ import { apiClient } from '../AxiosApiClient';
 import { unwrap } from '../unwrap';
 
 /** Lot 15.8 : conversations de l'étudiant avec les entreprises de l'Espace entreprise (messages directs). */
-export interface CompanyThreadMessage { id: string; author: 'COMPANY' | 'STUDENT'; subject: string | null; body: string; createdAt: string }
+export interface CompanyThreadMessage {
+    id: string; author: 'COMPANY' | 'STUDENT'; subject: string | null; body: string; createdAt: string;
+    /** Lot 20 : rendez-vous proposé par l'entreprise dans ce message (libellés prêts à lire ; past : jour passé). */
+    meetingFormat?: 'VISIO' | 'ONSITE' | null;
+    meetingSlots?: { label: string; past: boolean }[];
+}
 
 export interface CompanyThread {
     id: string; companyName: string; contactName: string | null; lastMessageAt: string; unread: boolean;
+    /** Lot 20 : où joindre l'entreprise (elle ne peut pas répondre dans la messagerie). */
+    contactEmail?: string | null; contactPhone?: string | null;
     messages: CompanyThreadMessage[];
 }
 
