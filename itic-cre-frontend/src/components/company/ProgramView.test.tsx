@@ -293,7 +293,7 @@ describe('Lot 15.8 (point 6) : avec un accès, « Voir le CV » et « Ce profil 
         expect(within(dialog).getByTestId('interest-sent').textContent).toContain('Demande envoyée au Pôle Entreprises');
     });
 
-    it('onglet « Contacter l’étudiant » : objet et message préremplis, « Répondre à » = e-mail de l’accès, mention de la copie ; onglets au clavier', async () => {
+    it('onglet « Contacter l’étudiant » : objet et message préremplis, « Votre e-mail » = e-mail de l’accès (lot 20 : montré à l’étudiant), mention de la copie ; onglets au clavier', async () => {
         serve({ '/public/entreprise/acces/moi': access });
         api.post.mockResolvedValue({ data: {} });
         renderView();
@@ -304,12 +304,12 @@ describe('Lot 15.8 (point 6) : avec un accès, « Voir le CV » et « Ce profil 
         expect(within(dialog).getByRole('tab', { name: 'Contacter l’étudiant' }).getAttribute('aria-selected')).toBe('true');
         expect((within(dialog).getByLabelText(/^Objet/) as HTMLInputElement).value).toBe('Votre profil nous intéresse : Acme Fictive');
         expect((within(dialog).getByLabelText(/^Message/) as HTMLTextAreaElement).value).toContain('Bonjour Lina');
-        expect((within(dialog).getByLabelText(/^Répondre à/) as HTMLInputElement).value).toBe('paul@acme-fictive.test');
+        expect((within(dialog).getByLabelText(/^Votre e-mail/) as HTMLInputElement).value).toBe('paul@acme-fictive.test');
         expect(within(dialog).getByTestId('interest-copy-note').textContent).toContain('copie est envoyée au Pôle Entreprises');
         await act(async () => { fireEvent.click(within(dialog).getByTestId('interest-send-student')); });
         expect(api.post).toHaveBeenCalledWith('/public/entreprise/messages-etudiant', {
             slug: 'bach-rh', studentId: 's1', subject: 'Votre profil nous intéresse : Acme Fictive',
-            message: expect.stringContaining('Bonjour Lina'), replyTo: 'paul@acme-fictive.test',
+            message: expect.stringContaining('Bonjour Lina'), replyTo: 'paul@acme-fictive.test', phone: '0102030405',
         }, { params: {} });
         expect(within(dialog).getByTestId('interest-sent').textContent).toContain('Message envoyé');
     });

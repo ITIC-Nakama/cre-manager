@@ -52,6 +52,10 @@ public class CompanySpaceStudentThread {
     @Column(name = "reply_to", nullable = false, length = 254)
     private String replyTo;
 
+    /** Lot 20 : téléphone laissé par l'entreprise (facultatif, le dernier donné), montré au talent. */
+    @Column(length = 30)
+    private String phone;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 

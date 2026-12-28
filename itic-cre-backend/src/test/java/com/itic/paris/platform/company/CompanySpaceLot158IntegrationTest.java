@@ -375,6 +375,67 @@ class CompanySpaceLot158IntegrationTest {
         assertThat(threadRepository.findAll()).hasSize(1);
     }
 
+    @Test
+    @DisplayName("Lot 20 : le message direct peut laisser un téléphone et proposer des créneaux ; le talent voit où joindre l'entreprise ; créneaux sans format refusés")
+    void directMessageWithContactAndSlots() throws Exception {
+        perform(put("/company-space/settings").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"notificationEmail\":\"pole.lot20@itic.fr\"}"), admin).andExpect(status().isOk());
+        Student lina = student("lina.lot20@itic.fr", "Lina", "Jzorgfamille", promo, true);
+        entityManager.flush();
+        Cookie access = access("rh@acme-lot20.test", "Acme Fictive", "Paul Durand");
+        String day = LocalDate.now().plusDays(3).toString();
+        Map<String, Object> form = new LinkedHashMap<>();
+        form.put("slug", "bach-rh");
+        form.put("studentId", lina.getId().toString());
+        form.put("subject", "Votre profil nous intéresse : Acme Fictive");
+        form.put("message", "Bonjour Lina, voici mes disponibilités.");
+        form.put("replyTo", "Recrutement@Acme-lot20.test");
+        form.put("phone", "01 02 03 04 05");
+        form.put("slots", List.of(Map.of("date", day, "from", "10:00", "to", "11:00"), Map.of("date", day, "from", "14:00", "to", "15:00")));
+        // Des créneaux sans format : refusé, rien n'est enregistré.
+        publicCall(post("/public/entreprise/messages-etudiant").contentType(MediaType.APPLICATION_JSON)
+                .content(JSON.writeValueAsString(form)).cookie(access)).andExpect(status().isBadRequest());
+        assertThat(threadRepository.findAll()).isEmpty();
+
+        form.put("format", "visio");
+        clearInvocations(emailService);
+        publicCall(post("/public/entreprise/messages-etudiant").contentType(MediaType.APPLICATION_JSON)
+                .content(JSON.writeValueAsString(form)).cookie(access)).andExpect(status().isAccepted());
+        ArgumentCaptor<OfferMail> copy = ArgumentCaptor.forClass(OfferMail.class);
+        verify(emailService).sendCompanySpaceOfferMail(eq("pole.lot20@itic.fr"), any(), copy.capture());
+        assertThat(String.join(" | ", copy.getValue().details())).contains("01 02 03 04 05").contains("Créneau proposé (visio)");
+        entityManager.flush();
+
+        String threads = json(get("/me/messages-entreprises"), lina);
+        assertThat(JsonPath.<String>read(threads, "$.data[0].contactEmail")).isEqualTo("recrutement@acme-lot20.test");
+        assertThat(JsonPath.<String>read(threads, "$.data[0].contactPhone")).isEqualTo("01 02 03 04 05");
+        assertThat(JsonPath.<String>read(threads, "$.data[0].messages[0].meetingFormat")).isEqualTo("VISIO");
+        assertThat(JsonPath.<List<String>>read(threads, "$.data[0].messages[0].meetingSlots[*].label")).hasSize(2)
+                .allSatisfy(label -> assertThat(label).contains("–"));
+        assertThat(JsonPath.<List<Boolean>>read(threads, "$.data[0].messages[0].meetingSlots[*].past")).containsOnly(false);
+
+        // Un second message sans téléphone ni créneau : le téléphone déjà donné reste, le message n'a pas de rendez-vous.
+        form.remove("phone");
+        form.remove("slots");
+        form.remove("format");
+        publicCall(post("/public/entreprise/messages-etudiant").contentType(MediaType.APPLICATION_JSON)
+                .content(JSON.writeValueAsString(form)).cookie(access)).andExpect(status().isAccepted());
+        entityManager.flush();
+        threads = json(get("/me/messages-entreprises"), lina);
+        assertThat(JsonPath.<String>read(threads, "$.data[0].contactPhone")).isEqualTo("01 02 03 04 05");
+        assertThat(JsonPath.<List<String>>read(threads, "$.data[0].messages[1].meetingSlots")).isEmpty();
+        assertThat(JsonPath.<Object>read(threads, "$.data[0].messages[1].meetingFormat")).isNull();
+    }
+
+    @Test
+    @DisplayName("Lot 20 : un créneau dont le jour est passé n'est plus proposé au choix")
+    void pastSlotsAreFlagged() {
+        LocalDate today = LocalDate.of(2027, 1, 6);
+        assertThat(com.itic.paris.platform.company.service.CompanyContactService.isPast("2027-01-05 10:00-11:00", today)).isTrue();
+        assertThat(com.itic.paris.platform.company.service.CompanyContactService.isPast("2027-01-06 10:00-11:00", today)).isFalse();
+        assertThat(com.itic.paris.platform.company.service.CompanyContactService.isPast("illisible", today)).isFalse();
+    }
+
     // ─── Outils ───────────────────────────────────────────────────────────────────────
 
     private Map<String, Object> meetingForm(Student s, String format, List<Map<String, String>> slots) {

@@ -74,15 +74,27 @@ public class CompanyContactService {
                               String company, String contactName, String email, String phone) {
     }
 
-    public record DirectMessageForm(String slug, UUID studentId, String subject, String message, String replyTo) {
+    /**
+     * Lot 20 (retour du 28/12) : phone, format et slots sont facultatifs. L'entreprise ne peut pas répondre dans la
+     * messagerie : elle laisse donc de quoi être jointe et peut proposer 1 à 3 créneaux dès son message.
+     */
+    public record DirectMessageForm(String slug, UUID studentId, String subject, String message, String replyTo,
+                                    String phone, String format, List<Slot> slots) {
     }
 
-    /** Côté talent : une conversation et ses messages. */
-    public record StudentThread(UUID id, String companyName, String contactName, Instant lastMessageAt, boolean unread,
+    /** Côté talent : une conversation et ses messages. contactEmail et contactPhone : où joindre l'entreprise. */
+    public record StudentThread(UUID id, String companyName, String contactName, String contactEmail,
+                                String contactPhone, Instant lastMessageAt, boolean unread,
                                 List<StudentMessage> messages) {
     }
 
-    public record StudentMessage(UUID id, String author, String subject, String body, Instant createdAt) {
+    /** Un créneau proposé, prêt à lire ; past : le jour est passé, le talent ne peut plus le choisir. */
+    public record ProposedSlot(String label, boolean past) {
+    }
+
+    /** meetingFormat (VISIO, ONSITE) et meetingSlots : seulement si l'entreprise a proposé un rendez-vous. */
+    public record StudentMessage(UUID id, String author, String subject, String body, Instant createdAt,
+                                 String meetingFormat, List<ProposedSlot> meetingSlots) {
     }
 
     private final CompanySpaceSettingsService settingsService;
@@ -185,6 +197,11 @@ public class CompanyContactService {
         if (!EMAIL.matcher(replyTo).matches()) {
             throw invalid();
         }
+        String phone = optional(form.phone(), 30);
+        // Créneaux facultatifs ; s'il y en a, le format (visio ou présentiel) est obligatoire.
+        boolean proposes = form.slots() != null && !form.slots().isEmpty();
+        List<String> proposed = proposes ? slots(form.slots()) : List.of();
+        CompanySpaceRequest.MeetingFormat meetingFormat = proposes ? format(form.format()) : null;
         Instant now = Instant.now();
         CompanySpaceStudentThread thread = threadRepository.findByCompanyIdAndStudentId(company.getId(), student.getId())
                 .orElseGet(() -> {
@@ -198,6 +215,9 @@ public class CompanyContactService {
                 });
         thread.setContactName(company.getContactName());
         thread.setReplyTo(replyTo);
+        if (phone != null) {
+            thread.setPhone(phone); // un message sans téléphone n'efface pas celui déjà donné
+        }
         thread.setLastMessageAt(now);
         threadRepository.save(thread);
         CompanySpaceStudentMessage m = new CompanySpaceStudentMessage();
@@ -206,6 +226,10 @@ public class CompanyContactService {
         m.setAuthor(CompanySpaceStudentMessage.Author.COMPANY);
         m.setSubject(subject);
         m.setBody(body);
+        if (proposes) {
+            m.setMeetingFormat(meetingFormat.name());
+            m.setMeetingSlots(String.join("\n", proposed));
+        }
         m.setCreatedAt(now);
         messageRepository.save(m);
 
@@ -220,7 +244,9 @@ public class CompanyContactService {
                         + student.getFirstName() + " " + student.getLastName(),
                 "Message direct d'une entreprise", thread, student, program, subject, body,
                 thread.getCompanyName() + " a écrit directement à l'étudiant depuis l'Espace entreprise. Copie pour le suivi "
-                        + "de la mise en relation.");
+                        + "de la mise en relation.",
+                proposes ? proposed.stream().map(s -> "Créneau proposé (" + formatLabel(meetingFormat) + ") : "
+                        + slotLabel(s)).toList() : List.of());
     }
 
     // ─── Côté talent : ses conversations avec les entreprises ─────────────────────────
@@ -239,9 +265,8 @@ public class CompanyContactService {
             List<CompanySpaceStudentMessage> messages = byThread.getOrDefault(t.getId(), List.of());
             boolean unread = messages.stream().anyMatch(m -> m.getAuthor() == CompanySpaceStudentMessage.Author.COMPANY
                     && (t.getStudentReadAt() == null || m.getCreatedAt().isAfter(t.getStudentReadAt())));
-            return new StudentThread(t.getId(), t.getCompanyName(), t.getContactName(), t.getLastMessageAt(), unread,
-                    messages.stream().map(m -> new StudentMessage(m.getId(), m.getAuthor().name(), m.getSubject(),
-                            m.getBody(), m.getCreatedAt())).toList());
+            return new StudentThread(t.getId(), t.getCompanyName(), t.getContactName(), t.getReplyTo(), t.getPhone(),
+                    t.getLastMessageAt(), unread, messages.stream().map(CompanyContactService::view).toList());
         }).toList();
     }
 
@@ -287,8 +312,9 @@ public class CompanyContactService {
                                         + "disposition pour organiser un rendez-vous."),
                         List.of(), body, frontendUrl + "/entreprise", "Ouvrir l'Espace entreprise"));
         copyToStaff("Espace entreprise : " + name + " a répondu à " + t.getCompanyName(), "Réponse d'un étudiant", t, s,
-                null, null, body, name + " a répondu à " + t.getCompanyName() + " (réponse envoyée à " + t.getReplyTo() + ").");
-        return new StudentMessage(m.getId(), m.getAuthor().name(), null, body, now);
+                null, null, body, name + " a répondu à " + t.getCompanyName() + " (réponse envoyée à " + t.getReplyTo() + ").",
+                List.of());
+        return new StudentMessage(m.getId(), m.getAuthor().name(), null, body, now, null, List.of());
     }
 
     /** Suppression du compte du talent : ses conversations avec les entreprises partent avec lui. */
@@ -300,20 +326,39 @@ public class CompanyContactService {
 
     // ─── Outils ───────────────────────────────────────────────────────────────────────
 
+    private static StudentMessage view(CompanySpaceStudentMessage m) {
+        LocalDate today = LocalDate.now(PARIS);
+        List<ProposedSlot> proposed = m.getMeetingSlots() == null || m.getMeetingSlots().isBlank() ? List.of()
+                : m.getMeetingSlots().lines().map(s -> new ProposedSlot(slotLabel(s), isPast(s, today))).toList();
+        return new StudentMessage(m.getId(), m.getAuthor().name(), m.getSubject(), m.getBody(), m.getCreatedAt(),
+                proposed.isEmpty() ? null : m.getMeetingFormat(), proposed);
+    }
+
+    /** « 2027-01-06 10:00-12:00 » : le jour est-il passé ? Illisible : considéré comme encore valable. */
+    public static boolean isPast(String stored, LocalDate today) {
+        try {
+            return LocalDate.parse(stored.split(" ", 2)[0]).isBefore(today);
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
     private void copyToStaff(String subject, String heading, CompanySpaceStudentThread t, Student student,
-                             CompanySpaceProgram program, String messageSubject, String body, String intro) {
+                             CompanySpaceProgram program, String messageSubject, String body, String intro,
+                             List<String> extra) {
         CompanySpaceSettings settings = settingsService.getOrCreate();
         if (settings.getNotificationEmail() == null || settings.getNotificationEmail().isBlank()) {
             return;
         }
         List<String> details = new ArrayList<>();
         details.add("Entreprise : " + t.getCompanyName() + (t.getContactName() != null ? " · " + t.getContactName() : "")
-                + " · " + t.getReplyTo());
+                + " · " + t.getReplyTo() + (t.getPhone() != null ? " · " + t.getPhone() : ""));
         details.add("Talent : " + student.getFirstName() + " " + student.getLastName()
                 + (program != null ? " · " + program.fullName() : ""));
         if (messageSubject != null) {
             details.add("Objet : " + messageSubject);
         }
+        details.addAll(extra);
         notificationEmailService.sendCompanySpaceOfferMail(settings.getNotificationEmail().trim(), subject,
                 new OfferMail(KICKER, heading, null, List.of(intro), details, body, null, null));
     }

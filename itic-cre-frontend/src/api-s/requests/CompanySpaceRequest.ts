@@ -820,7 +820,11 @@ export function requestMeeting(form: MeetingForm): Promise<void> {
     return apiClient.post('/public/entreprise/rendez-vous', form, { params: keyParams() }).then(() => undefined);
 }
 
-export interface DirectMessageForm { slug: string; studentId: string; subject: string; message: string; replyTo: string }
+/** Lot 20 (retour du 28/12) : téléphone et créneaux facultatifs ; le format est requis dès qu'un créneau est proposé. */
+export interface DirectMessageForm {
+    slug: string; studentId: string; subject: string; message: string; replyTo: string;
+    phone?: string; format?: MeetingFormat; slots?: MeetingSlot[];
+}
 
 /** Onglet « Contacter l'étudiant » : message direct (Messages du talent, copie au Pôle Entreprises). */
 export function messageStudent(form: DirectMessageForm): Promise<void> {
